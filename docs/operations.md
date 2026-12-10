@@ -1,0 +1,2 @@
+# Operations — discovery required
+Derive actual build, test and packaging commands from pinned upstream and record them here. Check Xcode, command line tools, Rust/Cargo, Node/package manager and available disk/RAM. Do not install dependencies or alter security settings without applicable approval. Document model download, microphone/accessibility permissions, local installation, signing/notarization status, update/rollback and troubleshooting. Validate on actual Mac; cloud CI alone cannot prove system-wide insertion or microphone behavior.

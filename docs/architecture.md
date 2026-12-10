@@ -1,0 +1,6 @@
+# Architecture — proposed
+Global shortcut → audio capture/VAD → local ASR → Raw bypass or Smart refinement → safe text insertion. Preserve raw output for fallback. Reuse upstream frontend, backend, recording and paste mechanisms wherever suitable. Handy's Rust/Tauri approach is preferred pending inspection. Do not introduce a new runtime unnecessarily.
+
+Candidate ASR: Parakeet TDT 0.6B v3, Whisper Large v3 Turbo, Whisper Small. Candidate refinement: Qwen3 4B/8B quantized or better supported lightweight models. Candidate runtimes: upstream runtime, llama.cpp, MLX, Ollama. These are hypotheses, not validated selections. Compare licenses, accuracy, memory, cold/warm latency and compatibility. Benchmark short dictation against aspirational <2 seconds after recording stops; measure ASR, refinement and insertion separately. Prioritize meaning preservation.
+
+Discovery matrix: for each upstream compare license, build, local ASR, post-processing, shortcuts, insertion, vocabulary, app profiles, resource use, maintenance and extensibility. Mark each P0 feature reuse/configure/improve/build. Record pinned upstream commit and decision rationale. Inspect Grammatic for reusable prompts, dictionaries, model integrations and evaluations; do not couple runtimes in MVP.
