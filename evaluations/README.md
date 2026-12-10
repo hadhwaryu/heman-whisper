@@ -1,0 +1,2 @@
+# Evaluation seeds
+Synthetic text examples only, not recorded audio or executed tests. Accept semantically equivalent outputs; explicitly score factual preservation, negation, technical terms, filler removal and unwanted answers. Expand with silence, noise, short/long dictation, accents, model failures and permission/focus/clipboard cases. Use synthetic or explicitly approved audio; never commit private recordings. Report actual latency and quality measurements, not assumed passes.

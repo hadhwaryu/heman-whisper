@@ -1,0 +1,5 @@
+{"id":"filler","input":"Okay so basically what I want to do is like we need to migrate this Kafka cluster to Confluent Cloud and we should be able to do it without any downtime right.","expected":"We need to migrate this Kafka cluster to Confluent Cloud without downtime."}
+{"id":"correction","input":"Let's schedule the meeting for Tuesday no actually Wednesday at 10 AM.","expected":"Let's schedule the meeting for Wednesday at 10 AM."}
+{"id":"question","input":"Can you explain how Temporal handles workflow retries and idempotency?","expected":"Can you explain how Temporal handles workflow retries and idempotency?"}
+{"id":"negation","input":"We should not enable automatic failover until testing is complete.","expected":"We should not enable automatic failover until testing is complete."}
+{"id":"numbers","input":"The timeout is 15 seconds, not 50 seconds.","expected":"The timeout is 15 seconds, not 50 seconds."}
