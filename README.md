@@ -13,7 +13,7 @@
   </p>
 </div>
 
-> **Pre-release starter kit.** The repository contains the product design and synthetic evaluation cases. The macOS app, release package, and end-to-end verification are pending.
+> **In development.** Heman Whisper is designed for Apple Silicon Macs. Installation instructions will appear here when a verified build is available.
 
 ## How dictation works
 
@@ -31,22 +31,9 @@
 
 Custom vocabulary is planned for names and domain terms such as “Confluent Cloud,” “Temporal,” and “idempotency.” The MVP calls for testing vocabulary persistence and how entries affect recognition or correction.
 
-### Example dictations
-
-These synthetic examples show the expected Smart output. The input column models the transcript going into refinement.
-
-| Example | Transcript | Expected Smart output |
-| --- | --- | --- |
-| Remove filler | Okay so basically what I want to do is like we need to migrate this Kafka cluster to Confluent Cloud and we should be able to do it without any downtime right. | We need to migrate this Kafka cluster to Confluent Cloud without downtime. |
-| Follow a spoken correction | Let's schedule the meeting for Tuesday no actually Wednesday at 10 AM. | Let's schedule the meeting for Wednesday at 10 AM. |
-| Preserve a question | Can you explain how Temporal handles workflow retries and idempotency? | Can you explain how Temporal handles workflow retries and idempotency? |
-| Preserve negation and numbers | The timeout is 15 seconds, not 50 seconds. | The timeout is 15 seconds, not 50 seconds. |
-
-[Evaluation cases](evaluations/cases.jsonl)
-
 ## Architecture
 
-Once the speech model is downloaded, the proposed dictation path runs on the Mac. Smart mode can fall back to the original transcript, and both modes pass through the same destination check before insertion. Handy is the preferred upstream candidate for recording, shortcuts, runtime, and paste integration.
+Once the speech model is downloaded, the proposed dictation path runs on the Mac. Smart mode can fall back to the original transcript, and both modes pass through the same destination check before insertion.
 
 ![Proposed on-device dictation architecture showing microphone permission, local recognition, Raw and Smart paths, transcript fallback, and the safe insertion check](assets/diagrams/dictation-architecture.svg)
 
@@ -55,7 +42,7 @@ Once the speech model is downloaded, the proposed dictation path runs on the Mac
 | Boundary | Design intent |
 | --- | --- |
 | Capture → recognition | Keep microphone audio on the Mac by default. Bound recording and resource use. |
-| Recognition → refinement | Pass the transcript to Smart mode and keep the original available for fallback. Treat transcript and model output as untrusted text. |
+| Recognition → refinement | Use the original transcript as the fallback for the current dictation if Smart mode fails. |
 | Insertion → destination | Account for focus changes, sensitive fields, and clipboard restoration. Never submit a terminal command automatically. |
 
 The architecture notes track candidate models and runtimes. Model selection depends on licensing, compatibility, accuracy, memory, and latency. The short-dictation target is **under two seconds after recording stops**, with recognition, refinement, and insertion measured separately. That target is aspirational.
@@ -71,15 +58,10 @@ The MVP design keeps speech and text processing on-device by default, with no ma
 | Microphone | Record dictation. Test permission denial and verify normal capture after permission is granted. |
 | Accessibility and app focus | Support insertion into other apps as required by the selected implementation. Verify pending text cannot land in a different app or a sensitive field. |
 | Clipboard | If the upstream insertion mechanism uses it, verify restoration and failure handling. |
-| Audio and transcripts | Avoid retaining either by default. Keep personal recordings and transcripts out of the repository and logs. |
 
 [Security and privacy design](docs/security.md)
 
 ## Setup and troubleshooting
-
-### Available today
-
-Start with the [project handoff](START_HERE.md) to follow upstream discovery, then review the [operations notes](docs/operations.md) for toolchain and packaging work. Build commands, model installation steps, and exact permission prompts depend on the upstream implementation and the first verified macOS package.
 
 ### First-run checklist for a future build
 
@@ -93,13 +75,7 @@ Start with the [project handoff](START_HERE.md) to follow upstream discovery, th
 
 ## Validation and release
 
-```mermaid
-flowchart TD
-    Upstream["Select and pin upstream"] --> Baseline["Build the upstream baseline"]
-    Baseline --> MVP["Implement missing MVP behavior"]
-    MVP --> Verify["Validate on Apple Silicon"]
-    Verify --> Package["Build and launch the macOS package"]
-```
+Release validation covers offline dictation, safe insertion into supported apps, and launching the packaged app on Apple Silicon.
 
 | Release check | Evidence to collect |
 | --- | --- |
@@ -110,9 +86,9 @@ flowchart TD
 | Performance | Record cold and warm latency, per-stage timings, and memory use on the target Mac. |
 | Distribution | Build and launch the packaged app, verify branding and permissions, document signing status, and check upstream notices and model redistribution terms. |
 
-The fixtures are available today as synthetic text inputs and expected outputs. App smoke tests, offline benchmarks, and packaging verification are pending.
+App smoke tests, offline benchmarks, and packaging verification are pending.
 
-[Evaluation guide](evaluations/README.md) · [Operations](docs/operations.md) · [Delivery backlog](docs/backlog.md)
+[Operations](docs/operations.md) · [Delivery backlog](docs/backlog.md)
 
 ## Project documentation
 
@@ -123,4 +99,4 @@ The fixtures are available today as synthetic text inputs and expected outputs. 
 | [Architecture](docs/architecture.md) | Proposed components, candidate models, and discovery criteria |
 | [Security](docs/security.md) | Trust boundaries, local processing, and release review |
 | [Operations](docs/operations.md) | Toolchain, installation, and packaging discovery |
-| [Start here](START_HERE.md) | Repository handoff and development sequence |
+| [Start here](START_HERE.md) | Project guide and development sequence |
