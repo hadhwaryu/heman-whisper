@@ -48,51 +48,9 @@ These synthetic examples show the expected Smart output. The input column models
 
 Once the speech model is downloaded, the proposed dictation path runs on the Mac. Smart mode can fall back to the original transcript, and both modes pass through the same destination check before insertion. Handy is the preferred upstream candidate for recording, shortcuts, runtime, and paste integration.
 
-```mermaid
-flowchart TD
-    subgraph Mac["Apple Silicon Mac · proposed runtime"]
-        direction TB
-        subgraph Input["1 · Capture"]
-            Shortcut["Global shortcut"] --> Permission{"Microphone access?"}
-            Permission -->|Granted| Capture["Record audio and detect speech"]
-            Permission -->|Denied| Blocked["Recording unavailable"]
-        end
+![Proposed on-device dictation architecture showing microphone permission, local recognition, Raw and Smart paths, transcript fallback, and the safe insertion check](assets/diagrams/dictation-architecture.svg)
 
-        subgraph Speech["2 · Transcribe"]
-            Model["Downloaded speech model"] -.-> ASR["On-device speech recognition"]
-            ASR --> Transcript["Keep raw transcript for this dictation"]
-        end
-
-        subgraph Text["3 · Choose output"]
-            Mode{"Raw or Smart?"}
-            Mode -->|Raw| Output["Select final text"]
-            Mode -->|Smart| Refine["Local refinement with custom vocabulary"]
-            Refine -->|Success| Output
-            Refine -->|Error or timeout| Fallback["Recover original transcript"]
-            Fallback --> Output
-        end
-
-        subgraph Destination["4 · Insert"]
-            Check{"Original focus and safe field?"}
-            Check -->|Yes| Insert["Insert text and restore clipboard if used"]
-            Check -->|No| Stop["Withhold insertion"]
-        end
-
-        Capture --> ASR
-        Transcript --> Mode
-        Output --> Check
-        Insert --> App["Text in the active app"]
-    end
-
-    classDef primary fill:#593595,stroke:#b897f0,color:#fff
-    classDef decision fill:#eaddff,stroke:#9566d2,color:#2f1850
-    classDef fallback fill:#ffedc4,stroke:#a66915,color:#492900
-    classDef endpoint fill:#dff3e9,stroke:#51997b,color:#173c2e
-    class Shortcut,Capture,ASR,Transcript,Refine,Output,Insert primary
-    class Permission,Mode,Check decision
-    class Blocked,Fallback,Stop fallback
-    class App endpoint
-```
+*Proposed MVP architecture, rendered with Archify. Microphone permission denial stops recording. If focus has changed or the destination field is unsafe, the app withholds insertion.*
 
 | Boundary | Design intent |
 | --- | --- |
