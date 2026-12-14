@@ -74,6 +74,7 @@ struct PendingPress {
     /// The real key-down time, so a hold that straddles the drain is still
     /// measured from when the user pressed, not from when recording began.
     pressed_at: Instant,
+    owner: Instant,
     /// The recording will start locked on when the pipeline drains: set from
     /// the start for toggle, and for hold-or-toggle once the key came back up
     /// within the threshold (a tap). An unlocked pending press is a key we
@@ -104,6 +105,7 @@ enum Remembered {
 struct Hold {
     upgraded: bool,
     pressed_at: Instant,
+    owner: Instant,
     /// Recording outlives the key: the next press stops it, releases are
     /// ignored. Always set for toggle; set for hold-or-toggle once a release
     /// has been classified as a tap.
@@ -326,6 +328,13 @@ impl CoordinatorState {
             held_binding,
         ) {
             PttAction::CancelRelease => {
+                // A rapid re-press inherits the hold duration, but only this
+                // physical press can now cancel it if Secure Input hides key-up.
+                if let Some(hold) = &mut self.hold {
+                    hold.owner = now;
+                } else if let Some(pending) = &mut self.pending_press {
+                    pending.owner = now;
+                }
                 self.pending_release = None;
                 return None;
             }
@@ -387,6 +396,7 @@ impl CoordinatorState {
                         binding_id: input.binding_id,
                         hotkey_string: input.hotkey_string,
                         pressed_at: now,
+                        owner: now,
                     });
                 }
                 BusyAction::Forget => {
@@ -408,6 +418,7 @@ impl CoordinatorState {
                     return Some(self.begin_recording(
                         input.binding_id,
                         input.hotkey_string,
+                        now,
                         now,
                         locked,
                     ));
@@ -523,7 +534,7 @@ impl CoordinatorState {
         if self
             .pending_press
             .as_ref()
-            .is_some_and(|p| !p.locked && p.pressed_at == pressed_at)
+            .is_some_and(|p| !p.locked && p.owner == pressed_at)
         {
             self.pending_press = None;
             self.pending_release = None;
@@ -531,7 +542,7 @@ impl CoordinatorState {
         if self
             .hold
             .as_ref()
-            .is_some_and(|h| !h.locked && h.pressed_at == pressed_at)
+            .is_some_and(|h| !h.locked && h.owner == pressed_at)
         {
             self.on_cancel(true);
             return true;
@@ -565,6 +576,7 @@ impl CoordinatorState {
             pending.binding_id,
             pending.hotkey_string,
             pending.pressed_at,
+            pending.owner,
             pending.locked,
         ))
     }
@@ -586,11 +598,13 @@ impl CoordinatorState {
         binding_id: String,
         hotkey_string: String,
         pressed_at: Instant,
+        owner: Instant,
         locked: bool,
     ) -> Effect {
         self.stage = Stage::Recording(binding_id.clone());
         self.hold = Some(Hold {
             pressed_at,
+            owner,
             locked,
             upgraded: false,
         });
@@ -1351,6 +1365,36 @@ mod tests {
             })
         ));
     }
+    #[test]
+    fn secure_input_after_repress_cancels_current_owner_without_resetting_duration() {
+        let at = Instant::now();
+        let again = at + Duration::from_millis(110);
+        for busy in [false, true] {
+            for drain in [false, true] {
+                let mut state = CoordinatorState::new();
+                if busy {
+                    state.stage = Stage::Processing;
+                }
+                state.on_input(ptt_input(true), at);
+                state.on_input(ptt_input(false), at + Duration::from_millis(100));
+                state.on_input(ptt_input(true), again);
+                if busy && drain {
+                    state.on_processing_finished();
+                }
+                assert!(!state.cancel_chord(at), "old press cannot own the new hold");
+                if busy && !drain {
+                    assert_eq!(state.pending_press.as_ref().unwrap().pressed_at, at);
+                    assert!(!state.cancel_chord(again));
+                    assert!(state.on_processing_finished().is_none());
+                } else {
+                    assert_eq!(state.hold.as_ref().unwrap().pressed_at, at);
+                    assert!(state.cancel_chord(again));
+                }
+                assert_eq!(state.stage, Stage::Idle);
+            }
+        }
+    }
+
     #[test]
     fn chord_cancels_only_the_hold_that_started_it() {
         let now = Instant::now();
