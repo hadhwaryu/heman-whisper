@@ -360,7 +360,7 @@ const DemoSentence: React.FC<{
 interface DemoProps {
   progress: { index: number; count: number };
   os: OSType;
-  /** The model is ready, so Try it can start. */
+  /** The model is ready, so setup can finish. */
   ready: boolean;
   /** Its download stopped: the button retries it. */
   downloadFailed: boolean;
@@ -520,7 +520,7 @@ export const Demo: React.FC<DemoProps> = ({
             disabled={!ready}
             onClick={onContinue}
           >
-            {t("onboarding.demo.tryIt")}
+            {t("workspace:reviewSetup")}
           </Button>
         )
       }

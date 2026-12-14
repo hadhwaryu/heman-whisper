@@ -1,4 +1,4 @@
-import { PracticeTranscript, DictationStatus } from "./PracticeTranscript";
+import { DictationStatus } from "./DictationStatus";
 import { type } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "@/hooks/useSettings";
@@ -58,9 +58,9 @@ export function Dictate({
 
   return (
     <div className="workspace-page dictate-workspace">
-      <h1>{t("workspace:dictate")}</h1>
+      <h1 className="sr-only">{t("workspace:dictate")}</h1>
       <DictationStatus status={status} shortcuts={active} />
-      <section className="dictate-lead">
+      <div className="dictate-lead">
         {status === "permissionStatusError" && (
           <button
             className="workspace-action"
@@ -97,15 +97,9 @@ export function Dictate({
             {t("workspace:shortcuts")}
           </button>
         )}
-        <PracticeTranscript ready={status === "ready"} />
-      </section>
-      {(model?.is_downloaded || historyOff) && (
-        <div className="dictate-device">
-          {model?.is_downloaded && (
-            <span>{t("workspace:modelLabel", { name: model.name })}</span>
-          )}
-          {historyOff && <span>{t("workspace:historyOff")}</span>}
-        </div>
+      </div>
+      {historyOff && (
+        <p className="dictate-device">{t("workspace:historyOff")}</p>
       )}
     </div>
   );

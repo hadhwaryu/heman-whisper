@@ -203,7 +203,7 @@ test("first run starts with access when macOS permissions are missing", async ({
     "step",
   );
   await expect(progress.getByText("Set up speech recognition")).toBeVisible();
-  await expect(progress.getByText("Try dictation")).toBeVisible();
+  await expect(progress.getByText("Review setup")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Continue", exact: true }),
   ).toBeDisabled();
@@ -283,21 +283,23 @@ test("setup resumes an interrupted legacy download and offers retry", async ({
   await expect(retry).toBeVisible();
 });
 
-test("Dictate offers an editable practice surface with actual shortcut labels", async ({
+test("Dictate shows destination guidance and shortcuts without an editor", async ({
   page,
 }) => {
   await mockDesktop(page, true, "linux", false, true);
+  await page.setViewportSize({ width: 720, height: 600 });
   await page.goto("/");
-  await expect(
-    page.getByRole("textbox", { name: "Practice transcript" }),
-  ).toBeEditable();
   await expect(
     page.getByRole("group", { name: "Dictation shortcuts" }),
   ).toContainText("Ctrl");
-  await page.getByRole("button", { name: "Focus transcript" }).click();
+  await expect(page.locator("main textarea")).toHaveCount(0);
   await expect(
-    page.getByRole("textbox", { name: "Practice transcript" }),
-  ).toBeFocused();
+    page.getByRole("button", { name: /Focus transcript|^Clear$/ }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/Place your cursor/)).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.locator(".dictate-keybar")).toBeInViewport({ ratio: 1 });
 });
 
 test("Speech & sound is the default Preferences panel", async ({ page }) => {
@@ -419,10 +421,7 @@ test("setup resumes with a ready model and opens Dictate after the review", asyn
 }) => {
   await mockDesktop(page, false, "linux", false, true, true);
   await page.goto("/");
-  const transcript = page.getByRole("textbox", { name: "Practice transcript" });
-  await expect(transcript).toBeFocused();
-  await transcript.fill("Sample practice text.");
-  await page.getByRole("button", { name: "Skip practice" }).click();
+  await expect(page.getByText("Skip practice")).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "You're all set" }),
   ).toBeVisible();
@@ -435,7 +434,7 @@ test("setup resumes with a ready model and opens Dictate after the review", asyn
   ).toBeVisible();
   await expect(
     page.getByRole("textbox", { name: "Practice transcript" }),
-  ).toBeEmpty();
+  ).toHaveCount(0);
 });
 
 test("green brand renders in the browser and in both appearances", async ({
@@ -539,18 +538,77 @@ test("workspace switches from a compact header to a keyboard-accessible rail", a
   }
 });
 
-test("practice text clears locally and restores keyboard focus", async ({
+test("first setup goes from model selection to review without recording", async ({
   page,
 }) => {
-  await mockDesktop(page, true, "linux", false, true);
+  await mockDesktop(page, false, "macos", false, true, true);
+  await page.addInitScript(() => {
+    sessionStorage.setItem("grant", "yes");
+    localStorage.setItem(
+      "handy.onboarding",
+      JSON.stringify({ step: "welcome", languages: ["en"] }),
+    );
+  });
+  await page.setViewportSize({ width: 720, height: 600 });
   await page.goto("/");
-  const field = page.locator(".dictate-editor textarea");
-  await field.fill("Synthetic practice");
-  await page
-    .getByRole("button", { name: "Clear", exact: true })
-    .click({ timeout: 1500 });
-  await expect(field).toBeEmpty();
-  await expect(field).toBeFocused();
+  const proceed = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(
+    page.getByRole("heading", { name: "Choose your spoken languages" }),
+  ).toBeVisible();
+  await proceed.click();
+  await expect(
+    page.getByText("Parakeet Unified English 0.6B").first(),
+  ).toBeVisible();
+  await proceed.click();
+  const open = page.getByRole("button", { name: "Open Dictate" });
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("textbox", { name: "Practice transcript" }),
+  ).toHaveCount(0);
+  await open.click();
+  await expect(page.getByText("Ready to dictate")).toBeVisible();
+});
+
+test("saved practice resumes at review with editable shortcut and Back to model", async ({
+  page,
+}) => {
+  await mockDesktop(page, false, "linux", false, true, true);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "handy.onboarding",
+      JSON.stringify({
+        step: "try",
+        languages: ["en"],
+        downloadId: "parakeet-unified-en-0.6b",
+        modelId: "parakeet-unified-en-0.6b",
+      }),
+    ),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "You're all set" }),
+  ).toBeVisible({ timeout: 3000 });
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await expect(page.getByText("Review setup")).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Open Dictate" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Open Dictate" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open Dictate" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("Set up speech recognition")).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
 });
 
 test("preference selection has a visible current marker", async ({ page }) => {
@@ -594,8 +652,8 @@ test("dark workspace keeps long RTL navigation reachable", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await mockDesktop(page, true, "linux", false, true);
   await page.goto("/");
-  await expect(page.locator(".dictate-editor")).toBeVisible();
-  await expect(page.locator(".dictate-editor")).toHaveCSS(
+  await expect(page.locator(".dictate-keybar kbd").first()).toBeVisible();
+  await expect(page.locator(".dictate-keybar kbd").first()).toHaveCSS(
     "background-color",
     "rgb(29, 40, 38)",
   );
@@ -610,7 +668,7 @@ test("dark workspace keeps long RTL navigation reachable", async ({ page }) => {
   await expect(page.locator(".workspace-nav button").last()).toBeInViewport({
     ratio: 1,
   });
-  await expect(page.locator(".dictate-editor textarea")).toBeInViewport();
+  await expect(page.locator(".dictate-keybar")).toBeInViewport();
 });
 
 test("missing shortcut opens the shortcut preferences", async ({ page }) => {
@@ -634,7 +692,7 @@ test("model check failure prioritizes retry and recovers", async ({ page }) => {
   await expect(retry).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Focus transcript" }),
-  ).not.toHaveClass(/workspace-action/, { timeout: 1200 });
+  ).toHaveCount(0);
   await page.evaluate(() => sessionStorage.removeItem("modelsOffline"));
   await retry.click();
   await expect(page.locator(".dictate-readiness")).toHaveText(

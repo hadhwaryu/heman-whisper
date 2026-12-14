@@ -11,7 +11,6 @@ export type OnboardingStep =
   | "permissions"
   | "model"
   | "demo"
-  | "try"
   | "done";
 
 export const STEP_ORDER: OnboardingStep[] = [
@@ -19,7 +18,6 @@ export const STEP_ORDER: OnboardingStep[] = [
   "permissions",
   "model",
   "demo",
-  "try",
   "done",
 ];
 
@@ -37,8 +35,6 @@ interface Persisted {
   downloadId: string | null;
   /** Back after the Accessibility relaunch: Permissions says so. */
   welcomeBack: boolean;
-  /** Which ways of using the shortcut they've done for real (Try it). */
-  lessons: { hold: boolean; tap: boolean };
   /** Set when All set's panel jumps back to a screen; continuing returns here. */
   returnTo: OnboardingStep | null;
   /** Start Handy at login: set on All set, saved when they finish. */
@@ -52,7 +48,6 @@ interface OnboardingState extends Persisted {
   downloadFailed: boolean;
 
   set: (patch: Partial<Persisted & { downloadFailed: boolean }>) => void;
-  setLessons: (patch: Partial<{ hold: boolean; tap: boolean }>) => void;
   /** Start over (a new person, or a preview). */
   reset: (preview: boolean) => void;
 }
@@ -67,7 +62,6 @@ const fresh = (): Persisted => ({
   extraModelId: null,
   downloadId: null,
   welcomeBack: false,
-  lessons: { hold: false, tap: false },
   returnTo: null,
   atLogin: true,
 });
@@ -84,6 +78,9 @@ const load = (): Persisted => {
     );
     if (!saved || typeof saved !== "object") return base;
     const fields = saved as Record<string, unknown>;
+    // Legacy practice sessions resume through model readiness before review.
+    if (fields.step === "try") fields.step = "demo";
+    if (fields.returnTo === "try") fields.returnTo = "done";
     const pick = <K extends keyof Persisted>(
       key: K,
       ok: (v: unknown) => boolean,
@@ -104,14 +101,6 @@ const load = (): Persisted => {
         (v) => v === null || STEP_ORDER.includes(v as OnboardingStep),
       ),
       atLogin: pick("atLogin", isBool),
-      lessons: pick(
-        "lessons",
-        (v) =>
-          !!v &&
-          typeof v === "object" &&
-          isBool((v as Persisted["lessons"]).hold) &&
-          isBool((v as Persisted["lessons"]).tap),
-      ),
     };
   } catch {
     return base;
@@ -128,7 +117,6 @@ const save = (state: OnboardingState) => {
     extraModelId: state.extraModelId,
     downloadId: state.downloadId,
     welcomeBack: state.welcomeBack,
-    lessons: state.lessons,
     returnTo: state.returnTo,
     atLogin: state.atLogin,
   };
@@ -156,10 +144,6 @@ export const useOnboardingStore = create<OnboardingState>()((set, get) => ({
 
   set: (patch) => {
     set(patch);
-    save(get());
-  },
-  setLessons: (patch) => {
-    set({ lessons: { ...get().lessons, ...patch } });
     save(get());
   },
   reset: (preview) => {

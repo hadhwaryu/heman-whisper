@@ -17,14 +17,12 @@ import { Model } from "./screens/Model";
 import { Demo } from "./screens/Demo";
 import { OnboardingShell, ScreenHeader, ScreenMain } from "./OnboardingShell";
 import { Button } from "../ui/Button";
-import { TryIt } from "./screens/TryIt";
+import { SetupReview } from "./screens/SetupReview";
 import { useOsType } from "@/hooks/useOsType";
 import { DownloadStatus } from "./DownloadStatus";
 import { useOnboardingModels } from "./useOnboardingModels";
 import { useModelStore } from "@/stores/modelStore";
-import { moveScreens } from "./screenTransitions";
 import { downloadPick } from "./downloadPick";
-import "./screenTransitions.css";
 
 interface OnboardingFlowProps {
   /** Debug preview: inert (no prompts, downloads or setting writes). */
@@ -82,7 +80,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     // Decided once the model list is in.
   }, [models.offered.length]);
 
-  // Select the picked model as soon as it's on disk, so Try it can use it.
+  // Select the picked model as soon as it's on disk.
   const downloaded = models.offered.find((m) => m.id === store.downloadId);
   const downloadedInfo = downloaded && models.infoFor(downloaded);
   useEffect(() => {
@@ -96,7 +94,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     selectModel,
   ]);
 
-  // Demo and Try it teach hold and tap, which only hold_or_toggle supports;
+  // The shortcut demo teaches hold and tap, which only hold_or_toggle supports;
   // settings migrated from push_to_talk may still be Toggle or PushToTalk.
   const activationSet = useRef(false);
   const activation = settings?.shortcut_activation;
@@ -131,7 +129,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const needsAccess = permissions.platform !== "other";
   const orderedSteps: OnboardingStep[] = preview
     ? STEP_ORDER
-    : ["permissions", "welcome", "model", "demo", "try", "done"];
+    : ["permissions", "welcome", "model", "demo", "done"];
   const steps = orderedSteps.filter(
     (item) => item !== "permissions" || needsAccess || preview,
   );
@@ -145,11 +143,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const step =
     !preview && needsAccess && !permissions.allGranted
       ? "permissions"
-      : !preview && savedStep === "demo" && modelReady
-        ? "try"
+      : !preview && (savedStep === "demo" || savedStep === "done")
+        ? modelReady
+          ? "done"
+          : "demo"
         : savedStep;
-  const taskIndex =
-    step === "permissions" ? 0 : step === "try" || step === "done" ? 2 : 1;
+  const taskIndex = step === "permissions" ? 0 : step === "done" ? 2 : 1;
   const progress = { index: taskIndex, count: 3 };
   // Reaching returnTo ends the detour.
   const go = (to: OnboardingStep) =>
@@ -166,7 +165,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   const back = () => {
     const i = steps.indexOf(step);
-    if (!preview && step === "try") go("model");
+    if (!preview && step === "done") go("model");
     else if (i > 0) go(steps[i - 1]);
   };
 
@@ -288,29 +287,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           download={<DownloadStatus models={models} model={downloaded} />}
           onRetry={() => downloaded && startModel(downloaded.id)}
           onBack={back}
-          onContinue={() => moveScreens("in", next)}
+          onContinue={next}
         />
       );
-    // Same element for both steps, so Try it stays mounted into All set.
-    case "try":
     case "done":
       return (
-        <TryIt
-          key="try"
+        <SetupReview
           progress={progress}
           os={osType}
-          finished={step === "done"}
           // Falls back to the selected model in a preview.
           model={
             downloaded ?? models.catalogFor(settings?.selected_model ?? "")
           }
-          ready={modelReady}
-          download={<DownloadStatus models={models} model={downloaded} />}
-          onChangeModel={() => go("model")}
           onEdit={(to) => store.set({ step: to, returnTo: "done" })}
-          onBack={() => moveScreens("out", back)}
-          onArrive={() => go("done")}
-          onUnfinish={() => go("try")}
+          onBack={back}
           onDone={finish}
         />
       );

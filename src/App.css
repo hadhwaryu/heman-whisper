@@ -352,25 +352,6 @@
   color: var(--workspace-accent);
 }
 
-.dictate-lead {
-  display: grid;
-  justify-items: start;
-  gap: 0.75rem;
-  padding: clamp(1.25rem, 5vw, 2.5rem);
-  background: var(--workspace-panel);
-  color: var(--workspace-accent);
-  border-radius: 0.75rem;
-}
-
-.dictate-mode {
-  display: flex;
-  gap: 0.75rem;
-  border-top: 1px solid var(--color-line);
-  padding-top: 0.75rem;
-  margin-top: 0.25rem;
-  width: 100%;
-}
-
 .setup-progress {
   display: flex;
   flex-wrap: wrap;
@@ -458,112 +439,78 @@ body:has(.instrument-workspace),
   border-radius: 0.4rem;
 }
 
-.dictate-workspace {
+.workspace-page.dictate-workspace {
+  justify-items: center;
+  text-align: center;
   gap: 0;
+  padding: 24px 0;
+  overflow-wrap: anywhere;
 }
-
-.instrument-workspace .dictate-lead {
-  padding: 1.25rem 0 0;
-  background: transparent;
-  color: inherit;
-  justify-items: stretch;
-}
-
-.instrument-workspace .dictate-lead > button {
-  justify-self: start;
-}
-
-.dictate-status-strip,
-.dictate-device {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  padding: 0.7rem 0;
-  border-bottom: 1px solid var(--instrument-line);
-}
-
 .dictate-status-strip {
-  justify-content: space-between;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-width: 0;
 }
-
-.dictate-device {
-  border-top: 1px solid var(--instrument-line);
-  border-bottom: 0;
-  margin-top: 1rem;
+.dictate-readiness {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  color: var(--instrument-text);
+}
+.dictate-readiness svg {
   color: var(--instrument-muted);
-  font-size: 0.8rem;
 }
-
-.dictate-readiness,
-.dictate-keybar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  color: var(--instrument-muted);
-  font-size: 0.85rem;
-}
-
-.dictate-readiness[data-ready="true"] {
+.dictate-readiness[data-ready="true"] svg {
   color: var(--instrument-success);
 }
-
-.dictate-readiness:not([data-phase="idle"]) {
-  color: var(--instrument-accent);
+.dictate-hint,
+.dictate-device,
+.dictate-keybar {
+  color: var(--instrument-muted);
 }
-
-.dictate-keybar kbd {
-  display: inline-block;
-  border: 1px solid var(--instrument-line);
-  border-radius: 0.25rem;
-  padding: 0.1rem 0.35rem;
-  color: var(--instrument-text);
-  background: var(--instrument-background);
+.dictate-hint {
+  font-size: 0.98rem;
 }
-
-.dictate-editor {
-  display: grid;
-  border: 1px solid var(--instrument-line);
-  border-radius: 0.55rem;
-  background: var(--instrument-surface);
-  margin-top: 0.4rem;
-}
-
-.practice-tools,
-.dictate-editor-footer {
-  padding: 0.65rem 0.85rem;
-}
-
-.practice-tools {
-  border-bottom: 1px solid var(--instrument-line);
-  font-weight: 650;
-}
-
-.dictate-editor textarea {
-  width: 100%;
-  min-height: 9rem;
-  padding: 0.85rem;
-  resize: vertical;
-  user-select: text;
-}
-
-.dictate-editor textarea:focus-visible {
-  outline: 2px solid var(--instrument-accent);
-  outline-offset: -2px;
-}
-
-.dictate-editor-footer {
+.dictate-keybar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  gap: 0.6rem;
-  border-top: 1px solid var(--instrument-line);
-  color: var(--instrument-muted);
-  font-size: 0.85rem;
+  gap: 12px 28px;
 }
-
+.dictate-keybar {
+  font-size: 0.9rem;
+}
+.dictate-keybar:not(:empty),
+.dictate-lead:not(:empty) {
+  margin-top: 18px;
+}
+.dictate-keybar > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dictate-keybar kbd {
+  font: inherit;
+  font-weight: 600;
+  color: var(--instrument-text);
+  background: var(--instrument-surface);
+  border: 1px solid var(--instrument-line);
+  border-radius: 7px;
+  padding: 6px 11px;
+  box-shadow: 0 2px var(--instrument-line);
+}
+.dictate-device {
+  font-size: 0.82rem;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--instrument-line);
+}
 .preference-page {
   padding-top: 0.65rem;
 }
@@ -657,10 +604,6 @@ body:has(.instrument-workspace),
   outline-offset: 2px;
 }
 
-.instrument-workspace .dictate-editor textarea:focus-visible {
-  outline-offset: -2px;
-}
-
 .instrument-workspace :is(input, textarea, select) {
   caret-color: var(--instrument-accent);
   accent-color: var(--instrument-accent);
@@ -733,7 +676,7 @@ body:has(.instrument-workspace),
 }
 
 .setup-screen.setup-access,
-.setup-screen.setup-practice,
+.setup-screen.setup-review,
 .setup-language {
   text-align: start;
   padding: 1.5rem clamp(1rem, 4vw, 1.8rem);
@@ -784,20 +727,6 @@ body:has(.instrument-workspace),
 .setup-language-picker [role="group"] {
   grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
   mask-image: none;
-}
-
-.setup-practice .setup-practice-editor {
-  margin-block-start: 0;
-}
-
-.setup-practice-editor[hidden] {
-  display: none;
-}
-
-.setup-practice-status {
-  color: var(--instrument-muted);
-  font-size: 0.9rem;
-  margin-block: 0.75rem;
 }
 
 .setup-shortcut {
@@ -906,81 +835,6 @@ body {
 .instrument-workspace .workspace-action:active {
   opacity: 0.8;
 }
-.dictate-workspace {
-  padding-block: 8px;
-  width: min(100%, 54rem);
-}
-.dictate-status-strip {
-  border: 0;
-  padding: 16px 0 0;
-}
-.dictate-keybar {
-  gap: 1rem;
-}
-.dictate-keybar > span {
-  display: inline-flex;
-  gap: 7px;
-  align-items: center;
-}
-.dictate-keybar kbd {
-  font: inherit;
-  font-weight: 600;
-  border-radius: 6px;
-  padding: 5px 9px;
-  background: var(--instrument-surface);
-  box-shadow: 0 1px var(--instrument-line);
-}
-.dictate-editor {
-  margin: 0;
-  border-radius: var(--workspace-radius);
-  box-shadow: var(--editor-shadow);
-  min-width: 0;
-}
-.dictate-editor:focus-within {
-  border-color: var(--instrument-accent);
-}
-.practice-tools,
-.practice-tools label,
-.practice-tools button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.practice-tools,
-.dictate-editor-footer {
-  justify-content: space-between;
-  padding: 10px 18px;
-  flex-wrap: wrap;
-}
-.practice-tools label svg {
-  color: var(--instrument-muted);
-}
-.practice-tools button {
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: var(--instrument-muted);
-  cursor: pointer;
-  padding: 7px;
-  border-radius: 7px;
-}
-.practice-tools button:hover {
-  background: var(--instrument-background);
-}
-.dictate-editor textarea {
-  border: 1px solid var(--instrument-muted);
-  border-radius: 8px;
-  margin-inline: 12px;
-  width: calc(100% - 24px);
-  min-height: clamp(10rem, 36vh, 28rem);
-  padding: 18px;
-  font-size: 1.1rem;
-  line-height: 1.65;
-}
-.dictate-device {
-  border: 0;
-  margin: 4px 0 0;
-  justify-content: space-between;
-}
 @media (max-width: 800px) {
   .workspace-nav {
     gap: 2px;
@@ -988,9 +842,6 @@ body {
   .workspace-nav .workspace-link {
     padding-inline: 7px;
     gap: 5px;
-  }
-  .dictate-editor textarea {
-    min-height: 26vh;
   }
 }
 @media (min-width: 60rem) {
@@ -1027,28 +878,8 @@ body {
   .workspace-nav .workspace-link:last-child {
     margin-top: 12px;
   }
-  .dictate-workspace {
-    padding: clamp(20px, 6vh, 64px) 24px 0;
-  }
-  .instrument-workspace .dictate-lead {
-    padding-top: 26px;
-  }
-  .dictate-editor textarea {
-    min-height: clamp(12rem, 42vh, 32rem);
-  }
   .preference-content,
   .workspace-page:not(.dictate-workspace) {
     padding-top: 20px;
   }
-}
-
-.practice-focus {
-  border: 1px solid var(--instrument-muted);
-  color: var(--instrument-text);
-  padding: 8px 12px;
-  border-radius: 9px;
-  cursor: pointer;
-}
-.practice-focus:hover {
-  background: var(--instrument-background);
 }

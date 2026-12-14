@@ -380,7 +380,7 @@ function App() {
             <div ref={settingsScrollRef} className="flex-1 overflow-y-auto">
               {/* Models fills the window: its table scrolls, not the page. */}
               <div
-                className={`flex flex-col items-center p-4 gap-4 ${currentSection === "models" ? "h-full" : ""}`}
+                className={`flex flex-col items-center p-4 gap-4 ${currentSection === "models" ? "h-full" : currentSection === "dictate" ? "min-h-full justify-center" : ""}`}
               >
                 <SecureInputWarning />
                 {currentSection === "dictate" ? (

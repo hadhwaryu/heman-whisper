@@ -49,7 +49,7 @@ export const OnboardingShell: React.FC<OnboardingShellProps> = ({
               role="list"
               aria-label={t("workspace:setupProgress")}
             >
-              {["allowAccess", "speechSetup", "tryDictation"].map(
+              {["allowAccess", "speechSetup", "reviewSetup"].map(
                 (task, index) => (
                   <li
                     key={task}
