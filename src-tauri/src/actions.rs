@@ -739,10 +739,29 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
             interrogative_opening(start)
         })
         || wording.windows(2).any(|pair| {
-            matches!(
+            // Recognition can also omit the boundary before an embedded
+            // question ("I see can you explain ..."). Check inversion
+            // independently of where the recognizer split the sentence.
+            let wh_question = matches!(
                 pair[0].as_str(),
                 "who" | "what" | "where" | "when" | "why" | "how" | "which"
-            ) && interrogative_opening(&pair[1..])
+            ) && interrogative_opening(&pair[1..]);
+            let inversion = interrogative_opening(pair)
+                && matches!(
+                    pair[1].as_str(),
+                    "i" | "you"
+                        | "he"
+                        | "she"
+                        | "it"
+                        | "we"
+                        | "they"
+                        | "there"
+                        | "this"
+                        | "that"
+                        | "these"
+                        | "those"
+                );
+            wh_question || inversion
         });
     if (transcription.contains(['?', '？', '؟']) || spoken_question)
         && (!ends_as_question(&text) || wording != question_words(&text))
@@ -1667,6 +1686,14 @@ mod tests {
             ("how how does Temporal work", "How does Temporal work?"),
             ("Is Temporal running", "Is Temporal running?"),
             ("what is Temporal", "What is Temporal?"),
+            (
+                "I see can you explain Temporal",
+                "I see, can you explain Temporal?",
+            ),
+            (
+                "Just checking does it run Temporal",
+                "Just checking, does it run Temporal?",
+            ),
             ("So how does Temporal work", "So how does Temporal work?"),
             (
                 "I see. Can you explain Temporal",
