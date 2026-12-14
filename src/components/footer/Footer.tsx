@@ -6,10 +6,11 @@ import NoticeChip from "./NoticeChip";
 import TranscriptionStatus from "./TranscriptionStatus";
 
 interface FooterProps {
+  historyStatus: string | null;
   onShowHistory: () => void;
 }
 
-const Footer: React.FC<FooterProps> = ({ onShowHistory }) => {
+const Footer: React.FC<FooterProps> = ({ onShowHistory, historyStatus }) => {
   const [version, setVersion] = useState("");
 
   useEffect(() => {
@@ -27,10 +28,11 @@ const Footer: React.FC<FooterProps> = ({ onShowHistory }) => {
   }, []);
 
   return (
-    <div className="w-full border-t border-line pt-3">
-      <div className="flex justify-between items-center text-xs px-4 pb-3 text-ink-2">
-        <div className="flex items-center gap-4">
+    <footer className="w-full border-t border-line pt-3">
+      <div className="flex flex-wrap gap-3 justify-between items-center text-xs px-4 pb-3 text-ink-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <ModelSelector />
+          {historyStatus && <span>{historyStatus}</span>}
           <TranscriptionStatus onShowHistory={onShowHistory} />
         </div>
 
@@ -42,7 +44,7 @@ const Footer: React.FC<FooterProps> = ({ onShowHistory }) => {
           <NoticeChip />
         </div>
       </div>
-    </div>
+    </footer>
   );
 };
 

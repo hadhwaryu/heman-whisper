@@ -3,7 +3,6 @@ import { type } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "@/hooks/useSettings";
 import { useModelStore } from "@/stores/modelStore";
-import { isHistoryOff } from "./settings/history/HistoryControls";
 import { CustomWords } from "./settings/CustomWords";
 import { ShortcutInput } from "./settings/ShortcutInput";
 import { ShortcutActivationSetting } from "./settings/ShortcutActivation";
@@ -42,7 +41,6 @@ export function Dictate({
   const active = shortcuts.flatMap(({ mode, keys }) =>
     keys ? [{ mode, keys }] : [],
   );
-  const historyOff = settings ? isHistoryOff(settings) : false;
   const ready = model?.is_downloaded && active.length > 0;
   const status = accessUnverified
     ? "permissionStatusError"
@@ -59,7 +57,12 @@ export function Dictate({
   return (
     <div className="workspace-page dictate-workspace">
       <h1 className="sr-only">{t("workspace:dictate")}</h1>
-      <DictationStatus status={status} shortcuts={active} />
+      <DictationStatus
+        status={status}
+        shortcuts={
+          status === "ready" || status === "missingModel" ? active : []
+        }
+      />
       <div className="dictate-lead">
         {status === "permissionStatusError" && (
           <button
@@ -98,9 +101,6 @@ export function Dictate({
           </button>
         )}
       </div>
-      {historyOff && (
-        <p className="dictate-device">{t("workspace:historyOff")}</p>
-      )}
     </div>
   );
 }
