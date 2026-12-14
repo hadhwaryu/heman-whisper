@@ -1048,7 +1048,9 @@ impl AudioRecordingManager {
     fn close_microphone(&self, microphone: OpenMicrophone) {
         let mut is_recording = self.is_recording.lock().unwrap();
         if *is_recording {
-            let _ = self.collect_recording(&microphone, true);
+            if let Some(sink) = self.collect_recording(&microphone) {
+                self.return_vad(sink.into_vad());
+            }
             *is_recording = false;
         }
         if let Err(e) = microphone.recorder.close() {
@@ -1056,13 +1058,8 @@ impl AudioRecordingManager {
         }
     }
 
-    /// Stops the recording on `microphone`, returning its audio and taking
-    /// back the detector it borrowed.
-    fn collect_recording(
-        &self,
-        microphone: &OpenMicrophone,
-        discard: bool,
-    ) -> (Vec<f32>, Option<Vec<f32>>) {
+    /// Stop under the recorder lock. Finalize the returned sink after releasing it.
+    fn collect_recording(&self, microphone: &OpenMicrophone) -> Option<CaptureSink> {
         match microphone.recorder.stop() {
             Ok(stopped) => {
                 match &stopped.end_reason {
@@ -1081,15 +1078,7 @@ impl AudioRecordingManager {
                         stopped.dropped_frames
                     );
                 }
-                if discard {
-                    self.return_vad(stopped.sink.into_vad());
-                    return Default::default();
-                }
-                let captured = stopped.sink.finish();
-                self.return_vad(captured.vad);
-                self.last_input_silent
-                    .store(captured.input_silent, Ordering::Release);
-                (captured.samples, captured.enhanced)
+                Some(stopped.sink)
             }
             Err(e) => {
                 // The recording and its detector are lost with the sink.
@@ -1390,8 +1379,8 @@ impl AudioRecordingManager {
                     }
                 }
 
-                let (mut samples, mut enhanced) = match self.recorder.lock().unwrap().as_ref() {
-                    Some(microphone) => self.collect_recording(microphone, false),
+                let sink = match self.recorder.lock().unwrap().as_ref() {
+                    Some(microphone) => self.collect_recording(microphone),
                     None => {
                         error!("Recorder not available");
                         self.last_input_silent.store(false, Ordering::Release);
@@ -1400,6 +1389,17 @@ impl AudioRecordingManager {
                 };
 
                 *self.is_recording.lock().unwrap() = false;
+                let (mut samples, mut enhanced) = if let Some(sink) = sink {
+                    let captured = sink
+                        .finish_unless_cancelled(|| self.was_cancelled_since(cancel_generation));
+                    self.return_vad(captured.vad);
+                    self.last_input_silent
+                        .store(captured.input_silent, Ordering::Release);
+                    (captured.samples, captured.enhanced)
+                } else {
+                    Default::default()
+                };
+
                 self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
 
                 // In on-demand mode, close the mic (lazily if the setting is enabled)
@@ -1451,7 +1451,9 @@ impl AudioRecordingManager {
                 drop(state);
 
                 if let Some(microphone) = self.recorder.lock().unwrap().as_ref() {
-                    let _ = self.collect_recording(microphone, true); // Discard the result
+                    if let Some(sink) = self.collect_recording(microphone) {
+                        self.return_vad(sink.into_vad());
+                    } // Discard the result
                 }
 
                 *self.is_recording.lock().unwrap() = false;

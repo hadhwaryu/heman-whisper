@@ -95,11 +95,16 @@ pub struct CaptureSink {
     samples: Vec<f32>,
     heard_sound: bool,
     noise_reduction: bool,
+    unfiltered: Option<Vec<f32>>,
 }
 
 /// Spectrum window at 16 kHz: 32 ms, near the overlay's ~30 Hz refresh.
 const VISUALIZER_WINDOW: usize = 512;
 const VISUALIZER_BUCKETS: usize = 16;
+
+// Bound additional raw capture to one minute of mono 16 kHz dictation.
+// The ordinary detector runs alongside it so longer takes lose no speech.
+const MAX_ENHANCED_SAMPLES: usize = 60 * 16000;
 
 impl CaptureSink {
     /// A sink for one recording. Resets the detector and applies the policy's
@@ -132,6 +137,7 @@ impl CaptureSink {
             samples: Vec::new(),
             heard_sound: false,
             noise_reduction: false,
+            unfiltered: None,
         }
     }
 
@@ -142,8 +148,21 @@ impl CaptureSink {
 
     /// Hands back the recording and the detector. Logs what VAD still held
     /// back when the recording stopped.
-    pub fn finish(mut self) -> CapturedAudio {
-        let enhanced = self.noise_reduction.then(|| self.enhanced_take());
+    pub fn finish(self) -> CapturedAudio {
+        self.finish_unless_cancelled(|| false)
+    }
+
+    pub fn finish_unless_cancelled(mut self, cancel: impl Fn() -> bool) -> CapturedAudio {
+        let enhanced = if let Some(raw) = self.unfiltered.take() {
+            self.samples = raw;
+            let audio = self.enhanced_take(&cancel);
+            if audio.is_none() {
+                self.samples.clear();
+            }
+            audio
+        } else {
+            None
+        };
         // Diagnostic for audio still withheld when capture stopped; it is not
         // conclusive in either direction.
         if self.policy != VadPolicy::Disabled {
@@ -171,21 +190,27 @@ impl CaptureSink {
 
     pub fn with_noise_reduction(mut self, enabled: bool) -> Self {
         self.noise_reduction = enabled;
+        self.unfiltered = enabled.then(Vec::new);
         self
     }
 
-    // Delay VAD until the noise floor can be estimated across the take.
+    // Repeat VAD using the noise floor estimated across the take.
     // A smoothed speech frame ends at the current frame and may include
     // pre-roll. Apply the very same ranges to the unfiltered history copy.
-    fn enhanced_take(&mut self) -> Vec<f32> {
-        let mut filtered = crate::audio_toolkit::noise_reduction::prepare(&self.samples);
+    fn enhanced_take(&mut self, cancel: &dyn Fn() -> bool) -> Option<Vec<f32>> {
+        let mut filtered =
+            crate::audio_toolkit::noise_reduction::prepare_unless_cancelled(&self.samples, cancel)?;
         if self.policy == VadPolicy::Disabled {
-            return filtered;
+            return Some(filtered);
         }
+        self.vad.detector.reset();
         let size = self.vad.frame_samples();
         let mut kept = 0;
         let mut last_end = 0;
         for end in (size..=filtered.len()).step_by(size) {
+            if cancel() {
+                return None;
+            }
             let frame = &filtered[end - size..end];
             if let VadFrame::Speech(speech) = self
                 .vad
@@ -202,12 +227,7 @@ impl CaptureSink {
         }
         self.samples.truncate(kept);
         filtered.truncate(kept);
-        filtered
-    }
-
-    fn emit(samples: &mut Vec<f32>, on_audio: &AudioFrameCallback, frame: &[f32]) {
-        samples.extend_from_slice(frame);
-        on_audio(frame);
+        Some(filtered)
     }
 }
 
@@ -226,17 +246,23 @@ impl Sink for CaptureSink {
             (self.on_levels)(levels);
         }
 
-        if self.noise_reduction {
-            self.samples
-                .extend_from_slice(if self.policy == VadPolicy::Disabled {
-                    real
-                } else {
-                    chunk.samples
-                });
-            return;
+        if let Some(raw) = self.unfiltered.as_mut() {
+            let frame = if self.policy == VadPolicy::Disabled {
+                real
+            } else {
+                chunk.samples
+            };
+            if raw.len() + frame.len() <= MAX_ENHANCED_SAMPLES {
+                raw.extend_from_slice(frame);
+            } else {
+                self.unfiltered = None;
+            }
         }
         if self.policy == VadPolicy::Disabled {
-            Self::emit(&mut self.samples, &self.on_audio, real);
+            self.samples.extend_from_slice(real);
+            if !self.noise_reduction {
+                (self.on_audio)(real);
+            }
             return;
         }
 
@@ -248,7 +274,12 @@ impl Sink for CaptureSink {
             .push_frame(chunk.samples)
             .unwrap_or(VadFrame::Speech(chunk.samples))
         {
-            VadFrame::Speech(frame) => Self::emit(&mut self.samples, &self.on_audio, frame),
+            VadFrame::Speech(frame) => {
+                self.samples.extend_from_slice(frame);
+                if !self.noise_reduction {
+                    (self.on_audio)(frame);
+                }
+            }
             VadFrame::Noise => {}
         }
     }

@@ -860,6 +860,48 @@ async fn process_output(
     }
 }
 
+/// Cleanup is selected at stop (including a mid-take upgrade). The sink
+/// already chose whether to enhance at start, independently of cleanup.
+struct DictationRoute {
+    mode: Cleanup,
+    retain_recording: bool,
+}
+
+impl DictationRoute {
+    fn new(binding: &str, upgraded: bool, retain_recording: bool) -> Self {
+        Self {
+            mode: cleanup_text::for_binding(binding, upgraded),
+            retain_recording,
+        }
+    }
+
+    async fn recognize<W: Future<Output = bool>>(
+        &self,
+        (samples, enhanced): (Vec<f32>, Option<Vec<f32>>),
+        cancelled: impl Fn() -> bool,
+        start_save: impl FnOnce(Vec<f32>) -> W,
+        recognize: impl FnOnce(Vec<f32>) -> anyhow::Result<Transcription>,
+    ) -> Option<(anyhow::Result<Transcription>, bool)> {
+        if cancelled() {
+            return None;
+        }
+        // Only the original goes to disk. Start the write concurrently with
+        // recognition, and drain it even if cancellation arrives during ASR.
+        let saving = self.retain_recording.then(|| start_save(samples.clone()));
+        let result = recognize(enhanced.unwrap_or(samples));
+        let saved = match saving {
+            Some(write) => write.await,
+            None => false,
+        };
+        (!cancelled()).then_some((result, saved))
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn verified_recording_target<T>(target: Option<T>) -> Result<T, String> {
+    target.ok_or_else(|| "No verified editable field at recording start".to_owned())
+}
+
 impl ShortcutAction for TranscribeAction {
     fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
         let start_time = Instant::now();
@@ -1112,11 +1154,7 @@ impl ShortcutAction for TranscribeAction {
         play_feedback_sound(app, SoundType::Stop);
 
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
-        let mode = cleanup_text::for_binding(
-            &binding_id,
-            crate::transcription_coordinator::upgraded_to_smart(app),
-        );
-        let post_process = mode == Cleanup::Smart;
+        let upgraded = crate::transcription_coordinator::upgraded_to_smart(app);
         let cancel_generation = rm.cancel_generation();
 
         tauri::async_runtime::spawn(async move {
@@ -1155,44 +1193,47 @@ impl ShortcutAction for TranscribeAction {
                     // Persist WAV only when history retention is enabled.
                     let sample_count = samples.len();
                     let file_name = format!("handy-{}.wav", chrono::Utc::now().timestamp());
-                    let wav_handle = get_settings(&ah).retains_recordings().then(|| {
-                        let wav_path = hm.recordings_dir().join(&file_name);
-                        let samples = samples.clone();
-                        tauri::async_runtime::spawn_blocking(move || {
-                            crate::audio_toolkit::save_wav_file(&wav_path, &samples)?;
-                            crate::audio_toolkit::verify_wav_file(&wav_path, sample_count)
-                        })
-                    });
-
-                    // Transcribe concurrently with WAV save: the live decode's
-                    // result when it has one (all audio was already fed to it),
-                    // otherwise a batch run of the samples. A cancel is surfaced
-                    // as an error, so it never starts a batch run.
+                    let route = DictationRoute::new(
+                        &binding_id,
+                        upgraded,
+                        get_settings(&ah).retains_recordings(),
+                    );
+                    let mode = route.mode;
+                    let post_process = mode == Cleanup::Smart;
                     let transcription_time = Instant::now();
-                    let transcription_result = tm.transcribe_recording(enhanced.unwrap_or(samples));
-
-                    let wav_saved = if let Some(wav_handle) = wav_handle {
-                        match wav_handle.await {
-                            Ok(Ok(())) => true,
-                            Ok(Err(e)) => {
-                                error!("WAV save or verification failed: {e}");
-                                false
-                            }
-                            Err(e) => {
-                                error!("WAV save task failed: {e}");
-                                false
-                            }
-                        }
-                    } else {
-                        false
-                    };
-
-                    if rm.was_cancelled_since(cancel_generation) {
+                    let Some((transcription_result, wav_saved)) = route
+                        .recognize(
+                            (samples, enhanced),
+                            || rm.was_cancelled_since(cancel_generation),
+                            |samples| {
+                                let wav_path = hm.recordings_dir().join(&file_name);
+                                let handle = tauri::async_runtime::spawn_blocking(move || {
+                                    crate::audio_toolkit::save_wav_file(&wav_path, &samples)?;
+                                    crate::audio_toolkit::verify_wav_file(&wav_path, sample_count)
+                                });
+                                async move {
+                                    match handle.await {
+                                        Ok(Ok(())) => true,
+                                        Ok(Err(e)) => {
+                                            error!("WAV save or verification failed: {e}");
+                                            false
+                                        }
+                                        Err(e) => {
+                                            error!("WAV save task failed: {e}");
+                                            false
+                                        }
+                                    }
+                                }
+                            },
+                            |audio| tm.transcribe_recording(audio),
+                        )
+                        .await
+                    else {
                         debug!("Transcription operation cancelled before output handling");
                         utils::hide_recording_overlay(&ah);
                         set_tray_state(&ah, TrayIconState::Idle);
                         return;
-                    }
+                    };
 
                     match transcription_result {
                         Ok(Transcription {
@@ -1283,11 +1324,7 @@ impl ShortcutAction for TranscribeAction {
                                         let owns_ui =
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
                                         #[cfg(target_os = "macos")]
-                                        let insertion = target
-                                            .ok_or_else(|| {
-                                                "No verified editable field at recording start"
-                                                    .to_owned()
-                                            })
+                                        let insertion = verified_recording_target(target)
                                             .and_then(|field| field.paste(final_text, &ah_clone))
                                             .map(|()| utils::PasteOutcome::Pasted);
                                         #[cfg(not(target_os = "macos"))]
@@ -1995,3 +2032,6 @@ mod tests {
         assert!(!should_use_streaming_overlay(OverlayStyle::None, true));
     }
 }
+
+#[cfg(test)]
+mod dictation_tests;

@@ -217,3 +217,37 @@ fn enhanced_take_without_vad_preserves_real_samples_only() {
     assert_eq!(result.samples, vec![0., 0.2]);
     assert_eq!(result.enhanced.as_ref(), Some(&result.samples));
 }
+
+#[test]
+fn long_silent_take_releases_the_noise_buffer_and_preserves_ordinary_vad() {
+    let mut h = harness(VadPolicy::Offline);
+    h.sink = h.sink.with_noise_reduction(true);
+    h.sink.process_chunk(chunk(&[0.2; FRAME], FRAME));
+    for _ in 0..=super::MAX_ENHANCED_SAMPLES / FRAME {
+        h.sink.process_chunk(chunk(&[0.; FRAME], FRAME));
+    }
+    h.sink.process_chunk(chunk(&[0.4; FRAME], FRAME));
+    assert!(h.sink.unfiltered.is_none());
+    let result = h.sink.finish();
+    assert!(result.enhanced.is_none());
+    assert_eq!(
+        result.samples,
+        [vec![0.2; FRAME], vec![0.4; FRAME]].concat()
+    );
+}
+
+#[test]
+fn cancelling_mid_filter_discards_both_buffers() {
+    let mut h = harness(VadPolicy::Offline);
+    h.sink = h.sink.with_noise_reduction(true);
+    for _ in 0..4000 {
+        h.sink.process_chunk(chunk(&[0.2; FRAME], FRAME));
+    }
+    let checks = std::cell::Cell::new(0);
+    let result = h.sink.finish_unless_cancelled(|| {
+        checks.set(checks.get() + 1);
+        checks.get() > 2
+    });
+    assert!(result.samples.is_empty() && result.enhanced.is_none());
+    assert!(checks.get() > 2);
+}

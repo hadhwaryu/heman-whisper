@@ -444,7 +444,7 @@
       },
       "noiseReduction": {
         "label": "Noise reduction",
-        "description": "Reduce background noise on your Mac. Text appears after you stop recording. Overlapping voices may still come through."
+        "description": "Reduce background noise for recordings up to one minute. Longer recordings use normal audio. Text appears after you stop. Overlapping voices may still come through."
       },
       "audioFeedback": {
         "label": "Audio Feedback",

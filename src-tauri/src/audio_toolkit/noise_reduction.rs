@@ -1,12 +1,23 @@
+#[cfg(test)]
+fn prepare(samples: &[f32]) -> Vec<f32> {
+    prepare_unless_cancelled(samples, &|| false).unwrap()
+}
+
 /// Input is mono 16 kHz. Keep the original available for history and fallback.
-pub fn prepare(samples: &[f32]) -> Vec<f32> {
+pub fn prepare_unless_cancelled(samples: &[f32], cancel: &dyn Fn() -> bool) -> Option<Vec<f32>> {
+    if cancel() {
+        return None;
+    }
     if samples.len() < 1600 || samples.iter().any(|x| !x.is_finite() || x.abs() > 1.0) {
-        return samples.to_vec();
+        return Some(samples.to_vec());
     }
     let mut filtered = samples.to_vec();
     // Two passes in opposite directions avoid phase shift and remove low rumble.
     let alpha = (-std::f32::consts::TAU * 110.0 / 16000.0).exp();
     for _ in 0..2 {
+        if cancel() {
+            return None;
+        }
         let mut low = 0.;
         for x in &mut filtered {
             low += (1. - alpha) * (*x - low);
@@ -15,10 +26,10 @@ pub fn prepare(samples: &[f32]) -> Vec<f32> {
         filtered.reverse();
     }
     // Avoid gating quiet speech when the floor is already being suppressed.
-    if !suppress_floor(&mut filtered) {
+    if !suppress_floor(&mut filtered, cancel)? {
         attenuate_pauses(&mut filtered);
     }
-    filtered
+    Some(filtered)
 }
 
 // Use relative level so a soft speaker in a quiet room is not gated out.
@@ -50,12 +61,12 @@ fn attenuate_pauses(samples: &mut [f32]) {
 
 // Estimate persistent broadband noise from the quietest fifth of each
 // frequency band. Sample at most 96 windows to bound scratch memory.
-fn suppress_floor(audio: &mut [f32]) -> bool {
+fn suppress_floor(audio: &mut [f32], cancel: &dyn Fn() -> bool) -> Option<bool> {
     use rustfft::{num_complex::Complex32, FftPlanner};
     const N: usize = 512;
     const H: usize = N / 2;
     if audio.len() < N * 8 {
-        return false;
+        return Some(false);
     }
     let mut planner = FftPlanner::new();
     let forward = planner.plan_fft_forward(N);
@@ -73,6 +84,9 @@ fn suppress_floor(audio: &mut [f32]) -> bool {
     let mut powers = vec![Vec::new(); H + 1];
     let count = (audio.len() / H - 1).min(96);
     for i in 0..count {
+        if cancel() {
+            return None;
+        }
         let offset = i * (audio.len() - N) / (count - 1);
         for j in 0..N {
             buf[j] = Complex32::from(audio[offset + j] * window[j]);
@@ -88,10 +102,13 @@ fn suppress_floor(audio: &mut [f32]) -> bool {
         .collect();
     // Avoid suppressing steady voiced tones or processing quiet recordings.
     if floor.iter().filter(|&&x| x > 1e-5).count() < H / 2 {
-        return false;
+        return Some(false);
     }
     let mut tail = [0.; H];
     for end in (0..audio.len() + H).step_by(H) {
+        if cancel() {
+            return None;
+        }
         for j in 0..N {
             let x = if end + j >= H {
                 audio.get(end + j - H).copied().unwrap_or_default()
@@ -115,7 +132,7 @@ fn suppress_floor(audio: &mut [f32]) -> bool {
             tail[j] = buf[j + H].re * window[j + H] / N as f32;
         }
     }
-    true
+    Some(true)
 }
 
 #[cfg(test)]
