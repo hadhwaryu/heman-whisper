@@ -1,24 +1,26 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
-<p align="center"><strong>Speak into the app where you’re already typing.</strong><br>
-Hold <kbd>Option</kbd> + <kbd>Space</kbd>, speak, then release. Your Mac turns your words into text.</p>
+<p align="center"><strong>Dictate into Mac apps with on-device speech recognition.</strong><br>
+Hold <kbd>Option</kbd> + <kbd>Space</kbd>, speak, then release to insert text at your cursor.<br>
+<strong>Apple silicon Macs · Beta · Build from source</strong></p>
 
-<p align="center"><a href="#getting-started">Get started</a> · <a href="#dictation-preview">Compare Raw and Smart</a> · <a href="BUILD.md">Develop on macOS</a> · <a href="#troubleshooting">Get help</a></p>
+<p align="center"><a href="#getting-started">Build the app</a> · <a href="#dictation-preview">Compare Raw and Smart</a> · <a href="BUILD.md#build-and-run">Run in development</a> · <a href="#troubleshooting">Get help</a></p>
 
 [![Watch a captioned walkthrough of dictation into a sample document](docs/images/tour/poster.png)](docs/images/tour/dictation.mp4)
 
-[Watch the 24-second demo](docs/images/tour/dictation.mp4) · [Follow along in text](#try-your-first-dictation) · [Try the interactive demo](https://hadhwaryu.github.io/heman-whisper/)
+[24-second walkthrough (MP4)](docs/images/tour/dictation.mp4) · [Follow along in text](#try-your-first-dictation) · [Try the interactive demo](https://hadhwaryu.github.io/heman-whisper/)
 
-The tour shows the app’s interface with simulated recording and insertion. The example uses a made-up sentence.
+The walkthrough uses the app’s interface with simulated recording and text insertion.
 
 ## Getting started
 
-**Apple silicon Macs · Source beta.** There’s no public installer yet. If you’d prefer an installer, follow [Releases](https://github.com/hadhwaryu/heman-whisper/releases). You can try dictation without an account or Ollama.
+You need a speech model for your first dictation. You can download one in the app without creating an account. The extra model for [Smart cleanup](#optional-smart-cleanup) is optional.
+
+Prefer an installer? There isn’t one yet. Follow [Releases](https://github.com/hadhwaryu/heman-whisper/releases) for updates.
 
 ### Build the macOS app
 
-1. [Install the build tools](BUILD.md#prerequisites) once. If you already have Git, Xcode Command Line Tools, Rust, Bun, Node.js 22.12+ and CMake, skip ahead.
-2. Open Terminal and run the following commands. The first build can take several minutes.
+[Check the prerequisites](BUILD.md#prerequisites) once, then run these commands in Terminal. The first build can take several minutes.
 
 ```sh
 git clone https://github.com/hadhwaryu/heman-whisper.git
@@ -28,17 +30,19 @@ bun run tauri build --debug --bundles app
 open "src-tauri/target/debug/bundle/macos/Heman Whisper.app"
 ```
 
-This opens a local debug copy. Keep it separate from any installed version. [Updating an existing installation](docs/operations.md#macos-update-verification) takes additional steps.
+The last command opens the local debug app using Cargo’s default build folder. Keep it separate from any installed version. [Updating an existing installation](docs/operations.md#macos-update-verification) takes additional steps.
 
 ### Try your first dictation
 
 1. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting. You can review both in **System Settings → Privacy & Security**.
 2. Choose a speech model for your language and download it. Wait for the download to finish. In **Dictate**, check your shortcut.
-3. Open a blank TextEdit document. Hold **Option + Space**, say “Meet me at the library at three,” then release. Keep the cursor in the document until the sentence appears.
+3. Click in a blank TextEdit document. Hold **Option + Space** (the default), say “Meet me at the library at three,” then release the keys. Keep TextEdit focused until the sentence appears.
+
+**Seeing Smart on the Dictate screen?** You can start speaking right away. If the cleanup model isn’t ready, the app inserts the original transcript.
 
 <p align="center"><img src="assets/diagrams/first-dictation.svg" width="480" alt="Click in TextEdit, hold Option and Space while speaking, then release to insert the sentence."></p>
 
-Prefer tapping? With the default settings, tap the shortcut once to start and again to stop.
+Prefer tapping? Tap once to start and again to stop. To change the keys or how they work, open **Preferences → Shortcuts**.
 
 <details>
 <summary>See setup, recording and the result</summary>
@@ -92,9 +96,12 @@ Check names, numbers and words like “not.” Cleanup can change emphasis or re
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
-Use **Auto Dictation** again. Try repeating the opening of a sentence. If the local model is ready, the app can clean up the repetition. Otherwise you’ll get the original transcript.
+Try the same shortcut in TextEdit and say “Can you, can you explain how Temporal handles retries?” With the default settings, Auto Dictation checks for the local model and can remove the repeated opening.
 
-To skip cleanup for one recording, assign a **Raw Dictation Shortcut** in settings. For names the recognizer often misses, add entries in **Vocabulary**. Supported speech models can use those hints in either mode.
+### Customize dictation
+
+- **Skip cleanup once.** Open **Preferences → Smart** and assign a **Raw Dictation Shortcut**. It starts unassigned. Use it for one recording without changing your usual shortcut.
+- **Help the recognizer with names.** Add frequently missed terms in **Vocabulary**. Supported speech models use these hints in both modes.
 
 <details>
 <summary>See Vocabulary and Preferences</summary>
@@ -108,7 +115,7 @@ To skip cleanup for one recording, assign a **Raw Dictation Shortcut** in settin
 ## Privacy and permissions
 
 - Speech recognition runs on your Mac. Download models before going offline. The optional setup above sends text to Ollama on your Mac, which has its own logging and network settings.
-- History starts off. Enabling it can save audio and transcripts locally.
+- New profiles start with history off. Check **History → Save new dictation** on an existing installation. Turning it off leaves earlier recordings and transcripts in place.
 - Pasting temporarily changes the clipboard. The app tries to restore it, but clipboard managers may keep a copy. The receiving app may also sync your text.
 
 [Review permissions, retention and deletion](PRIVACY.md)
@@ -118,7 +125,7 @@ To skip cleanup for one recording, assign a **Raw Dictation Shortcut** in settin
 | What happened | What to try |
 | --- | --- |
 | The build stops with “command not found” | [Check the tools](BUILD.md#prerequisites), reopen Terminal and return to the project folder. |
-| Nothing happens when I press the keys | Check the shortcut in Dictate. Try a different combination if another app uses it. |
+| Nothing happens when I press the keys | Check the keys in Dictate. If another app uses them, change them in **Preferences → Shortcuts**. |
 | The app hears silence | Check **System Settings → Sound → Input** for a moving level meter and confirm Microphone access. |
 | The sentence never appears | Check Accessibility for the copy you opened. Try a blank TextEdit document and keep it focused. Secure fields, terminals and focus changes can block insertion. |
 | Smart leaves my words unchanged | Check that Ollama is running and `ollama list` shows the downloaded model. Clean sentences may need no changes. |
@@ -128,7 +135,7 @@ To skip cleanup for one recording, assign a **Raw Dictation Shortcut** in settin
 
 <p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Local recognition feeds Raw or optional Smart cleanup. Both paths check the destination before pasting."></p>
 
-Auto waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the original transcript goes through the same destination check.
+Auto Dictation waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the original transcript goes through the same destination check.
 
 [Architecture](docs/architecture.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
 
