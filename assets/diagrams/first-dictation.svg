@@ -2,12 +2,12 @@
   <title id="title">Your first sentence in TextEdit</title>
   <desc id="desc">Click in a blank document. Hold Option while speaking. Release the key and keep the document focused until the sentence appears.</desc>
   <style>
-    text { font: 18px 'Helvetica Neue', Arial, sans-serif; fill: #31594f }
-    .title { font-weight: 700; font-size: 23px; fill: #0c3831 }
-    .ink { stroke: #103d35; stroke-width: 2.3; fill: none; stroke-linejoin: round; stroke-linecap: round }
-    .wave { stroke: #087952; stroke-width: 4; stroke-linecap: round }
+    text { font: 22px 'Helvetica Neue', Arial, sans-serif; fill: #305465 }
+    .title { font-weight: 700; font-size: 26px; fill: #142f3d }
+    .ink { stroke: #142f3d; stroke-width: 2.3; fill: none; stroke-linejoin: round; stroke-linecap: round }
+    .wave { stroke: #08694f; stroke-width: 4; stroke-linecap: round }
   </style>
-  <rect width="480" height="414" rx="26" fill="#f7f8f0"/>
+  <rect width="480" height="414" rx="26" fill="#f2f7f8"/>
   <!-- A continuous pencil trail between the three scenes. -->
   <g class="ink" stroke-dasharray="5 6" style="stroke:#43866b">
     <path d="M71 104 C40 123 43 142 76 157"/>
@@ -15,17 +15,17 @@
   </g>
   <path class="ink" d="M62 160 L79 158 73 144 M114 282 L112 299 128 295" style="stroke:#43866b"/>
   <g transform="translate(86 70) rotate(-6)" class="ink">
-    <path fill="#cdebd9" stroke="none" d="M-56 -9 Q-54 -48 -12 -46 T56 -23 Q75 19 24 39 T-56 -9"/>
+    <path fill="#bcf4df" stroke="none" d="M-56 -9 Q-54 -48 -12 -46 T56 -23 Q75 19 24 39 T-56 -9"/>
     <path fill="#fffefa" d="M-42 -28 Q-44 -34 -36 -34 L34 -33 Q40 -33 40 -26 L41 23 Q41 31 34 31 L-35 30 Q-43 30 -42 23Z"/>
     <path d="M-41 -16 L40 -17"/>
     <path stroke-width="4" d="M-31 -25h.1 M-22 -25h.1 M-13 -25h.1"/>
-    <path stroke="#087952" d="M-24 -6h8m-4 0v25m-4 0h8"/>
+    <path stroke="#08694f" d="M-24 -6h8m-4 0v25m-4 0h8"/>
     <path fill="#ffcc73" d="M6 0 L13 36 21 26 29 39 37 34 29 21 42 19Z"/>
     <path d="M47 -33l9 -9m-6 18 14 -2m-26 -15 3 -10"/>
   </g>
-  <text x="176" y="54" class="title">Place the cursor</text>
-  <text x="176" y="83">Click in a blank TextEdit</text>
-  <text x="176" y="106">document.</text>
+  <text x="170" y="54" class="title">Place the cursor</text>
+  <text x="170" y="83">Click in a blank</text>
+  <text x="170" y="110">TextEdit document.</text>
   <g transform="translate(87 204)" class="ink">
     <path fill="#fbe7b8" stroke="none" d="M-52 4Q-55 -23 -25 -35T34 -36Q68 -28 51 10T-15 42Q-50 42 -52 4"/>
     <g transform="rotate(8)">
@@ -34,18 +34,18 @@
     </g>
     <path class="wave" d="M-57 -8v8m9 -20v31m9 -23v14 M40 -9V4m10 -26v34m10 -21v11"/>
   </g>
-  <text x="176" y="182" class="title">Hold Option</text>
-  <text x="176" y="211">“Meet me at the library</text>
-  <text x="176" y="234">at three.”</text>
+  <text x="170" y="182" class="title">Hold Option</text>
+  <text x="170" y="211">“Meet me at the library</text>
+  <text x="170" y="238">at three.”</text>
   <g class="ink" transform="translate(87 344) rotate(-6)">
-    <path fill="#cdebd9" stroke="none" d="M-63 15 Q-70 -27 -12 -39 T52 -19 Q76 13 38 34 T-63 15"/>
+    <path fill="#bcf4df" stroke="none" d="M-63 15 Q-70 -27 -12 -39 T52 -19 Q76 13 38 34 T-63 15"/>
     <path fill="#fffefa" d="M-42 -37L18 -37 36 -20 35 37 -43 36Z"/>
     <path d="M18 -37L18 -19 36 -20 M-30 -13q18 -1 32 0 M-30 -1h53 M-30 11h29 M-30 23h13"/>
-    <circle cx="31" cy="20" r="21" fill="#087952"/>
+    <circle cx="31" cy="20" r="21" fill="#08694f"/>
     <path stroke="white" stroke-width="4" d="M20 20l7 8 16 -16"/>
     <path d="M-53 -26l-10 -5m14 -3 -5 -11"/>
   </g>
-  <text x="176" y="320" class="title">Release the key</text>
-  <text x="176" y="349">Stay in the document until</text>
-  <text x="176" y="372">your sentence appears.</text>
+  <text x="170" y="320" class="title">Release the key</text>
+  <text x="170" y="349">Keep TextEdit in focus</text>
+  <text x="170" y="376">until the text appears.</text>
 </svg>
