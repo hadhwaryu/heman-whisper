@@ -1,19 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="414" viewBox="0 0 480 414" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="550" viewBox="0 0 480 550" role="img" aria-labelledby="title desc">
   <title id="title">Your first sentence in TextEdit</title>
   <desc id="desc">Click in a blank document. Tap Option for Light or Command for Smart. Wait for Listening, speak, then tap the same key again. Keep TextEdit focused until the sentence appears.</desc>
   <style>
-    text { font: 22px 'Helvetica Neue', Arial, sans-serif; fill: #305465 }
-    .title { font-weight: 700; font-size: 26px; fill: #142f3d }
+    text { font: 21px 'Helvetica Neue', Arial, sans-serif; fill: #305465 }
+    .title { font-family: "Chalkboard SE", "Comic Sans MS", sans-serif; font-weight: 700; font-size: 24px; fill: #142f3d }
     .ink { stroke: #142f3d; stroke-width: 2.3; fill: none; stroke-linejoin: round; stroke-linecap: round }
     .wave { stroke: #08694f; stroke-width: 4; stroke-linecap: round }
   </style>
-  <rect width="480" height="414" rx="26" fill="#f2f7f8"/>
+  <rect width="480" height="550" rx="26" fill="#fffaf0"/>
+  <defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#526655" opacity=".16"/></pattern></defs>
+  <rect width="480" height="550" rx="26" fill="url(#dots)"/>
   <!-- A continuous pencil trail between the three scenes. -->
   <g class="ink" stroke-dasharray="5 6" style="stroke:#43866b">
-    <path d="M71 104 C40 123 43 142 76 157"/>
-    <path d="M103 242 C137 248 150 271 115 297"/>
+    <path d="M71 110 C40 134 47 155 72 166"/>
+    <path d="M99 251 C137 265 135 285 106 302 M75 385 Q30 413 69 439"/>
   </g>
-  <path class="ink" d="M62 160 L79 158 73 144 M114 282 L112 299 128 295" style="stroke:#43866b"/>
+  <path class="ink" d="M57 169 L73 167 70 151 M107 287 L105 303 120 305 M55 440 L70 440 71 424" style="stroke:#43866b"/>
   <g transform="translate(86 70) rotate(-6)" class="ink">
     <path fill="#bcf4df" stroke="none" d="M-56 -9 Q-54 -48 -12 -46 T56 -23 Q75 19 24 39 T-56 -9"/>
     <path fill="#fffefa" d="M-42 -28 Q-44 -34 -36 -34 L34 -33 Q40 -33 40 -26 L41 23 Q41 31 34 31 L-35 30 Q-43 30 -42 23Z"/>
@@ -26,7 +28,20 @@
   <text x="170" y="54" class="title">Place the cursor</text>
   <text x="170" y="83">Click in a blank</text>
   <text x="170" y="110">TextEdit document.</text>
-  <g transform="translate(87 204)" class="ink">
+  <!-- Two keycaps show alternatives, never a chord. -->
+  <g class="ink" transform="translate(87 209) rotate(-5)">
+    <path fill="#b9f3dc" d="M-65 -12Q-62 -48 2 -42T63 19Q44 48 -25 42T-65 -12"/>
+    <path fill="#fff" d="M-49 -27Q-52 -33 -42 -34L-13 -33Q-5 -33 -6 -25L-7 5Q-6 12 -13 12L-44 11Q-50 11 -49 4Z"/>
+    <path stroke-width="3" d="M-40 -20h7l9 18h9m-10 -18h9"/>
+    <path fill="#fff" d="M6 -4Q4 -12 13 -12L43 -11Q50 -11 49 -3L48 26Q48 33 40 33L11 32Q5 32 6 25Z"/>
+    <path stroke-width="2.8" d="M22 5h11v11H22ZM22 5h-5a5 5 0 1 1 5 -5ZM33 5V0a5 5 0 1 1 5 5ZM33 16h5a5 5 0 1 1 -5 5ZM22 16v5a5 5 0 1 1 -5 -5Z"/>
+    <path d="M-54 -42l-8 -7m19 5 -2 -12m57 28 5 -11m7 17 10 -8"/>
+  </g>
+  <text x="170" y="180" class="title">Tap one key</text>
+  <path d="M171 206l65 -2m-65 32 99 -2" stroke="#a1ebce" stroke-width="14" stroke-linecap="round"/>
+  <text x="170" y="211">Option for Light or</text>
+  <text x="170" y="241">Command for Smart.</text>
+  <g transform="translate(87 344)" class="ink">
     <path fill="#fbe7b8" stroke="none" d="M-52 4Q-55 -23 -25 -35T34 -36Q68 -28 51 10T-15 42Q-50 42 -52 4"/>
     <g transform="rotate(8)">
       <path fill="#fffefa" d="M-17 -23 C-17 -46 17 -46 17 -23V0 C17 25 -18 24 -17 0Z"/>
@@ -34,12 +49,11 @@
     </g>
     <path class="wave" d="M-57 -8v8m9 -20v31m9 -23v14 M40 -9V4m10 -26v34m10 -21v11"/>
   </g>
-  <text x="170" y="156" class="title">Tap to start</text>
-  <text x="170" y="185">Tap Option for Light or</text>
-  <text x="170" y="212">Command for Smart.</text>
-  <text x="170" y="239">Wait for Listening,</text>
-  <text x="170" y="266">then speak.</text>
-  <g class="ink" transform="translate(87 344) rotate(-6)">
+  <text x="170" y="317" class="title">Wait for Listening</text>
+  <path d="M279 324q86 -5 107 0" stroke="#08694f" stroke-width="3" fill="none"/>
+  <text x="170" y="348">Say “Meet me at the</text>
+  <text x="170" y="377">library at three.”</text>
+  <g class="ink" transform="translate(87 478) rotate(-6)">
     <path fill="#bcf4df" stroke="none" d="M-63 15 Q-70 -27 -12 -39 T52 -19 Q76 13 38 34 T-63 15"/>
     <path fill="#fffefa" d="M-42 -37L18 -37 36 -20 35 37 -43 36Z"/>
     <path d="M18 -37L18 -19 36 -20 M-30 -13q18 -1 32 0 M-30 -1h53 M-30 11h29 M-30 23h13"/>
@@ -47,7 +61,7 @@
     <path stroke="white" stroke-width="4" d="M20 20l7 8 16 -16"/>
     <path d="M-53 -26l-10 -5m14 -3 -5 -11"/>
   </g>
-  <text x="170" y="320" class="title">Tap the same key again</text>
-  <text x="170" y="349">Keep TextEdit in focus</text>
-  <text x="170" y="376">until the text appears.</text>
+  <text x="170" y="451" class="title">Tap the same key again</text>
+  <text x="170" y="482">Keep TextEdit in focus</text>
+  <text x="170" y="511">until the text appears.</text>
 </svg>
