@@ -27,6 +27,7 @@ import {
   type HistoryUpdatePayload,
 } from "@/bindings";
 import { useOsType } from "@/hooks/useOsType";
+import { useSettings } from "@/hooks/useSettings";
 import {
   useTranscriptionJobsStore,
   type ActiveJobStatus,
@@ -34,6 +35,9 @@ import {
 import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import "./HistorySettings.css";
+import { HistoryControls, isHistoryOff } from "./HistoryControls";
 import { copyToClipboard } from "./clipboard";
 import {
   pickAndTranscribeFiles,
@@ -51,11 +55,10 @@ const IconButton: React.FC<{
   <button
     onClick={onClick}
     disabled={disabled}
-    className={`p-1.5 rounded-md flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed disabled:text-text/20 ${
-      active
-        ? "text-logo-primary hover:text-logo-primary"
-        : "text-ink-3 hover:text-logo-primary"
-    }`}
+    type="button"
+    className="history-icon-button"
+    aria-pressed={active}
+    aria-label={title}
     title={title}
   >
     {children}
@@ -85,7 +88,7 @@ const TranscribePulseKeyframes: React.FC = () => (
 const FileReadRow: React.FC<{ read: FileRead }> = ({ read }) => {
   const { t } = useTranslation();
   return (
-    <div className="px-4 py-2 pb-5 flex flex-col gap-3">
+    <div className="history-record" role="status">
       <span
         className="flex items-center gap-1 min-w-0 h-7 text-sm text-ink-3"
         title={read.name}
@@ -116,7 +119,7 @@ const HeaderButton: React.FC<HeaderButtonProps> = ({
     onClick={onClick}
     variant="secondary"
     size="sm"
-    className="flex items-center gap-2"
+    className="history-toolbar-button"
     title={label}
   >
     <Icon className="w-4 h-4" />
@@ -127,14 +130,19 @@ const HeaderButton: React.FC<HeaderButtonProps> = ({
 export const HistorySettings: React.FC = () => {
   const { t } = useTranslation();
   const osType = useOsType();
+  const { settings } = useSettings();
+  const historyOff = settings ? isHistoryOff(settings) : false;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const jobs = useTranscriptionJobsStore((state) => state.jobs);
   const reads = useFileReadsStore((state) => state.reads);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
+  const loadSequence = useRef(0);
 
   // Keep ref in sync for use in IntersectionObserver callback
   useEffect(() => {
@@ -145,14 +153,17 @@ export const HistorySettings: React.FC = () => {
     const isFirstPage = cursor === undefined;
     if (!isFirstPage && loadingRef.current) return;
     loadingRef.current = true;
+    const sequence = ++loadSequence.current;
 
     if (isFirstPage) setLoading(true);
+    setLoadError(false);
 
     try {
       const result = await commands.getHistoryEntries(
         cursor ?? null,
         PAGE_SIZE,
       );
+      if (sequence !== loadSequence.current) return;
       if (result.status === "ok") {
         const { entries: newEntries, has_more } = result.data;
         setEntries((prev) => {
@@ -164,12 +175,19 @@ export const HistorySettings: React.FC = () => {
           ];
         });
         setHasMore(has_more);
+      } else {
+        setLoadError(true);
       }
     } catch (error) {
-      console.error("Failed to load history entries:", error);
+      if (sequence === loadSequence.current) {
+        setLoadError(true);
+        console.error("Failed to load history entries:", error);
+      }
     } finally {
-      setLoading(false);
-      loadingRef.current = false;
+      if (sequence === loadSequence.current) {
+        setLoading(false);
+        loadingRef.current = false;
+      }
     }
   }, []);
 
@@ -180,7 +198,7 @@ export const HistorySettings: React.FC = () => {
 
   // Infinite scroll via IntersectionObserver
   useEffect(() => {
-    if (loading) return;
+    if (loading || loadError) return;
 
     const sentinel = sentinelRef.current;
     if (!sentinel || !hasMore) return;
@@ -200,7 +218,7 @@ export const HistorySettings: React.FC = () => {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [loading, hasMore, loadPage]);
+  }, [loading, hasMore, loadError, loadPage]);
 
   // Listen for new entries added from the transcription pipeline
   useEffect(() => {
@@ -269,18 +287,12 @@ export const HistorySettings: React.FC = () => {
   );
 
   const deleteAudioEntry = async (id: number) => {
-    // Optimistically remove
-    setEntries((prev) => prev.filter((e) => e.id !== id));
-    try {
-      const result = await commands.deleteHistoryEntry(id);
-      if (result.status !== "ok") {
-        throw new Error(String(result.error));
-      }
-    } catch (error) {
-      console.error("Failed to delete entry:", error);
-      loadPage();
-      throw error;
+    const result = await commands.deleteHistoryEntry(id);
+    if (result.status !== "ok") {
+      throw new Error(String(result.error));
     }
+    setEntries((prev) => prev.filter((entry) => entry.id !== id));
+    headingRef.current?.focus();
   };
 
   const transcribeFile = async () => {
@@ -307,14 +319,14 @@ export const HistorySettings: React.FC = () => {
 
   if (loading) {
     content = (
-      <div className="px-4 py-3 text-center text-ink-2">
+      <div className="history-state" role="status">
         {t("settings.history.loading")}
       </div>
     );
   } else if (entries.length === 0 && reads.length === 0) {
-    content = (
-      <div className="px-4 py-3 text-center text-ink-2">
-        {t("settings.history.empty")}
+    content = !loadError && (
+      <div className="history-state">
+        {historyOff ? t("workspace:historyOff") : t("workspace:historyEmpty")}
       </div>
     );
   } else {
@@ -347,31 +359,46 @@ export const HistorySettings: React.FC = () => {
   }
 
   return (
-    <div className="max-w-3xl w-full mx-auto space-y-6">
-      <div className="space-y-2">
-        <div className="px-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-xs font-medium text-ink-3 uppercase tracking-wide">
-              {t("settings.history.title")}
-            </h2>
-          </div>
-          <div className="flex items-center gap-2">
-            <HeaderButton
-              onClick={transcribeFile}
-              label={t("settings.history.transcribeFile")}
-              icon={FilePlus}
-            />
-            <HeaderButton
-              onClick={openRecordingsFolder}
-              label={t("settings.history.openFolder")}
-              icon={FolderOpen}
-            />
-          </div>
+    <div className="workspace-page preference-page history-page">
+      <header className="history-header">
+        <h1 tabIndex={-1} ref={headingRef}>
+          {t("settings.history.title")}
+        </h1>
+        <div className="history-toolbar">
+          <HeaderButton
+            onClick={transcribeFile}
+            label={t("settings.history.transcribeFile")}
+            icon={FilePlus}
+          />
+          <HeaderButton
+            onClick={openRecordingsFolder}
+            label={t("settings.history.openFolder")}
+            icon={FolderOpen}
+          />
         </div>
-        <div className="bg-background border border-line rounded-lg overflow-visible">
-          {content}
-        </div>
-      </div>
+      </header>
+      <HistoryControls onLimitChanged={() => void loadPage()} />
+      {historyOff && (
+        <p className="history-policy">{t("workspace:historyOffDescription")}</p>
+      )}
+      <section
+        className="history-list"
+        aria-label={t("settings.history.title")}
+      >
+        {content}
+        {loadError && (
+          <div className="history-state history-recovery">
+            <p role="alert">{t("workspace:historyLoadError")}</p>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void loadPage()}
+            >
+              {t("workspace:retry")}
+            </Button>
+          </div>
+        )}
+      </section>
     </div>
   );
 };
@@ -399,6 +426,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const [showCopied, setShowCopied] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   // Pressed cancel: a running job stops after its current chunk.
   const [cancelling, setCancelling] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -445,10 +475,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   };
 
   const handleDeleteEntry = async () => {
+    setDeleting(true);
     try {
       await deleteAudio(entry.id);
     } catch (error) {
       console.error("Failed to delete entry:", error);
+      setDeleting(false);
       notify({ title: t("settings.history.deleteError") });
     }
   };
@@ -465,10 +497,10 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   }
 
   return (
-    <div className="px-4 py-2 pb-5 flex flex-col gap-3">
-      <div className="flex justify-between items-center gap-3">
+    <article className="history-record">
+      <div className="history-record-header">
         <div className="flex items-center gap-2 min-w-0">
-          <p className="text-sm font-medium shrink-0">{formattedDate}</p>
+          <p className="history-date">{formattedDate}</p>
           {entry.source_name && (
             <span
               className="flex items-center gap-1 min-w-0 text-sm text-ink-3"
@@ -526,7 +558,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             </IconButton>
           )}
           <IconButton
-            onClick={handleDeleteEntry}
+            onClick={() => setConfirmDelete(true)}
             title={t("settings.history.delete")}
           >
             <Trash2 width={16} height={16} />
@@ -537,7 +569,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       <div className="flex flex-col items-start gap-1 pb-2">
         <p
           ref={textRef}
-          className={`italic text-sm w-full ${
+          className={`history-transcript w-full ${
             retrying
               ? ""
               : hasTranscription
@@ -571,7 +603,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           <button
             type="button"
             onClick={() => setExpanded(!expanded)}
-            className="text-xs font-medium text-ink-3 hover:text-logo-primary cursor-pointer"
+            className="history-expand"
+            aria-expanded={expanded}
           >
             {expanded
               ? t("settings.history.showLess")
@@ -580,7 +613,39 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
         )}
       </div>
 
-      <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
-    </div>
+      <AudioPlayer onLoadRequest={handleLoadAudio} className="history-player" />
+      <Dialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t("workspace:historyDeleteTitle")}
+        closeLabel={t("common.close")}
+        showCloseButton={false}
+        dismissible={!deleting}
+        initialFocusRef={cancelDeleteRef}
+        tone="danger"
+        description={t("workspace:historyDeleteDescription")}
+        footer={
+          <>
+            <Button
+              ref={cancelDeleteRef}
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setConfirmDelete(false)}
+            >
+              {t("settings.models.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={deleting}
+              onClick={handleDeleteEntry}
+            >
+              {t("settings.history.delete")}
+            </Button>
+          </>
+        }
+      />
+    </article>
   );
 };

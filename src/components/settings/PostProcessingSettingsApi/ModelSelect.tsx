@@ -7,6 +7,7 @@ type ModelSelectProps = {
   options: ModelOption[];
   disabled?: boolean;
   placeholder?: string;
+  label: string;
   isLoading?: boolean;
   onSelect: (value: string) => void;
   onCreate: (value: string) => void;
@@ -20,6 +21,7 @@ export const ModelSelect: React.FC<ModelSelectProps> = React.memo(
     options,
     disabled,
     placeholder,
+    label,
     isLoading,
     onSelect,
     onCreate,
@@ -37,6 +39,7 @@ export const ModelSelect: React.FC<ModelSelectProps> = React.memo(
     return (
       <Select
         className={computedClassName}
+        label={label}
         value={value || null}
         options={options}
         onChange={(selected) => onSelect(selected ?? "")}

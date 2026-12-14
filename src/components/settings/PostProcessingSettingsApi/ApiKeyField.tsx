@@ -6,11 +6,12 @@ interface ApiKeyFieldProps {
   onBlur: (value: string) => void;
   disabled: boolean;
   placeholder?: string;
+  label: string;
   className?: string;
 }
 
 export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
-  ({ value, onBlur, disabled, placeholder, className = "" }) => {
+  ({ value, onBlur, disabled, placeholder, label, className = "" }) => {
     const [localValue, setLocalValue] = useState(value);
 
     // Sync with prop changes
@@ -21,13 +22,14 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
     return (
       <Input
         type="password"
+        aria-label={label}
         value={localValue}
         onChange={(event) => setLocalValue(event.target.value)}
         onBlur={() => onBlur(localValue)}
         placeholder={placeholder}
         variant="compact"
         disabled={disabled}
-        className={`flex-1 min-w-[320px] ${className}`}
+        className={`flex-1 min-w-0 ${className}`}
       />
     );
   },

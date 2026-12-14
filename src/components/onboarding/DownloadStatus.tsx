@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { DoneMark } from "@/components/shared/DoneMark";
 import { ProgressRing } from "@/components/shared/ProgressRing";
@@ -6,6 +6,7 @@ import { BYTES_PER_MB, formatModelSize } from "@/lib/utils/format";
 import { useOnboardingStore } from "./onboardingStore";
 import type { DownloadState, useOnboardingModels } from "./useOnboardingModels";
 import type { CatalogModel } from "@/lib/models/catalog";
+import "./model-setup.css";
 
 type Downloading = Extract<DownloadState, { state: "downloading" }>;
 
@@ -47,9 +48,11 @@ export const useDownloadWords = () => {
 export const DownloadStatus: React.FC<{
   models: ReturnType<typeof useOnboardingModels>;
   model: CatalogModel | undefined;
-}> = ({ models, model }) => {
+  variant?: "compact" | "panel";
+}> = ({ models, model, variant = "compact" }) => {
   const { t } = useTranslation();
   const words = useDownloadWords();
+  const statusId = useId();
   const preview = useOnboardingStore((s) => s.preview);
   const d = preview
     ? ({ state: "none" } as const)
@@ -101,6 +104,34 @@ export const DownloadStatus: React.FC<{
       icon = <DoneMark />;
       one = t("onboarding.download.ready", { name });
       tone = "text-moss";
+  }
+
+  if (variant === "panel") {
+    return (
+      <div
+        role="group"
+        aria-labelledby={statusId}
+        className="setup-download-card"
+        data-download-state={d.state}
+      >
+        <p id={statusId} role="status" className="setup-download-title">
+          {one}
+        </p>
+        {(d.state === "downloading" || d.state === "checking") && (
+          <progress
+            className="setup-download-meter"
+            aria-labelledby={statusId}
+            max={100}
+            value={
+              d.state === "downloading" && d.total > 0
+                ? words.percent(d)
+                : undefined
+            }
+          />
+        )}
+        {two && <p className="setup-download-detail">{two}</p>}
+      </div>
+    );
   }
 
   return (

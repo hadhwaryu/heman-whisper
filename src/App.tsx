@@ -28,7 +28,13 @@ import {
 import { DebugSettings, ModelsSettings } from "./components/settings";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { FileDropOverlay } from "./components/FileDropOverlay";
-import { Sidebar, SidebarSection, SECTIONS_CONFIG } from "./components/Sidebar";
+import {
+  PreferenceNavigation,
+  Sidebar,
+  SidebarSection,
+  SECTIONS_CONFIG,
+} from "./components/Sidebar";
+import { Dictate, Vocabulary } from "./components/Dictate";
 import { WhatsNewGate } from "./components/whats-new";
 import { useSettings } from "./hooks/useSettings";
 import { useSettingsStore } from "./stores/settingsStore";
@@ -46,30 +52,47 @@ type OnboardingStep =
   | "done";
 
 const renderSettingsContent = (
-  section: SidebarSection,
+  section: Exclude<SidebarSection, "dictate">,
   onPreviewOnboarding: (step: OnboardingPreviewStep) => void,
   onRunOnboarding: () => void,
   onRunModelMigration: () => void,
   onSectionChange: (section: SidebarSection) => void,
+  sectionTitle: string,
 ) => {
+  if (section === "vocabulary") return <Vocabulary />;
   if (section === "models") {
     return (
-      <ModelsSettings onChangeLanguages={() => onSectionChange("general")} />
+      <ModelsSettings onChangeLanguages={() => onSectionChange("languages")} />
     );
   }
   if (section === "debug") {
     return (
-      <DebugSettings
-        onPreviewOnboarding={onPreviewOnboarding}
-        onRunOnboarding={onRunOnboarding}
-        onRunModelMigration={onRunModelMigration}
-      />
+      <div className="preference-content">
+        <h1>{sectionTitle}</h1>
+        <DebugSettings
+          onPreviewOnboarding={onPreviewOnboarding}
+          onRunOnboarding={onRunOnboarding}
+          onRunModelMigration={onRunModelMigration}
+        />
+      </div>
     );
   }
 
   const ActiveComponent =
     SECTIONS_CONFIG[section]?.component || SECTIONS_CONFIG.general.component;
-  return <ActiveComponent />;
+  if (
+    section === "general" ||
+    section === "shortcuts" ||
+    section === "history"
+  ) {
+    return <ActiveComponent />;
+  }
+  return (
+    <div className="preference-content">
+      <h1>{sectionTitle}</h1>
+      <ActiveComponent />
+    </div>
+  );
 };
 
 function App() {
@@ -77,13 +100,14 @@ function App() {
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep | null>(
     null,
   );
+  const [accessUnverified, setAccessUnverified] = useState(false);
   const [onboardingPreview, setOnboardingPreview] =
     useState<OnboardingPreviewStep | null>(null);
   // Set when a returning user's selected model is a retired (ONNX) model that
   // is still on disk: they must update it before the app can transcribe.
   const [migrationModelId, setMigrationModelId] = useState<string | null>(null);
   const [currentSection, setCurrentSection] =
-    useState<SidebarSection>("general");
+    useState<SidebarSection>("dictate");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
   const { settings, updateSetting } = useSettings();
   const direction = getLanguageDirection(i18n.language);
@@ -203,7 +227,7 @@ function App() {
             }
           } catch (e) {
             console.warn("Failed to check macOS permissions:", e);
-            // If we can't check, proceed to main app and let them fix it there
+            setAccessUnverified(true);
           }
         }
 
@@ -221,7 +245,7 @@ function App() {
             }
           } catch (e) {
             console.warn("Failed to check Windows microphone permissions:", e);
-            // If we can't check, proceed to main app and let them fix it there
+            setAccessUnverified(true);
           }
         }
 
@@ -297,7 +321,10 @@ function App() {
   } else if (onboardingStep === "permissions") {
     content = (
       <ReturningPermissions
-        onComplete={() => finishReturningUser(migrationModelId)}
+        onComplete={() => {
+          setAccessUnverified(false);
+          void finishReturningUser(migrationModelId);
+        }}
       />
     );
   } else if (onboardingStep === "migration" && migrationModelId) {
@@ -319,17 +346,24 @@ function App() {
     content = (
       <div
         dir={direction}
-        className="h-screen flex flex-col select-none cursor-default"
+        className="workspace instrument-workspace h-screen flex flex-col select-none cursor-default"
       >
         <ErrorBoundary context="What's New">
           <WhatsNewGate />
         </ErrorBoundary>
-        {/* Main content area that takes remaining space */}
-        <div className="flex-1 flex overflow-hidden">
-          <Sidebar
-            activeSection={currentSection}
-            onSectionChange={setCurrentSection}
-          />
+        <Sidebar
+          activeSection={currentSection}
+          onSectionChange={setCurrentSection}
+        />
+        <main className="flex-1 min-h-0 flex overflow-hidden">
+          {currentSection !== "dictate" &&
+            currentSection !== "vocabulary" &&
+            currentSection !== "history" && (
+              <PreferenceNavigation
+                activeSection={currentSection}
+                onSectionChange={setCurrentSection}
+              />
+            )}
           {/* Scrollable content area */}
           <div className="flex-1 flex flex-col overflow-hidden">
             <div ref={settingsScrollRef} className="flex-1 overflow-y-auto">
@@ -338,17 +372,28 @@ function App() {
                 className={`flex flex-col items-center p-4 gap-4 ${currentSection === "models" ? "h-full" : ""}`}
               >
                 <SecureInputWarning />
-                {renderSettingsContent(
-                  currentSection,
-                  setOnboardingPreview,
-                  runOnboarding,
-                  runModelMigration,
-                  setCurrentSection,
+                {currentSection === "dictate" ? (
+                  <Dictate
+                    accessUnverified={accessUnverified}
+                    onReviewAccess={() => setOnboardingStep("permissions")}
+                    onSetUpModel={() => setCurrentSection("models")}
+                  />
+                ) : (
+                  renderSettingsContent(
+                    currentSection,
+                    setOnboardingPreview,
+                    runOnboarding,
+                    runModelMigration,
+                    setCurrentSection,
+                    currentSection === "vocabulary"
+                      ? ""
+                      : t(SECTIONS_CONFIG[currentSection].labelKey),
+                  )
                 )}
               </div>
             </div>
           </div>
-        </div>
+        </main>
         {/* Fixed footer at bottom */}
         <Footer onShowHistory={showHistory} />
         <FileDropOverlay onDropped={showHistory} />

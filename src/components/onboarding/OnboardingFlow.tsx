@@ -15,6 +15,8 @@ import { Welcome } from "./screens/Welcome";
 import { Permissions } from "./screens/Permissions";
 import { Model } from "./screens/Model";
 import { Demo } from "./screens/Demo";
+import { OnboardingShell, ScreenHeader, ScreenMain } from "./OnboardingShell";
+import { Button } from "../ui/Button";
 import { TryIt } from "./screens/TryIt";
 import { useOsType } from "@/hooks/useOsType";
 import { DownloadStatus } from "./DownloadStatus";
@@ -46,12 +48,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   previewStep,
   onComplete,
 }) => {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const store = useOnboardingStore();
   const { settings, updateSetting } = useSettings();
   const permissions = usePermissions(preview);
   const osType = useOsType();
   const models = useOnboardingModels(store.languages);
+  const modelsLoading = useModelStore((s) => s.loading);
   const currentModel = useModelStore((s) => s.currentModel);
   const selectModel = useModelStore((s) => s.selectModel);
 
@@ -125,11 +128,29 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   if (!permissions.checked) return null;
 
-  const steps = STEP_ORDER.filter(
-    (s) => s !== "permissions" || permissions.needed || store.welcomeBack,
+  const needsAccess = permissions.platform !== "other";
+  const orderedSteps: OnboardingStep[] = preview
+    ? STEP_ORDER
+    : ["permissions", "welcome", "model", "demo", "try", "done"];
+  const steps = orderedSteps.filter(
+    (item) => item !== "permissions" || needsAccess || preview,
   );
-  const step = steps.includes(store.step) ? store.step : steps[0];
-  const progress = { index: steps.indexOf(step), count: steps.length };
+  const downloadNow = preview
+    ? ({ state: "ready" } as const)
+    : models.downloadState(downloaded);
+  const modelReady =
+    downloadNow.state === "ready" &&
+    (preview || currentModel === downloadedInfo?.id);
+  const savedStep = steps.includes(store.step) ? store.step : steps[0];
+  const step =
+    !preview && needsAccess && !permissions.allGranted
+      ? "permissions"
+      : !preview && savedStep === "demo" && modelReady
+        ? "try"
+        : savedStep;
+  const taskIndex =
+    step === "permissions" ? 0 : step === "try" || step === "done" ? 2 : 1;
+  const progress = { index: taskIndex, count: 3 };
   // Reaching returnTo ends the detour.
   const go = (to: OnboardingStep) =>
     store.set(
@@ -145,7 +166,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   const back = () => {
     const i = steps.indexOf(step);
-    if (i > 0) go(steps[i - 1]);
+    if (!preview && step === "try") go("model");
+    else if (i > 0) go(steps[i - 1]);
   };
 
   const finish = async () => {
@@ -171,11 +193,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       downloadId: id,
     });
   };
-  const downloadNow = preview
-    ? ({ state: "ready" } as const)
-    : models.downloadState(downloaded);
-  const modelReady = downloadNow.state === "ready";
-
   const saveLanguages = () => {
     if (preview) return;
     const { languages, script } = useOnboardingStore.getState();
@@ -201,7 +218,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         <Permissions
           permissions={permissions}
           progress={progress}
-          onBack={back}
+          onBack={preview ? back : undefined}
           onContinue={next}
         />
       );
@@ -215,6 +232,53 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         />
       );
     case "demo":
+      if (!preview) {
+        const selectionUnavailable = !downloaded && !modelsLoading;
+        const retry = selectionUnavailable ? (
+          <Button variant="outline" onClick={() => go("model")}>
+            {t("workspace:chooseModel")}
+          </Button>
+        ) : downloadNow.state === "ready" && downloadedInfo ? (
+          <Button
+            variant="outline"
+            onClick={() => void selectModel(downloadedInfo.id)}
+          >
+            {t("workspace:retry")}
+          </Button>
+        ) : downloadNow.state === "failed" && downloaded ? (
+          <Button variant="primary" onClick={() => startModel(downloaded.id)}>
+            {t("workspace:retry")}
+          </Button>
+        ) : undefined;
+        return (
+          <OnboardingShell progress={progress} onBack={back} primary={retry}>
+            <ScreenMain
+              header={<ScreenHeader title={t("workspace:speechSetup")} />}
+            >
+              {selectionUnavailable ||
+              downloadNow.state === "none" ||
+              downloadNow.state === "ready" ? (
+                <p
+                  role="status"
+                  className="setup-download-card setup-download-title"
+                >
+                  {t(
+                    selectionUnavailable
+                      ? "workspace:modelUnavailable"
+                      : "workspace:checkingModel",
+                  )}
+                </p>
+              ) : (
+                <DownloadStatus
+                  models={models}
+                  model={downloaded}
+                  variant="panel"
+                />
+              )}
+            </ScreenMain>
+          </OnboardingShell>
+        );
+      }
       return (
         <Demo
           progress={progress}

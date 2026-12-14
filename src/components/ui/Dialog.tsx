@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
+import "./Dialog.css";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -14,7 +15,7 @@ const FOCUSABLE_SELECTOR = [
 interface DialogProps {
   open: boolean;
   title: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   onOpenChange: (open: boolean) => void;
   description?: React.ReactNode;
   footer?: React.ReactNode;
@@ -25,12 +26,12 @@ interface DialogProps {
   initialFocusRef?: React.RefObject<HTMLElement>;
   className?: string;
   contentClassName?: string;
-  contentFades?: boolean;
+  tone?: "neutral" | "danger";
 }
 
 const isVisible = (element: HTMLElement) => {
   const style = window.getComputedStyle(element);
-  return style.visibility !== "hidden" && style.display !== "none";
+  return style.visibility !== "hidden" && element.getClientRects().length > 0;
 };
 
 const getFocusableElements = (container: HTMLElement) =>
@@ -57,7 +58,7 @@ export const Dialog: React.FC<DialogProps> = ({
   initialFocusRef,
   className = "",
   contentClassName = "",
-  contentFades = true,
+  tone = "neutral",
 }) => {
   const titleId = useId();
   const descriptionId = useId();
@@ -114,7 +115,7 @@ export const Dialog: React.FC<DialogProps> = ({
       const lastElement = focusableElements[focusableElements.length - 1];
       const activeElement = document.activeElement;
 
-      if (activeElement === contentRef.current) {
+      if (!focusableElements.includes(activeElement as HTMLElement)) {
         event.preventDefault();
         if (event.shiftKey) {
           lastElement.focus();
@@ -147,19 +148,15 @@ export const Dialog: React.FC<DialogProps> = ({
       onOpenChange(false);
     }
   };
-  const contentStyle: React.CSSProperties | undefined = contentFades
-    ? {
-        maskImage:
-          "linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 20px), transparent 100%)",
-        WebkitMaskImage:
-          "linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 20px), transparent 100%)",
-      }
-    : undefined;
-
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sm:p-6"
+      className="instrument-dialog-backdrop"
       onMouseDown={handleBackdropMouseDown}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab" && event.key !== "Escape")
+          event.stopPropagation();
+      }}
     >
       <div
         ref={contentRef}
@@ -168,40 +165,39 @@ export const Dialog: React.FC<DialogProps> = ({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-line bg-background shadow-xl outline-none sm:max-h-[calc(100dvh-3rem)] ${className}`}
+        className={`instrument-dialog ${className}`}
+        data-tone={tone}
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-2.5">
-          <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-text">
-              {title}
-            </h2>
-            {description && (
-              <p id={descriptionId} className="mt-1 text-sm text-ink-3">
-                {description}
-              </p>
-            )}
-          </div>
+        <header className="instrument-dialog-header">
+          {tone === "danger" && (
+            <span className="instrument-dialog-mark" aria-hidden="true">
+              <TriangleAlert size={20} />
+            </span>
+          )}
+          <h2 id={titleId}>{title}</h2>
           {dismissible && showCloseButton && (
             <button
               type="button"
               onClick={() => onOpenChange(false)}
               aria-label={closeLabel}
-              className="shrink-0 cursor-pointer rounded-md border border-transparent p-1 text-ink-3 transition-colors hover:border-line hover:bg-wash hover:text-text focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
+              className="instrument-dialog-close"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           )}
-        </div>
-        <div
-          className={`min-h-0 overflow-y-auto px-4 pb-4 pt-3 ${contentClassName}`}
-          style={contentStyle}
-        >
-          {children}
-        </div>
-        {footer && (
-          <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3">
-            {footer}
+        </header>
+        {(description || children) && (
+          <div className={`instrument-dialog-content ${contentClassName}`}>
+            {description && (
+              <p id={descriptionId} className="instrument-dialog-description">
+                {description}
+              </p>
+            )}
+            {children}
           </div>
+        )}
+        {footer && (
+          <footer className="instrument-dialog-actions">{footer}</footer>
         )}
       </div>
     </div>,

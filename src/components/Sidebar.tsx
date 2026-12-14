@@ -1,8 +1,13 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Cog, FlaskConical, History, Info, Sparkles, Cpu } from "lucide-react";
-import HemanWordmark from "./icons/HemanWordmark";
-import HandyHand from "./icons/HandyHand";
+import WhisperIcon from "./icons/WhisperIcon";
+import { ShortcutSettings } from "./Dictate";
+import { LanguageSettings } from "./settings/general/GeneralSettings";
+import type { AppSettings } from "@/bindings";
+import {
+  InsertionSettings,
+  PrivacySettings,
+} from "./settings/advanced/AdvancedSettings";
 import { useSettings } from "../hooks/useSettings";
 import {
   GeneralSettings,
@@ -13,64 +18,71 @@ import {
   ModelsSettings,
 } from "./settings";
 
-export type SidebarSection = keyof typeof SECTIONS_CONFIG;
-
-interface IconProps {
-  width?: number | string;
-  height?: number | string;
-  size?: number | string;
-  className?: string;
-  [key: string]: any;
-}
+export type SidebarSection =
+  | keyof typeof SECTIONS_CONFIG
+  | "dictate"
+  | "vocabulary";
 
 interface SectionConfig {
   labelKey: string;
-  icon: React.ComponentType<IconProps>;
   /** `null` when App renders the section itself (Debug, with its handlers). */
   component: React.ComponentType | null;
-  enabled: (settings: any) => boolean;
+  enabled: (settings: AppSettings | null) => boolean;
 }
 
 export const SECTIONS_CONFIG = {
   general: {
-    labelKey: "sidebar.general",
-    icon: HandyHand,
+    labelKey: "workspace:speechSound",
     component: GeneralSettings,
+    enabled: () => true,
+  },
+  shortcuts: {
+    labelKey: "workspace:shortcuts",
+    component: ShortcutSettings,
+    enabled: () => true,
+  },
+  languages: {
+    labelKey: "settings.languages.title",
+    component: LanguageSettings,
+    enabled: () => true,
+  },
+  insertion: {
+    labelKey: "workspace:insertion",
+    component: InsertionSettings,
     enabled: () => true,
   },
   history: {
     labelKey: "sidebar.history",
-    icon: History,
     component: HistorySettings,
     enabled: () => true,
   },
   models: {
     labelKey: "sidebar.models",
-    icon: Cpu,
     component: ModelsSettings,
+    enabled: () => true,
+  },
+  privacy: {
+    labelKey: "workspace:privacy",
+    component: PrivacySettings,
     enabled: () => true,
   },
   advanced: {
     labelKey: "sidebar.advanced",
-    icon: Cog,
     component: AdvancedSettings,
     enabled: () => true,
   },
   postprocessing: {
-    labelKey: "sidebar.postProcessing",
-    icon: Sparkles,
+    labelKey: "workspace:smart",
     component: PostProcessingSettings,
     enabled: (settings) => settings?.post_process_enabled ?? false,
   },
   debug: {
     labelKey: "sidebar.debug",
-    icon: FlaskConical,
     component: null,
     enabled: (settings) => settings?.debug_mode ?? false,
   },
   about: {
     labelKey: "sidebar.about",
-    icon: Info,
     component: AboutSettings,
     enabled: () => true,
   },
@@ -86,41 +98,86 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSectionChange,
 }) => {
   const { t } = useTranslation();
+  const primary =
+    activeSection === "dictate" ||
+    activeSection === "vocabulary" ||
+    activeSection === "history";
+  const buttonClass = "workspace-link";
+
+  return (
+    <header className="workspace-header">
+      <div className="workspace-brand">
+        <WhisperIcon size={24} />
+        {t("workspace:brand")}
+      </div>
+      <nav aria-label={t("workspace:navigation")} className="workspace-nav">
+        <button
+          type="button"
+          className={buttonClass}
+          aria-current={activeSection === "dictate" ? "page" : undefined}
+          onClick={() => onSectionChange("dictate")}
+        >
+          {t("workspace:dictate")}
+        </button>
+        <button
+          type="button"
+          className={buttonClass}
+          aria-current={activeSection === "vocabulary" ? "page" : undefined}
+          onClick={() => onSectionChange("vocabulary")}
+        >
+          {t("workspace:vocabulary")}
+        </button>
+        <button
+          type="button"
+          className={buttonClass}
+          aria-current={activeSection === "history" ? "page" : undefined}
+          onClick={() => onSectionChange("history")}
+        >
+          {t("sidebar.history")}
+        </button>
+        <button
+          type="button"
+          className={buttonClass}
+          aria-current={!primary ? "page" : undefined}
+          onClick={() => onSectionChange("general")}
+        >
+          {t("workspace:preferences")}
+        </button>
+      </nav>
+    </header>
+  );
+};
+
+export function PreferenceNavigation({
+  activeSection,
+  onSectionChange,
+}: SidebarProps) {
+  const { t } = useTranslation();
   const { settings } = useSettings();
 
   const availableSections = Object.entries(SECTIONS_CONFIG)
-    .filter(([_, config]) => config.enabled(settings))
-    .map(([id, config]) => ({ id: id as SidebarSection, ...config }));
+    .filter(([id, config]) => id !== "history" && config.enabled(settings))
+    .map(([id, config]) => ({
+      id: id as keyof typeof SECTIONS_CONFIG,
+      ...config,
+    }));
 
   return (
-    <div className="flex flex-col w-40 h-full border-e border-line items-center px-2">
-      <HemanWordmark className="my-4 text-center text-sm font-semibold text-text" />
-      <div className="flex flex-col w-full items-center gap-1 pt-2 border-t border-line">
-        {availableSections.map((section) => {
-          const Icon = section.icon;
-          const isActive = activeSection === section.id;
-
-          return (
-            <div
-              key={section.id}
-              className={`flex gap-2 items-center p-2 w-full rounded-lg cursor-pointer transition-colors ${
-                isActive
-                  ? "bg-logo-primary/80"
-                  : "hover:bg-line hover:opacity-100 opacity-85"
-              }`}
-              onClick={() => onSectionChange(section.id)}
-            >
-              <Icon width={24} height={24} className="shrink-0" />
-              <p
-                className="text-sm font-medium truncate"
-                title={t(section.labelKey)}
-              >
-                {t(section.labelKey)}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <nav
+      aria-label={t("workspace:preferenceCategories")}
+      className="workspace-subnav"
+    >
+      {availableSections.map(({ id, labelKey }) => (
+        <button
+          key={id}
+          type="button"
+          className="workspace-link"
+          aria-current={activeSection === id ? "page" : undefined}
+          onClick={() => onSectionChange(id)}
+        >
+          {t(labelKey)}
+        </button>
+      ))}
+    </nav>
   );
-};
+}

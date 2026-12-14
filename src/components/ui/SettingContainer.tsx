@@ -33,8 +33,8 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   );
 
   const containerClasses = grouped
-    ? "px-4 p-2"
-    : "px-4 p-2 rounded-lg border border-line";
+    ? "setting-row setting-row-stacked px-4 p-2"
+    : "setting-row setting-row-stacked px-4 p-2 rounded-lg border border-line";
 
   if (layout === "stacked") {
     if (descriptionMode === "tooltip") {
@@ -48,7 +48,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
             </h3>
             {info}
           </div>
-          <div className="w-full">{children}</div>
+          <div className="setting-control w-full">{children}</div>
         </div>
       );
     }
@@ -63,21 +63,23 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
             {description}
           </p>
         </div>
-        <div className="w-full">{children}</div>
+        <div className="setting-control w-full">{children}</div>
       </div>
     );
   }
 
   // Horizontal layout (default)
-  const horizontalContainerClasses = `${
+  const horizontalContainerClasses = `setting-row setting-row-horizontal ${
     grouped
       ? "flex items-center justify-between min-h-12 px-4 p-2"
       : "flex items-center justify-between min-h-12 px-4 p-2 rounded-lg border border-line"
   }${grow ? " gap-4" : ""}`;
-  const titleClasses = grow ? "max-w-2/3 shrink-0" : "max-w-2/3";
+  const titleClasses = grow
+    ? "setting-label max-w-2/3 shrink-0"
+    : "setting-label max-w-2/3";
   const controlClasses = grow
-    ? "relative flex min-w-0 flex-1 justify-end"
-    : "relative";
+    ? "setting-control relative flex min-w-0 flex-1 justify-end"
+    : "setting-control relative";
 
   if (descriptionMode === "tooltip") {
     return (

@@ -473,6 +473,8 @@ pub struct AppSettings {
     pub word_correction_threshold: f64,
     #[serde(default = "default_history_limit")]
     pub history_limit: usize,
+    #[serde(default)]
+    pub history_paused: bool,
     #[serde(default = "default_recording_retention_period")]
     pub recording_retention_period: RecordingRetentionPeriod,
     #[serde(default)]
@@ -1062,6 +1064,7 @@ pub fn get_default_settings() -> AppSettings {
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),
+        history_paused: false,
         recording_retention_period: default_recording_retention_period(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
@@ -1115,8 +1118,9 @@ pub const LANGUAGE_DETECTION_WINDOW_SECS: std::ops::RangeInclusive<u32> = 2..=30
 
 impl AppSettings {
     pub(crate) fn retains_recordings(&self) -> bool {
-        self.recording_retention_period != RecordingRetentionPeriod::PreserveLimit
-            || self.history_limit != 0
+        !self.history_paused
+            && (self.recording_retention_period != RecordingRetentionPeriod::PreserveLimit
+                || self.history_limit != 0)
     }
 
     /// Samples (16 kHz) of speech the language detector hears.

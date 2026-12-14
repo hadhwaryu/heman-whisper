@@ -1,0 +1,119 @@
+.instrument-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(11 16 22 / 74%);
+}
+
+.instrument-dialog {
+  --color-text: var(--instrument-text);
+  --color-background: var(--instrument-panel);
+  --color-background-ui: #185d9f;
+  --color-line: var(--instrument-line);
+  --color-line-strong: var(--instrument-line);
+  --color-logo-primary: var(--instrument-accent);
+  --color-plum: var(--instrument-accent);
+  --color-ink-2: var(--instrument-muted);
+  --color-ink-3: var(--instrument-muted);
+  --color-wash: var(--instrument-surface);
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 32rem);
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--instrument-line);
+  border-radius: 0.75rem;
+  background: var(--instrument-panel);
+  color: var(--instrument-text);
+  overflow: hidden;
+}
+
+.instrument-dialog[data-tone="danger"] {
+  width: min(100%, 28rem);
+}
+
+.instrument-dialog-header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--instrument-line);
+}
+
+.instrument-dialog-header h2 {
+  min-width: 0;
+  font-size: 1.18rem;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.instrument-dialog-mark,
+.instrument-dialog-close {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.4rem;
+}
+
+.instrument-dialog-mark {
+  border: 1px solid var(--instrument-line);
+  background: var(--instrument-surface);
+  color: var(--color-error);
+}
+
+.instrument-dialog-close {
+  margin-inline-start: auto;
+  color: var(--instrument-muted);
+  cursor: pointer;
+}
+
+.instrument-dialog-close:hover {
+  background: var(--instrument-accent-fill);
+  color: var(--instrument-accent);
+}
+
+.instrument-dialog-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1.25rem 1.15rem;
+  background: var(--instrument-surface);
+  scrollbar-color: var(--instrument-line) transparent;
+}
+
+.instrument-dialog-description {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--instrument-muted);
+  overflow-wrap: anywhere;
+}
+
+.instrument-dialog-description:not(:last-child) {
+  margin-bottom: 1rem;
+}
+
+.instrument-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.85rem 1.25rem;
+  border-top: 1px solid var(--instrument-line);
+}
+
+.instrument-dialog-actions button {
+  min-height: 2.15rem;
+  border-radius: 0.4rem;
+}
+
+.instrument-dialog :is(button, a):focus-visible {
+  outline: 2px solid var(--instrument-accent);
+  outline-offset: 2px;
+}

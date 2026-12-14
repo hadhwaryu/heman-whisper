@@ -1,0 +1,112 @@
+.vocabulary-panel {
+  display: grid;
+  gap: 1.25rem;
+  color: var(--instrument-text);
+}
+
+.vocabulary-description {
+  max-width: 58ch;
+  color: var(--instrument-muted);
+}
+
+.vocabulary-editor {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.vocabulary-editor label,
+.vocabulary-saved h2 {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.vocabulary-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.vocabulary-field-row input {
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--instrument-line);
+  border-radius: 0.4rem;
+  background: var(--instrument-surface);
+  color: var(--instrument-text);
+}
+
+.vocabulary-field-row input::placeholder {
+  color: var(--instrument-muted);
+}
+
+.vocabulary-field-row input[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+.vocabulary-error {
+  color: var(--color-error);
+  font-size: 0.85rem;
+}
+
+.vocabulary-saved {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.vocabulary-empty,
+.vocabulary-list {
+  border: 1px solid var(--instrument-line);
+  border-radius: 0.55rem;
+  background: var(--instrument-surface);
+}
+
+.vocabulary-empty {
+  padding: 1.15rem 0.9rem;
+  color: var(--instrument-muted);
+}
+
+.vocabulary-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.65rem;
+  padding: 0.35rem 0.6rem 0.35rem 0.9rem;
+}
+
+.vocabulary-list li + li {
+  border-top: 1px solid var(--instrument-line);
+}
+
+.vocabulary-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.vocabulary-list button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.9rem;
+  min-height: 1.9rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+  color: var(--instrument-muted);
+}
+
+.vocabulary-list button:enabled:hover {
+  background: var(--instrument-accent-fill);
+  color: var(--instrument-text);
+}
+
+.vocabulary-list button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vocabulary-field-row :focus-visible,
+.vocabulary-list button:focus-visible {
+  outline: 2px solid var(--instrument-accent);
+  outline-offset: 2px;
+}

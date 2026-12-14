@@ -1,0 +1,63 @@
+.setup-download-card {
+  display: grid;
+  gap: 0.65rem;
+  width: min(100%, 34rem);
+  padding: 1.1rem;
+  border: 1px solid var(--instrument-line);
+  border-radius: 0.6rem;
+  background: var(--instrument-surface);
+  color: var(--instrument-text);
+  text-align: start;
+}
+
+.setup-download-title {
+  font-size: 1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.setup-download-detail {
+  color: var(--instrument-muted);
+  font-size: 0.85rem;
+}
+
+.setup-download-meter {
+  accent-color: var(--instrument-accent);
+  width: 100%;
+  height: 0.6rem;
+}
+
+.setup-download-card[data-download-state="failed"] .setup-download-title {
+  color: var(--color-error);
+}
+
+.setup-model-surface [role="radio"] {
+  background: var(--instrument-surface);
+  border-color: var(--instrument-line);
+  border-width: 1px;
+  border-radius: 0.55rem;
+}
+
+.setup-model-surface [role="radio"][aria-checked="true"] {
+  background: var(--instrument-accent-fill);
+  border-color: var(--instrument-accent);
+}
+
+.setup-model-browser {
+  width: fit-content;
+  border-radius: 0.4rem;
+}
+
+.setup-migration-list {
+  background: var(--instrument-surface);
+  border-color: var(--instrument-line);
+  border-radius: 0.55rem;
+}
+
+.setup-migration-row[aria-checked="true"] {
+  color: var(--instrument-accent);
+}
+
+.setup-migration-row [role="progressbar"] {
+  color: var(--instrument-accent);
+}

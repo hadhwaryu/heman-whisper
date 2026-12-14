@@ -33,7 +33,7 @@ export const DebugSettings: React.FC<DebugSettingsProps> = ({
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
-      <SettingsGroup title={t("settings.debug.title")}>
+      <SettingsGroup>
         <LogLevelSelector grouped={true} />
         <WhatsNewPreview descriptionMode="tooltip" grouped={true} />
         <OnboardingPreview

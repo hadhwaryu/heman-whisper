@@ -1,0 +1,167 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function openOverlay(page: Page, stallSettings = false) {
+  await page.addInitScript((stallSettings) => {
+    type Handler = (event: {
+      id: number;
+      event: string;
+      payload: unknown;
+    }) => void;
+    const callbacks = new Map<number, Handler>();
+    const listeners = new Map<string, Set<number>>();
+    let callbackId = 0;
+
+    Object.assign(window, {
+      __TAURI_OS_PLUGIN_INTERNALS__: { platform: "macos", os_type: "macos" },
+      __TAURI_INTERNALS__: {
+        transformCallback: (callback: Handler) => {
+          callbacks.set(++callbackId, callback);
+          return callbackId;
+        },
+        invoke: async (
+          command: string,
+          args: { event: string; handler: number },
+        ) => {
+          if (command === "plugin:event|listen") {
+            const handlers = listeners.get(args.event) ?? new Set();
+            handlers.add(args.handler);
+            listeners.set(args.event, handlers);
+            return args.handler;
+          }
+          if (command === "get_app_settings") {
+            if (stallSettings) return new Promise(() => {});
+            return { app_language: "en" };
+          }
+          if (command === "cancel_operation") {
+            dispatchEvent(new Event("overlay-test-cancel"));
+          }
+          return null;
+        },
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: {
+        unregisterListener: (event: string, id: number) => {
+          listeners.get(event)?.delete(id);
+          callbacks.delete(id);
+        },
+      },
+      overlayListenersReady: () => listeners.has("model-state-changed"),
+      emitOverlay: (event: string, payload: unknown) => {
+        for (const id of listeners.get(event) ?? []) {
+          callbacks.get(id)?.({ id, event, payload });
+        }
+      },
+    });
+    addEventListener("overlay-test-cancel", () => {
+      document.body.dataset.cancelRequested = "true";
+    });
+  }, stallSettings);
+  await page.goto("/src/overlay/index.html");
+  await page.waitForFunction(() => {
+    const desktop = window as unknown as {
+      overlayListenersReady: () => boolean;
+    };
+    return desktop.overlayListenersReady();
+  });
+}
+
+async function emit(page: Page, name: string, payload?: unknown) {
+  await page.evaluate(
+    ({ name, payload }) => {
+      const desktop = window as unknown as {
+        emitOverlay: (name: string, payload: unknown) => void;
+      };
+      desktop.emitOverlay(name, payload);
+    },
+    { name, payload },
+  );
+}
+
+async function showOverlay(page: Page, state: string, withAi = false) {
+  await emit(page, "show-overlay", { state, withAi, position: "bottom" });
+}
+
+test("compact overlay reflects microphone, processing, and error phases", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 266, height: 50 });
+  await openOverlay(page);
+  await showOverlay(page, "recording");
+  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+
+  await emit(page, "recording-ready");
+  await expect(page.getByRole("status")).toHaveText("Listening");
+  await emit(page, "mic-level", Array(16).fill(1));
+  await expect(page.locator(".swave i").first()).not.toHaveCSS("height", "3px");
+  await expect(page.locator(".scard")).toBeInViewport();
+
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-cancel-requested",
+    "true",
+  );
+
+  await showOverlay(page, "transcribing");
+  await expect(page.getByRole("status")).toHaveText("Transcribing...");
+  await showOverlay(page, "processing");
+  await expect(page.getByRole("status")).toHaveText("Processing...");
+
+  await emit(page, "overlay-notice", {
+    code: "MicPermissionDenied",
+    level: "error",
+  });
+  await showOverlay(page, "notice");
+  await expect(page.getByRole("status")).toHaveText("Microphone Access Denied");
+  await expect(page.locator(".scard")).toBeInViewport();
+});
+
+test("live overlay retains the transcript when finishing", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 120 });
+  await openOverlay(page);
+  await showOverlay(page, "streaming");
+  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+  await emit(page, "recording-ready");
+  await emit(page, "stream-text-event", {
+    committed: "The Kafka timeout",
+    tentative: "is fifteen seconds.",
+  });
+  await expect(page.locator(".stext")).toContainText(
+    "The Kafka timeout is fifteen seconds.",
+  );
+  await emit(page, "stream-phase-event", {
+    phase: "working",
+    kind: "polishing",
+  });
+  await expect(page.getByRole("status")).toHaveText("Processing...");
+  await expect(page.locator(".stext")).toContainText(
+    "The Kafka timeout is fifteen seconds.",
+  );
+  await expect(page.locator(".scard")).toBeInViewport();
+});
+
+test("the overlay responds before settings resolve and identifies AI listening", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 266, height: 50 });
+  await openOverlay(page, true);
+  await showOverlay(page, "recording");
+  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+
+  await showOverlay(page, "recording", true);
+  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+  await expect(page.locator(".stimer")).toHaveCount(0);
+
+  await emit(page, "recording-ready");
+  await expect(page.getByRole("status")).toHaveText("Listening with AI");
+  const aiBackground = await page
+    .locator(".scard")
+    .evaluate((card) => getComputedStyle(card).backgroundColor);
+  await expect(page.locator(".stimer")).toHaveText("00:00");
+
+  await showOverlay(page, "recording", false);
+  await emit(page, "recording-ready");
+  await expect(page.getByRole("status")).toHaveText("Listening");
+  await expect(page.locator(".scard")).not.toHaveCSS(
+    "background-color",
+    aiBackground,
+  );
+});

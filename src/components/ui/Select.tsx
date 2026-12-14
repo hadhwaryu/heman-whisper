@@ -18,6 +18,7 @@ type BaseProps = {
   value: string | null;
   options: SelectOption[];
   placeholder?: string;
+  label?: string;
   disabled?: boolean;
   isLoading?: boolean;
   isClearable?: boolean;
@@ -56,7 +57,7 @@ const selectStyles: StylesConfig<SelectOption, false> = {
     backgroundColor: state.isFocused ? focusBackground : baseBackground,
     fontSize: "0.875rem",
     color: "var(--color-text)",
-    transition: "all 150ms ease",
+    transition: "border-color 150ms ease, background-color 150ms ease",
     ":hover": {
       borderColor: "var(--color-logo-primary)",
       backgroundColor: hoverBackground,
@@ -119,6 +120,7 @@ export const Select: React.FC<SelectProps> = React.memo(
     value,
     options,
     placeholder,
+    label,
     disabled,
     isLoading,
     isClearable = true,
@@ -146,6 +148,7 @@ export const Select: React.FC<SelectProps> = React.memo(
     const sharedProps: Partial<ReactSelectProps<SelectOption, false>> = {
       className,
       classNamePrefix: "app-select",
+      "aria-label": label,
       value: selectValue,
       options,
       onChange: handleChange,

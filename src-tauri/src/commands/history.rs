@@ -95,6 +95,22 @@ pub async fn transcribe_file(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn set_history_capture(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = crate::settings::get_settings(&app);
+    if enabled
+        && settings.history_limit == 0
+        && settings.recording_retention_period
+            == crate::settings::RecordingRetentionPeriod::PreserveLimit
+    {
+        settings.history_limit = 50;
+    }
+    settings.history_paused = !enabled;
+    crate::settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn update_history_limit(
     app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,

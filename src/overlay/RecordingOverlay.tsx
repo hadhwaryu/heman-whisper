@@ -215,20 +215,24 @@ const RecordingOverlay: React.FC = () => {
       };
     };
 
-    setupEventListeners();
+    const listeners = setupEventListeners();
+    return () => {
+      void listeners.then((unlisten) => unlisten());
+    };
   }, []);
 
   // Elapsed capture timer starts only once microphone samples are flowing.
   useEffect(() => {
     if (
-      (state !== "recording" && state !== "streaming") ||
+      (state !== "streaming" && state !== "recording") ||
+      (state === "streaming" && phase !== "listening") ||
       !isVisible ||
       !captureReady
     )
       return;
     const id = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(id);
-  }, [state, isVisible, captureReady]);
+  }, [state, phase, isVisible, captureReady]);
 
   // Stick to the bottom as text streams in — but only while pinned, so a user who
   // has scrolled up to read history isn't yanked back down by the next chunk.
@@ -284,7 +288,10 @@ const RecordingOverlay: React.FC = () => {
 
   // ---- Shared building blocks (one visual language for every overlay form) ----
   const waveform = (
-    <div className={`swave ${captureReady ? "ready" : "arming"}`}>
+    <div
+      className={`swave ${captureReady ? "ready" : "arming"}`}
+      aria-hidden="true"
+    >
       {levels.map((v, i) => (
         <i
           key={i}
@@ -317,11 +324,13 @@ const RecordingOverlay: React.FC = () => {
   const listeningRow = (
     <div className="sbase slistening">
       <span className="swork-label" role="status">
-        {!captureReady
-          ? t("overlay.openingMicrophone", "Opening microphone…")
-          : withAi
-            ? t("overlay.listeningWithAi", "Listening with AI")
-            : t("overlay.listening", "Listening")}
+        {t(
+          captureReady
+            ? withAi
+              ? "workspace:overlayListeningWithAi"
+              : "workspace:overlayListening"
+            : "workspace:overlayConnecting",
+        )}
       </span>
       {waveform}
       <div className="sbase-r">
@@ -331,22 +340,22 @@ const RecordingOverlay: React.FC = () => {
     </div>
   );
 
-  // spinner (left) | label (center) | cancel (right) — same 3-zone grid as the
-  // listening row, so the label is centered.
-  const workingRow = (label: string, showCancel: boolean) => (
+  const workingRow = (label: string) => (
     <div className="sbase">
-      <div className="sbase-l">
-        <span className="sspinner" />
-      </div>
-      <span className="swork-label">{label}</span>
-      <div className="sbase-r">{showCancel && cancelButton()}</div>
+      <span className="swork-label" role="status">
+        {label}
+      </span>
+      <span className="sspinner" aria-hidden="true" />
+      <div className="sbase-r">{cancelButton()}</div>
     </div>
   );
 
   const noticeRow = (
     <div className="sbase snotice">
       <NoticeBadgeIcon className="nglyph" />
-      <span className="nlabel">{noticeTitle}</span>
+      <span className="nlabel" role="status">
+        {noticeTitle}
+      </span>
     </div>
   );
   const noticeProbe = shownNotice && (
@@ -380,14 +389,13 @@ const RecordingOverlay: React.FC = () => {
     const open = liveNotice
       ? hasText || !!noticeText
       : hasText || loadingNotice || (loadNoticeShown && !working);
-    const collapsed = working && !hasText;
 
     return (
       <div dir={direction} className={`ov-stage ${position}`}>
         {noticeProbe}
         <div
           key={session}
-          className={`scard ${open ? "open" : ""} ${collapsed ? "working" : ""} ${
+          className={`scard ${open ? "open" : ""} ${
             isVisible ? "" : "leaving"
           } ${noticeClass}${withAi && !working && !liveNotice ? " listening-with-ai" : ""}`}
           style={liveNotice && !open ? { width: noticeWidth } : undefined}
@@ -427,7 +435,6 @@ const RecordingOverlay: React.FC = () => {
                   workKind === "polishing"
                     ? t("overlay.processing")
                     : transcribingLabel,
-                  true,
                 )
               : listeningRow}
         </div>
@@ -435,9 +442,7 @@ const RecordingOverlay: React.FC = () => {
     );
   }
 
-  // ---- Minimal overlay: exactly one row at a time — waveform (recording), or a
-  // spinner + label (transcribing / processing). Never both. The pill animates its
-  // width between them; the cancel button is in both rows so it stays put.
+  // A single compact row shares its controls with the live overlay.
   const working = state === "transcribing" || state === "processing";
   const workLabel =
     state === "processing" ? t("overlay.processing") : transcribingLabel;
@@ -456,7 +461,7 @@ const RecordingOverlay: React.FC = () => {
         {shownNotice
           ? noticeRow
           : working
-            ? workingRow(workLabel, true)
+            ? workingRow(workLabel)
             : listeningRow}
       </div>
     </div>

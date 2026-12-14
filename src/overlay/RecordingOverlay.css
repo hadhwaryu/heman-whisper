@@ -2,26 +2,16 @@
 
 :root {
   --s-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  /* color-mix() tokens need a copy in the @supports block below. */
-  /* Near-opaque app surface (theme.css --color-background at 98%). Auto-flips
-     light/dark with --color-background, so no dark-mode override is needed. */
-  --s-surface: color-mix(in srgb, var(--color-background) 98%, transparent);
-  /* Accent = logo pink; flips automatically via --color-logo-primary. */
-  --s-accent: var(--color-logo-primary);
-  /* The rest come from theme.css, which already follows the theme setting. */
-  --s-accent-soft: color-mix(
-    in srgb,
-    var(--color-logo-primary) 20%,
-    transparent
-  );
-  --s-muted: var(--color-ink-2);
-  --s-faint: var(--color-ink-3);
-  --s-border: var(--color-line);
-  --s-hair: var(--color-wash);
-
+  --s-surface: var(--instrument-panel);
+  --s-accent: var(--instrument-accent);
+  --s-accent-soft: var(--instrument-accent-fill);
+  --s-muted: var(--instrument-muted);
+  --s-border: var(--instrument-line);
+  --s-hair: var(--instrument-surface);
+  --s-text: var(--instrument-text);
   /* Card geometry — single source of truth for the visible overlay sizes. The
      native overlay window (overlay.rs) is sized from these: it must be at least
-     the card's max footprint (--ov-work-w for compact, --ov-open-w for Live),
+     the card's max footprint (--ov-rest-w for compact, --ov-open-w for Live),
      since the card is anchored flush to the screen edge in CSS. Keep overlay.rs
      in sync when these change. */
   --ov-rest-w: 258px; /* room for the listening label, waveform, timer and cancel */
@@ -33,25 +23,6 @@
   --ov-cap-max-h: 64px; /* max height of the scrolling live-text region */
 }
 
-/* No color-mix() in old WebKit; see the fallback in theme.css. */
-@supports not (color: color-mix(in srgb, red 50%, blue)) {
-  :root {
-    /* Opaque instead of 98%: looks the same. */
-    --s-surface: var(--color-background);
-    --s-accent-soft: rgba(250, 162, 202, 0.2); /* light logo-primary at 20% */
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --s-accent-soft: rgba(242, 140, 187, 0.2); /* dark logo-primary at 20% */
-    }
-  }
-  :root[data-theme="light"] {
-    --s-accent-soft: rgba(250, 162, 202, 0.2);
-  }
-  :root[data-theme="dark"] {
-    --s-accent-soft: rgba(242, 140, 187, 0.2);
-  }
-}
 /* ============================================================
    Unified overlay stage — one fixed, transparent container shared by the compact
    pill and the Live panel (both render the same `.scard` base). The card is
@@ -123,7 +94,7 @@
   /* Never wider than the window: an unaccounted content zoom degrades to a
      narrower card instead of clipping. 2px = our border (no border-box reset). */
   max-width: calc(100vw - 2px);
-  border-radius: 24px;
+  border-radius: 8px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -132,12 +103,7 @@
   background: var(--s-surface);
   border: 1px solid var(--s-border);
   /* Flat: no drop shadow, no backdrop blur/saturate (was a glassy gradient look). */
-  /* pop-in plays on mount; morph (width/radius) is a transition */
-  animation: scard-pop 460ms cubic-bezier(0.22, 1, 0.36, 1);
-  transition:
-    width 460ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 460ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, width, opacity;
+  animation: scard-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes scard-pop {
   from {
@@ -157,11 +123,7 @@
 }
 .scard.open {
   width: var(--ov-open-w);
-  border-radius: 16px;
-}
-.scard.working {
-  width: var(--ov-work-w);
-  border-radius: 18px;
+  border-radius: 8px;
 }
 
 /* Compact form: fixed widths for the listening and working controls.
@@ -170,8 +132,9 @@
   animation: none;
   width: var(--ov-rest-w);
 }
-.scard.compact.cworking {
-  width: var(--ov-work-w);
+
+.scard.listening-with-ai {
+  background: color-mix(in srgb, var(--s-surface) 92%, black);
 }
 
 .scard.listening-with-ai {
@@ -183,7 +146,7 @@
   cursor: pointer;
 }
 .scard.cnotice:not(.open) {
-  border-radius: 24px;
+  border-radius: 8px;
 }
 .scard.level-error {
   --notice: var(--color-error);
@@ -206,7 +169,7 @@
 }
 .nlabel {
   font-size: 12px;
-  color: var(--color-text);
+  color: var(--s-text);
   white-space: nowrap;
   min-width: 0;
   overflow: hidden;
@@ -259,7 +222,7 @@
   font-style: italic;
   line-height: 1.35;
   letter-spacing: -0.003em;
-  color: var(--color-text);
+  color: var(--s-text);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
   mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
   scrollbar-width: none; /* Firefox */
@@ -296,29 +259,19 @@
   }
 }
 
-/* base row — dot (left) | waveform (center) | timer + cancel (right).
-   Same structure for pill & panel; the dot stays anchored left in both. */
 .sbase {
   height: var(--ov-base-h);
-  flex: none; /* the control row never squashes; only the text region gives */
+  flex: none;
   padding: 0 10px;
   display: grid;
-  /* Equal side columns (min 22px to hold the cancel button) keep the center item
-     — waveform or label — centered whether the pill is at min width or content-
-     sized. */
-  grid-template-columns: minmax(22px, 1fr) auto minmax(22px, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
   align-items: center;
-}
-.sbase-l {
-  display: flex;
-  padding-left: 5px;
-  align-items: center;
-  justify-self: start;
 }
 .sbase-r {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   justify-self: end;
 }
 .sbase.slistening {
@@ -347,7 +300,7 @@
   flex: none;
 }
 .swave i {
-  width: 4px;
+  width: 3px;
   min-height: 3px;
   max-height: 18px;
   border-radius: 2px;
@@ -392,7 +345,7 @@
 .sx {
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: 5px;
   flex: none;
   padding: 0;
   border: 0;
@@ -416,8 +369,12 @@
 }
 .sx:hover {
   background: var(--s-accent-soft);
-  color: var(--color-text);
+  color: var(--s-text);
   transform: scale(1.05);
+}
+.sx:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 2px;
 }
 .sx:active {
   transform: scale(0.95);
@@ -440,11 +397,19 @@
 }
 .swork-label {
   font-size: 12px;
-  color: var(--s-muted);
+  color: var(--s-text);
+  font-weight: 650;
   white-space: nowrap;
-  padding: 0 8px; /* breathing room from the spinner / cancel when content-sized */
   /* Safety net: ellipsize rather than clip if a label exceeds the max pill width. */
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-fade,
+  .ov-stage * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
