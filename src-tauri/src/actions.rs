@@ -135,12 +135,119 @@ impl Drop for FinishGuard {
 
 // Shortcut Action Trait
 pub trait ShortcutAction: Send + Sync {
+    fn start_at(
+        &self,
+        app: &AppHandle,
+        binding_id: &str,
+        shortcut: &str,
+        _pressed: Option<Instant>,
+    ) {
+        self.start(app, binding_id, shortcut);
+    }
     fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
     fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
 }
 
 // Transcribe Action
 struct TranscribeAction;
+
+// Register in coordinator order, before spawning any work. Tokens close
+// even on early returns, so a silent segment cannot stall later speech.
+#[derive(Default)]
+struct SegmentQueue {
+    tail: Option<tokio::sync::oneshot::Receiver<()>>,
+    active: Arc<()>,
+}
+
+impl SegmentQueue {
+    fn full(&self) -> bool {
+        Arc::strong_count(&self.active) > 4
+    }
+
+    fn enqueue(
+        &mut self,
+    ) -> impl Future<Output = (tokio::sync::oneshot::Sender<()>, Arc<()>)> + Send + 'static {
+        let (done, tail) = tokio::sync::oneshot::channel();
+        let previous = self.tail.replace(tail);
+        let active = self.active.clone();
+        async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
+            (done, active)
+        }
+    }
+}
+
+static SEGMENTS: Lazy<std::sync::Mutex<SegmentQueue>> = Lazy::new(Default::default);
+
+#[tokio::test]
+async fn segment_queue_orders_slow_and_empty_results_and_reserves_final_stop() {
+    let mut queue = SegmentQueue::default();
+    let first = queue.enqueue().await;
+    let second = queue.enqueue();
+    let third = queue.enqueue();
+    let fourth = queue.enqueue();
+    assert!(queue.full());
+    let mut last = Box::pin(queue.enqueue());
+    assert!(tokio::time::timeout(Duration::from_millis(5), &mut last)
+        .await
+        .is_err());
+    drop(first);
+    drop(second.await);
+    drop(third.await);
+    drop(fourth.await);
+    drop(last.await);
+    assert!(!queue.full());
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn handoff(
+    app: &AppHandle,
+    previous: &str,
+    next: &str,
+    pressed: Instant,
+    upgraded: bool,
+) -> bool {
+    let rm = app.state::<Arc<AudioRecordingManager>>();
+    // A full queue leaves the current take intact. Stop always has a slot.
+    let generation = rm.cancel_generation();
+    let full = SEGMENTS.lock().unwrap().full();
+    let Some(audio) = (!full).then(|| rm.split_recording(pressed, next)).flatten() else {
+        notices::raise_without_overlay(
+            app,
+            Notice::new(NoticeCode::RecordingFailed, NoticeSource::Dictation).with_detail(
+                "Could not switch modes. Finish with the current shortcut.".to_string(),
+            ),
+        );
+        return false;
+    };
+    if rm.was_cancelled_since(generation) {
+        return false;
+    }
+    // The live decoder belongs to the whole take. After a split, only
+    // the two independent audio buffers have the correct boundaries.
+    app.state::<Arc<TranscriptionManager>>().cancel_stream();
+    show_recording_overlay(app, next == "transcribe_with_post_process");
+    if rm.has_received_audio() {
+        utils::emit_recording_ready(app);
+    }
+    let mode = cleanup_text::for_binding(previous, upgraded);
+    let target = RECORDING_TARGET
+        .lock()
+        .ok()
+        .and_then(|target| target.as_ref()?.verified_copy().ok());
+    let turn = SEGMENTS.lock().unwrap().enqueue();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _turn = turn.await;
+        switched_segment::process(app, generation, mode, audio, target).await;
+    });
+    true
+}
+
+#[cfg(target_os = "macos")]
+mod switched_segment;
 
 #[path = "cleanup_text.rs"]
 mod cleanup_text;
@@ -937,7 +1044,17 @@ fn verified_recording_target<T>(target: Option<T>) -> Result<T, String> {
 }
 
 impl ShortcutAction for TranscribeAction {
-    fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut: &str) {
+        self.start_at(app, binding_id, shortcut, None);
+    }
+
+    fn start_at(
+        &self,
+        app: &AppHandle,
+        binding_id: &str,
+        _shortcut: &str,
+        pressed: Option<Instant>,
+    ) {
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
@@ -1064,7 +1181,7 @@ impl ShortcutAction for TranscribeAction {
 
         let mut recording_error: Option<anyhow::Error> = None;
         let recording_start_time = Instant::now();
-        match rm.try_start_recording(&binding_id, vad_policy, noise_reduction) {
+        match rm.try_start_recording(&binding_id, vad_policy, noise_reduction, pressed) {
             Ok(readiness) => {
                 debug!(
                     "Recording request accepted in {:?}; waiting for first microphone samples",
@@ -1190,6 +1307,8 @@ impl ShortcutAction for TranscribeAction {
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
         let upgraded = crate::transcription_coordinator::upgraded_to_smart(app);
         let cancel_generation = rm.cancel_generation();
+        // Stop capture immediately, then drain earlier checked pastes before recognition.
+        let turn = SEGMENTS.lock().unwrap().enqueue();
 
         tauri::async_runtime::spawn(async move {
             let _guard = FinishGuard(ah.clone(), Arc::clone(&tm));
@@ -1199,7 +1318,9 @@ impl ShortcutAction for TranscribeAction {
             );
 
             let stop_recording_time = Instant::now();
-            if let Some((samples, enhanced)) = rm.stop_recording(&binding_id, cancel_generation) {
+            let stopped = rm.stop_recording(&binding_id, cancel_generation);
+            let _turn = turn.await;
+            if let Some((samples, enhanced)) = stopped {
                 // Read now: by the time transcribing ends, another take may
                 // have replaced it.
                 let input_silent = rm.last_input_silent();

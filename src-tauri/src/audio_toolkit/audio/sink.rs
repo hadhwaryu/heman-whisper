@@ -141,6 +141,14 @@ impl CaptureSink {
         }
     }
 
+    /// On a cold device the user can switch modes before the first frame.
+    /// Forward the original cue to the new segment without firing it early.
+    pub(crate) fn inherit_pending_readiness(&mut self, prior: &mut Self) {
+        if prior.ready.is_some() {
+            std::mem::swap(&mut self.ready, &mut prior.ready);
+        }
+    }
+
     /// The detector, from a sink that never recorded (its start failed).
     pub fn into_vad(self) -> CaptureVad {
         self.vad

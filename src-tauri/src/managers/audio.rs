@@ -11,8 +11,12 @@ use crate::managers::transcription::StreamRouter;
 use crate::notices::NoticeCode;
 use crate::settings::{get_settings, write_settings, AppSettings, VadBackend};
 use crate::utils;
-use handy_recorder::{Channels, EndReason, ErrorKind, Recorder, RecorderConfig, StartError};
+mod segments;
+use handy_recorder::{
+    AudioChunk, Channels, EndReason, ErrorKind, Recorder, RecorderConfig, Sink, StartError,
+};
 use log::{debug, error, info, trace, warn};
+use segments::{FrameTarget, Segments};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -341,6 +345,7 @@ const WHISPER_SAMPLE_RATE: usize = 16000;
 #[derive(Clone, Debug)]
 pub enum RecordingState {
     Idle,
+    Provisional(Instant),
     Recording { binding_id: String },
     Stopping,
 }
@@ -393,9 +398,46 @@ enum VadSlot {
     },
 }
 
+// The recorder delivers mono frames on its worker. The coordinator can
+// swap their destination at a key boundary without stopping the device.
+struct Delivery(Arc<Mutex<Segments<CaptureSink>>>);
+
+impl Sink for Delivery {
+    fn process_chunk(&mut self, chunk: AudioChunk<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(chunk.samples, chunk.valid_frames);
+    }
+}
+
+impl FrameTarget for CaptureSink {
+    fn inherit_readiness(&mut self, prior: &mut Self) {
+        self.inherit_pending_readiness(prior);
+    }
+
+    fn receive(&mut self, samples: &[f32], valid_frames: usize) {
+        self.process_chunk(AudioChunk {
+            samples,
+            sample_rate: WHISPER_SAMPLE_RATE as u32,
+            channels: 1,
+            valid_frames,
+        });
+    }
+}
+
+impl Delivery {
+    fn finish(self) -> Option<CaptureSink> {
+        // Only the recorder owns the delivery after stop. All temporary
+        // upgrades of the weak reference are under the recorder lock.
+        Arc::into_inner(self.0)?.into_inner().ok()?.finish()
+    }
+}
+
 /// An open microphone: the stream is running whether or not it is recording.
 struct OpenMicrophone {
-    recorder: Recorder<CaptureSink>,
+    recorder: Recorder<Delivery>,
+    delivery: std::sync::Weak<Mutex<Segments<CaptureSink>>>,
     /// Set when this recorder fails. Its own flag, so a failure handler that
     /// runs late can't mark a replacement recorder failed.
     failed: Arc<AtomicBool>,
@@ -520,7 +562,11 @@ fn open_microphone(config: RecorderConfig) -> Result<OpenMicrophone, handy_recor
         // start; a recording in progress keeps the audio captured before it.
         move |_| failed.store(true, Ordering::Release)
     })?;
-    Ok(OpenMicrophone { recorder, failed })
+    Ok(OpenMicrophone {
+        recorder,
+        failed,
+        delivery: std::sync::Weak::new(),
+    })
 }
 
 /// Opens with the selected channel, or averages all channels if the device
@@ -1078,7 +1124,7 @@ impl AudioRecordingManager {
                         stopped.dropped_frames
                     );
                 }
-                Some(stopped.sink)
+                stopped.sink.finish()
             }
             Err(e) => {
                 // The recording and its detector are lost with the sink.
@@ -1133,13 +1179,201 @@ impl AudioRecordingManager {
         );
     }
 
+    /// A modifier may be ordinary typing. Buffer locally without routing any
+    /// frames to recognition, history, the overlay or speech detection.
+    #[cfg(target_os = "macos")]
+    pub fn begin_provisional(&self, pressed_at: Instant) {
+        let mut state = self.state.lock().unwrap();
+        match *state {
+            RecordingState::Recording { .. } => {
+                let recorder = self.recorder.lock().unwrap();
+                if let Some(delivery) = recorder.as_ref().and_then(|mic| mic.delivery.upgrade()) {
+                    if let Ok(mut segments) = delivery.lock() {
+                        segments.mark(pressed_at);
+                    }
+                }
+                return;
+            }
+            RecordingState::Stopping => return,
+            RecordingState::Provisional(at) if at == pressed_at => return,
+            RecordingState::Provisional(_) => {
+                self.drop_pending(&mut state);
+                self.close_unconfirmed_stream();
+            }
+            RecordingState::Idle => {}
+        }
+        // Never trigger an OS permission dialog on a potential typing chord.
+        if !tauri::async_runtime::block_on(
+            tauri_plugin_macos_permissions::check_microphone_permission(),
+        ) {
+            return;
+        }
+        self.close_generation.fetch_add(1, Ordering::SeqCst);
+        if self.start_microphone_stream().is_err() {
+            return;
+        }
+        let started = {
+            let mut recorder = self.recorder.lock().unwrap();
+            let Some(mic) = recorder.as_mut() else {
+                return;
+            };
+            let delivery = Delivery(Arc::new(Mutex::new(Segments::pending(pressed_at))));
+            mic.delivery = Arc::downgrade(&delivery.0);
+            mic.recorder.start(delivery).is_ok()
+        };
+        if !started {
+            self.close_unconfirmed_stream();
+            return;
+        }
+        *self.is_recording.lock().unwrap() = true;
+        self.set_state(&mut state, RecordingState::Provisional(pressed_at));
+        // The key-up can disappear when secure input takes over.
+        let manager = self.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            tauri::async_runtime::spawn_blocking(move || manager.discard_provisional(pressed_at));
+        });
+    }
+
+    fn close_unconfirmed_stream(&self) {
+        if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
+            self.stop_microphone_stream();
+        }
+    }
+
+    fn drop_pending(&self, state: &mut RecordingState) {
+        if let Some(mic) = self.recorder.lock().unwrap().as_ref() {
+            self.collect_recording(mic);
+        }
+        *self.is_recording.lock().unwrap() = false;
+        self.set_state(state, RecordingState::Idle);
+    }
+
+    pub fn discard_provisional(&self, pressed_at: Instant) {
+        let mut state = self.state.lock().unwrap();
+        match *state {
+            RecordingState::Provisional(at) if at == pressed_at => {
+                self.drop_pending(&mut state);
+                self.close_unconfirmed_stream();
+            }
+            RecordingState::Recording { .. } => {
+                let recorder = self.recorder.lock().unwrap();
+                if let Some(delivery) = recorder.as_ref().and_then(|mic| mic.delivery.upgrade()) {
+                    if let Ok(mut segments) = delivery.lock() {
+                        segments.discard(pressed_at);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn has_received_audio(&self) -> bool {
+        let recorder = self.recorder.lock().unwrap();
+        recorder
+            .as_ref()
+            .and_then(|mic| mic.delivery.upgrade())
+            .is_some_and(|live| {
+                live.lock()
+                    .is_ok_and(|segments| segments.has_received_audio())
+            })
+    }
+
+    pub fn split_recording(
+        &self,
+        pressed_at: Instant,
+        next_binding: &str,
+    ) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
+        let mut state = self.state.lock().unwrap();
+        if !matches!(*state, RecordingState::Recording { .. }) {
+            return None;
+        }
+        let cancel = self.cancel_generation();
+        let settings = get_settings(&self.app_handle);
+        let policy = if settings.vad_enabled {
+            VadPolicy::Offline
+        } else {
+            VadPolicy::Disabled
+        };
+        let next = CaptureSink::new(
+            create_capture_vad(settings.vad_backend, &self.app_handle).ok()?,
+            policy,
+            self.on_levels.clone(),
+            self.on_audio.clone(),
+            mpsc::channel().0,
+        )
+        .with_noise_reduction(settings.noise_reduction);
+        let prior = {
+            let recorder = self.recorder.lock().unwrap();
+            let mic = recorder.as_ref()?;
+            if mic.needs_reopen() {
+                return None;
+            }
+            let delivery = mic.delivery.upgrade()?;
+            let mut segments = delivery.lock().ok()?;
+            segments.replace(pressed_at, next).ok()??
+        };
+        self.set_state(
+            &mut state,
+            RecordingState::Recording {
+                binding_id: next_binding.to_owned(),
+            },
+        );
+        drop(state);
+        // The new sink is already receiving frames while the previous one
+        // finishes noise reduction. Leave the current VAD loan in place.
+        let captured = prior.finish_unless_cancelled(|| self.was_cancelled_since(cancel));
+        self.last_input_silent
+            .store(captured.input_silent, Ordering::Release);
+        Some(Self::pad_short_take(captured.samples, captured.enhanced))
+    }
+
     pub fn try_start_recording(
         &self,
         binding_id: &str,
         vad_policy: VadPolicy,
         noise_reduction: bool,
+        pressed_at: Option<Instant>,
     ) -> Result<RecordingReadiness, anyhow::Error> {
         let mut state = self.state.lock().unwrap();
+        if let RecordingState::Provisional(at) = *state {
+            if Some(at) == pressed_at {
+                let mut recorder = self.recorder.lock().unwrap();
+                if let Some(delivery) = recorder
+                    .as_mut()
+                    .filter(|mic| !mic.needs_reopen())
+                    .and_then(|mic| mic.delivery.upgrade())
+                {
+                    let (ready, receiver) = mpsc::channel();
+                    let sink = CaptureSink::new(
+                        self.lend_vad()?,
+                        vad_policy,
+                        self.on_levels.clone(),
+                        self.on_audio.clone(),
+                        ready,
+                    )
+                    .with_noise_reduction(noise_reduction);
+                    match delivery.lock().unwrap().replace(at, sink) {
+                        Ok(_) => {
+                            let generation =
+                                self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
+                            self.set_state(
+                                &mut state,
+                                RecordingState::Recording {
+                                    binding_id: binding_id.to_owned(),
+                                },
+                            );
+                            return Ok(RecordingReadiness {
+                                receiver,
+                                generation,
+                            });
+                        }
+                        Err(sink) => self.return_vad(sink.into_vad()),
+                    }
+                }
+            }
+            self.drop_pending(&mut state);
+        }
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!("Already recording"));
         }
@@ -1171,12 +1405,14 @@ impl AudioRecordingManager {
             )
             .with_noise_reduction(noise_reduction);
 
-            let recorder = self.recorder.lock().unwrap();
-            let Some(microphone) = recorder.as_ref() else {
+            let mut recorder = self.recorder.lock().unwrap();
+            let Some(microphone) = recorder.as_mut() else {
                 self.return_vad(sink.into_vad());
                 return Err(anyhow::anyhow!("Recorder not available"));
             };
-            match microphone.recorder.start(sink) {
+            let delivery = Delivery(Arc::new(Mutex::new(Segments::active(sink))));
+            microphone.delivery = Arc::downgrade(&delivery.0);
+            match microphone.recorder.start(delivery) {
                 Ok(()) => {
                     let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
                     *self.is_recording.lock().unwrap() = true;
@@ -1193,7 +1429,9 @@ impl AudioRecordingManager {
                     });
                 }
                 Err(StartError { error, sink }) => {
-                    self.return_vad(sink.into_vad());
+                    if let Some(sink) = sink.finish() {
+                        self.return_vad(sink.into_vad());
+                    }
                     if reopened || error.kind() == ErrorKind::AlreadyRecording {
                         return Err(anyhow::Error::new(error).context("Failed to start recorder"));
                     }
@@ -1389,7 +1627,7 @@ impl AudioRecordingManager {
                 };
 
                 *self.is_recording.lock().unwrap() = false;
-                let (mut samples, mut enhanced) = if let Some(sink) = sink {
+                let (samples, enhanced) = if let Some(sink) = sink {
                     let captured = sink
                         .finish_unless_cancelled(|| self.was_cancelled_since(cancel_generation));
                     self.return_vad(captured.vad);
@@ -1416,20 +1654,25 @@ impl AudioRecordingManager {
                     return None;
                 }
 
-                // Pad if very short
-                let s_len = samples.len();
-                // debug!("Got {} samples", s_len);
-                if s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
-                    samples.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
-                    if let Some(audio) = enhanced.as_mut() {
-                        audio.resize(samples.len(), 0.0);
-                    }
-                }
-                Some((samples, enhanced))
+                Some(Self::pad_short_take(samples, enhanced))
             }
             _ => None,
         }
     }
+
+    fn pad_short_take(
+        mut samples: Vec<f32>,
+        mut enhanced: Option<Vec<f32>>,
+    ) -> (Vec<f32>, Option<Vec<f32>>) {
+        if !samples.is_empty() && samples.len() < WHISPER_SAMPLE_RATE {
+            samples.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
+            if let Some(audio) = enhanced.as_mut() {
+                audio.resize(samples.len(), 0.0);
+            }
+        }
+        (samples, enhanced)
+    }
+
     pub fn is_recording(&self) -> bool {
         // Lock-free: mirrors the `state` {Recording, Stopping} membership via
         // an atomic maintained by `set_state()`. Polled from the webview/main
@@ -1466,6 +1709,10 @@ impl AudioRecordingManager {
                         self.stop_microphone_stream();
                     }
                 }
+            }
+            RecordingState::Provisional(_) => {
+                self.drop_pending(&mut state);
+                self.close_unconfirmed_stream();
             }
             RecordingState::Stopping => {
                 debug!("Cancellation requested while recording is stopping");

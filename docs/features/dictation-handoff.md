@@ -1,0 +1,13 @@
+# Immediate dictation and mode switching
+
+Proposed · macOS · revision 2
+
+1. On a configured Light or Smart modifier press, request audio immediately, before release, hold classification, model work or overlay setup. Keep only a bounded provisional buffer in memory until confirmed. This can activate the microphone during ordinary shortcuts. Never start on secure input. Discard rejected gestures, typing chords, cancellation and errors without transcription, history or paste. Respect permissions and existing idle microphone settings. Test simulated first-frame markers in both modes, tap and hold, rejected chords and permission denial. Measure cold and warm device startup separately. Hardware cannot deliver samples before it opens.
+2. During toggle dictation, tapping the other configured key finishes the current segment in its own mode and starts the next at that key press. Keep the input stream running. Resolve ambiguous chords before committing a split. Preserve every sample exactly once. Test both directions and repeated rapid switches with numbered audio and a delayed first result. Preserve existing hold release, same-key stop, Shift upgrade, custom shortcuts and ordinary typing.
+3. Process completed segments in spoken order while recording continues. Paste each once as soon as ready and safe, with natural spacing. Never delete previous text. Keep the new listening indicator active. Revalidate the original destination for every paste, preserve clipboard safeguards and avoid terminal submission. Test focus loss, secure fields, slow Smart fallback, silence, cancellation and queue limits. Bound pending work and report capacity errors without silently dropping accepted speech.
+
+Inputs are shortcut events, local microphone samples and existing destination information. Outputs are local transcripts, mode feedback, existing history when enabled and checked insertions. No new secrets, cloud calls, audio logs, permission changes or automatic always-on listening. No change to cleanup rules or other platforms.
+
+On Mac, speak “blue seven” immediately on Control, tap Option and say “green eight” without pausing, then tap Option to finish. Repeat in reverse after idle and while warm. Check first words, sequence, spacing and single insertion in a test field. Repeat with focus moved and with Control+C to verify no unintended insertion or retained shortcut audio.
+
+4. Use Control for Light and Option for Smart on Mac, either side. Move the previous default pair together, respect custom or disabled bindings and keep Command available. Test new and saved profiles, restart, conflicts and reset. Update all current guidance, README and diagrams. Verify labels and examples agree.

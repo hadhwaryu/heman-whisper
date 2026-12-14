@@ -24,4 +24,9 @@ assert.equal(
   "audiovolumeup",
 );
 
+assert.equal(formatKeyCombination("ctrl", "macos"), "Control");
+assert.equal(formatKeyCombination("ctrl_right", "macos"), "Right Control");
+assert.equal(formatKeyCombination("ctrl+option", "macos"), "Control + Option");
+assert.equal(formatKeyCombination("ctrl", "linux"), "Ctrl");
+
 console.log("keyboard: all assertions passed");

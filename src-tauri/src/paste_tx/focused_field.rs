@@ -284,12 +284,16 @@ impl FocusedField {
     }
 
     pub(super) fn check_same_focus(&self) -> Result<(), &'static str> {
+        self.verified_copy().map(drop)
+    }
+
+    pub(crate) fn verified_copy(&self) -> Result<Self, &'static str> {
         let current = Self::capture().ok_or("No verified editable field is focused")?;
         // SAFETY: both objects own live AX elements.
         if current.pid != self.pid || unsafe { CFEqual(self.element.0, current.element.0) } == 0 {
             return Err("The focused field changed");
         }
-        Ok(())
+        Ok(current)
     }
 
     pub(crate) fn paste(self, text: String, app: &tauri::AppHandle) -> Result<(), String> {

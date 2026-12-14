@@ -1683,8 +1683,8 @@ mod tests {
 fn cleanup_shortcuts_reject_collisions_and_follow_only_automatic_smart() {
     let mut settings = settings::get_default_settings();
     let smart = "transcribe_with_post_process";
-    assert!(paired_binding(&settings, smart, "alt").is_err());
-    assert!(paired_binding(&settings, "cancel", "command").is_err());
+    assert!(paired_binding(&settings, smart, "control").is_err());
+    assert!(paired_binding(&settings, "cancel", "option").is_err());
     let mut legacy = settings.clone();
     legacy.bindings.get_mut(smart).unwrap().current_binding = "option+command".into();
     assert!(paired_binding(&legacy, "cancel", "command+option").is_err());
@@ -1709,6 +1709,7 @@ fn automatic_pair_tracks_the_profiles_original_smart_default() {
     let id = "transcribe_with_post_process";
     for (default, custom) in [("option+command", "command"), ("command", "option+command")] {
         let mut app = settings::get_default_settings();
+        app.bindings.get_mut("transcribe").unwrap().current_binding = "option".into();
         let smart = app.bindings.get_mut(id).unwrap();
         smart.default_binding = default.into();
         smart.current_binding = custom.into();
@@ -1730,6 +1731,11 @@ fn automatic_pair_tracks_the_profiles_original_smart_default() {
 fn physical_overlap_rejects_generic_option_but_accepts_opposite_sides() {
     let mut settings = settings::get_default_settings();
     let smart = "transcribe_with_post_process";
+    settings
+        .bindings
+        .get_mut("transcribe")
+        .unwrap()
+        .current_binding = "option".into();
     for side in ["option_left", "option_right"] {
         assert!(paired_binding(&settings, smart, side).is_err());
     }

@@ -19,4 +19,4 @@ Use a blank test document, synthetic speech and isolated settings. Keep notifica
 
 ## Manual acceptance
 
-Starting at the README, watch the muted demo, follow setup without Ollama, tap Option in TextEdit, wait for Listening, say “Meet me at the library at three,” and tap Option again. Compare the inserted sentence with the guide. After setting up Smart, repeat with Command for both taps. Find the optional cleanup example, the fix for missing text and the contributor command without searching the repository.
+Starting at the README, watch the muted demo, follow setup without Ollama, tap Control in TextEdit, say “Meet me at the library at three,” and tap Control again. Compare the inserted sentence with the guide. After setting up Smart, repeat with Option for both taps. Find the optional cleanup example, the fix for missing text and the contributor command without searching the repository.

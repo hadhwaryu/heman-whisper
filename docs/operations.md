@@ -16,11 +16,11 @@ Live TextEdit insertion and release-to-insertion timing remain open. Evaluation 
 
 ### Shortcut compatibility
 
-On macOS the default keyboard backend observes modifier events locally. Check ordinary Option typing with a delay between pressing Option and typing a letter. Verify that the microphone does not stay on and that no text is pasted. Repeat with a custom Smart binding, testing both orders of Shift and Option. The fallback Tauri backend requires a non-modifier key. Use its separate shortcuts to select cleanup before speaking.
+On macOS the default keyboard backend observes modifier events locally. Check ordinary Option typing with a delay between pressing Option and typing a letter. Verify that the microphone does not stay on and that no text is pasted. Repeat with a custom Smart binding, testing both orders of Shift and Control. The fallback Tauri backend requires a non-modifier key. Use its separate shortcuts to select cleanup before speaking.
 
 ### Recording overlay smoke test
 
-Verify that Command+C and Command+V do not trigger dictation. On a new Mac profile, test two separate recordings in Minimal and Live overlays. Tap Option for Light or Command for Smart. Wait for Listening, speak and tap the same key again. Check the timer resets between recordings. Verify green “LIGHT Listening” and purple “SMART Listening”. In a separate test, press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
+Verify that Command+C and Command+V do not trigger dictation. On a new Mac profile, test two separate recordings in Minimal and Live overlays. Tap Control for Light or Option for Smart. Speak on key-down, then tap the same key again. Compare the first two words after idle and with a warm microphone. Test Control → Option and Option → Control during speech. Confirm the previous segment appears once, in order, without a break in listening. Repeat after changing focus and check that no text goes to the wrong field. Check the timer resets between recordings. Verify green “LIGHT Listening” and purple “SMART Listening”. In a separate test, press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
 
 ## macOS update verification
 

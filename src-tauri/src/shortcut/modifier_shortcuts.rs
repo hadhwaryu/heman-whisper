@@ -176,7 +176,14 @@ impl ModifierShortcuts {
         self.flush(now)
     }
 
-    // Visual acknowledgement only. Audio still waits for a confirmed gesture.
+    // The press timestamp owns provisional audio until dispatch or rejection.
+    pub(super) fn provisional_press(&self) -> Option<Instant> {
+        self.gesture
+            .as_ref()
+            .filter(|g| !g.started)
+            .map(|g| g.pressed)
+    }
+
     pub(super) fn pending_preview(&self) -> Option<bool> {
         self.gesture
             .as_ref()
@@ -655,6 +662,26 @@ mod tests {
     }
 
     #[test]
+    fn provisional_audio_ends_on_typing_or_secure_input() {
+        for (key, modifier) in [("ctrl", M::CTRL_LEFT), ("option", M::OPT_RIGHT)] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(LIGHT, key);
+            let at = Instant::now();
+            keys.observe(event(modifier, modifier, true), at, false);
+            assert_eq!(keys.provisional_press(), Some(at));
+            keys.tick(at, true);
+            assert_eq!(keys.provisional_press(), None);
+            keys.observe(event(M::empty(), modifier, false), at, false);
+            keys.observe(event(modifier, modifier, true), at, false);
+            let mut letter = event(modifier, modifier, true);
+            letter.key = Some(Key::A);
+            letter.changed_modifier = None;
+            keys.observe(letter, at, false);
+            assert_eq!(keys.provisional_press(), None);
+        }
+    }
+
+    #[test]
     fn pending_preview_tracks_mode_without_starting_capture() {
         let now = Instant::now();
         let mut keys = defaults();
@@ -691,7 +718,12 @@ mod tests {
             assert!(keys.register(id, &settings.bindings[id].current_binding));
         }
         let at = Instant::now();
-        for (key, id) in [(M::OPT_LEFT, LIGHT), (M::CMD_RIGHT, SMART)] {
+        for (key, id) in [
+            (M::CTRL_LEFT, LIGHT),
+            (M::CTRL_RIGHT, LIGHT),
+            (M::OPT_LEFT, SMART),
+            (M::OPT_RIGHT, SMART),
+        ] {
             assert_eq!(keys.input(event(key, key, true), at), None);
             assert_eq!(
                 keys.input(event(M::empty(), key, false), at),

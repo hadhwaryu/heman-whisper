@@ -263,14 +263,23 @@ impl NativeKeysState {
 
             #[cfg(target_os = "macos")]
             {
+                let sync_capture = |before, after| {
+                    if before != after {
+                        if let Some(c) = app.try_state::<crate::TranscriptionCoordinator>() {
+                            c.provisional(before, after);
+                        }
+                    }
+                };
                 while let Some(event) = listener.try_recv() {
                     let now = std::time::Instant::now();
                     let secure = crate::secure_input::is_enabled_now();
+                    let before = modifiers.provisional_press();
                     if let Some(action) = modifiers.observe(event, now, secure) {
                         modifiers.dispatch(&app, action, now);
                     } else if event.is_key_down && event.key.is_none() {
                         modifiers.arm_new_gesture(&app, now);
                     }
+                    sync_capture(before, modifiers.provisional_press());
                     if secure {
                         alias.cancel_hidden_release(&app);
                     } else if let Some((binding, hotkey, pressed)) = alias.edge(now, event) {
@@ -295,9 +304,11 @@ impl NativeKeysState {
                 if secure {
                     alias.cancel_hidden_release(&app);
                 }
+                let before = modifiers.provisional_press();
                 if let Some(action) = modifiers.tick(now, secure) {
                     modifiers.dispatch(&app, action, now);
                 }
+                sync_capture(before, modifiers.provisional_press());
                 // Drain the whole input batch first so a typing chord that
                 // arrived together never presents a standalone modifier.
                 let pending = modifiers.pending_preview();
@@ -350,8 +361,17 @@ impl NativeKeysState {
                         response,
                     } => {
                         #[cfg(target_os = "macos")]
-                        if let Some(action) = modifiers.unregister(&binding_id) {
-                            modifiers.dispatch(&app, action, std::time::Instant::now());
+                        {
+                            let before = modifiers.provisional_press();
+                            if let Some(action) = modifiers.unregister(&binding_id) {
+                                modifiers.dispatch(&app, action, std::time::Instant::now());
+                            }
+                            if before != modifiers.provisional_press() {
+                                if let Some(c) = app.try_state::<crate::TranscriptionCoordinator>()
+                                {
+                                    c.provisional(before, None);
+                                }
+                            }
                         }
                         let result = Self::do_unregister(
                             &manager,
