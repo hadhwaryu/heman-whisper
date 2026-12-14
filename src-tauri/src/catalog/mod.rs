@@ -39,7 +39,7 @@ const MIRRORS: &[&str] = &["https://blob.handy.computer"];
 /// previous generator until onboarding moves to the package's recommendations.
 /// `(id, rank, recommended)`: rank is the editorial sort position (lower =
 /// higher); recommended is the small badged onboarding subset.
-const HANDY_RANKING: &[(&str, u32, bool)] = &[
+const MODEL_RANKING: &[(&str, u32, bool)] = &[
     ("parakeet-unified-en-0.6b", 1, true),
     ("nemotron-3.5-asr-streaming-0.6b", 2, true),
     ("canary-180m-flash", 3, true),
@@ -79,7 +79,7 @@ struct CatalogModel {
     name: String,
     /// Editorial copy; empty for models that aren't curated.
     description: String,
-    /// HF repo id, e.g. `handy-computer/whisper-small-gguf`.
+    /// HF repo id, e.g. `owner/model`.
     repository: String,
     /// Commit the files and hashes are pinned to. Both HF acquisition and
     /// mirror keys use it, so downloaded bytes provably match the hashes.
@@ -263,7 +263,7 @@ impl From<&CatalogModel> for ModelDescriptor {
         let default_filename = default_quant_file(&files, Some(&m.quant))
             .map(|f| f.filename.clone())
             .unwrap_or_default();
-        let ranking = HANDY_RANKING.iter().find(|(id, _, _)| *id == m.id);
+        let ranking = MODEL_RANKING.iter().find(|(id, _, _)| *id == m.id);
         let results = ROOT.results.get(&m.id);
 
         ModelDescriptor {
@@ -556,8 +556,8 @@ mod tests {
     }
 
     #[test]
-    fn handy_ranking_names_offered_models() {
-        for (id, _, _) in HANDY_RANKING {
+    fn model_ranking_names_offered_models() {
+        for (id, _, _) in MODEL_RANKING {
             let model = transcription_models()
                 .find(|m| m.id == *id)
                 .unwrap_or_else(|| panic!("ranked model {id} is not in the catalog"));
@@ -565,7 +565,7 @@ mod tests {
         }
         assert_eq!(
             CATALOG.iter().filter(|d| d.recommended).count(),
-            HANDY_RANKING.iter().filter(|(_, _, r)| *r).count()
+            MODEL_RANKING.iter().filter(|(_, _, r)| *r).count()
         );
     }
 
@@ -585,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn catalog_matches_the_engine_handy_ships() {
+    fn catalog_matches_the_engine_we_ship() {
         // Every model must be loadable by the transcribe-cpp crate we link.
         let cargo = include_str!("../../Cargo.toml");
         let engine = cargo

@@ -1,5 +1,5 @@
 /**
- * Grades, speeds and picks from @handy-computer/models (the same catalog as
+ * Grades, speeds and picks from the model package (the same catalog as
  * src-tauri/src/catalog/catalog.json).
  */
 import {

@@ -1,7 +1,7 @@
 # Home-manager module for Heman Whisper speech-to-text
 #
 # Provides a systemd user service for autostart.
-# Usage: imports = [ handy.homeManagerModules.default ];
+# Usage: imports = [ heman-whisper.homeManagerModules.default ];
 #        services.handy.enable = true;
 {
   config,
@@ -18,7 +18,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      defaultText = lib.literalExpression "handy.packages.\${system}.handy";
+      defaultText = lib.literalExpression "heman-whisper.packages.\${system}.default";
       description = "The Heman Whisper package to use.";
     };
   };
@@ -31,7 +31,7 @@ in
         PartOf = [ "graphical-session.target" ];
       };
       Service = {
-        ExecStart = "${cfg.package}/bin/handy";
+        ExecStart = lib.getExe cfg.package;
         Restart = "on-failure";
         RestartSec = 5;
       };

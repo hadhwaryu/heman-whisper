@@ -306,7 +306,7 @@ pub fn env_flag_enabled(name: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-static GAMESCOPE_WSI_DISABLED_BY_HANDY: std::sync::atomic::AtomicBool =
+static GAMESCOPE_WSI_DISABLED_BY_APP: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 /// Only set `DISABLE_GAMESCOPE_WSI` when the user hasn't set it (even to empty).
@@ -322,14 +322,14 @@ pub fn disable_gamescope_wsi_layer() {
     let existing = std::env::var_os("DISABLE_GAMESCOPE_WSI");
     if should_disable_gamescope_wsi(existing.as_deref()) {
         std::env::set_var("DISABLE_GAMESCOPE_WSI", "1");
-        GAMESCOPE_WSI_DISABLED_BY_HANDY.store(true, std::sync::atomic::Ordering::Relaxed);
+        GAMESCOPE_WSI_DISABLED_BY_APP.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 /// True when [`disable_gamescope_wsi_layer`] set the variable itself.
 #[cfg(target_os = "linux")]
-pub fn gamescope_wsi_disabled_by_handy() -> bool {
-    GAMESCOPE_WSI_DISABLED_BY_HANDY.load(std::sync::atomic::Ordering::Relaxed)
+pub fn gamescope_wsi_disabled_by_app() -> bool {
+    GAMESCOPE_WSI_DISABLED_BY_APP.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The `GDK_BACKEND` value requested through `HANDY_GDK_BACKEND`, if any.
@@ -348,7 +348,7 @@ fn requested_gdk_backend(value: Option<&str>) -> Option<&str> {
 /// so `HANDY_GDK_BACKEND=wayland ./app.AppImage` is the opt-in to native
 /// Wayland (upstream #1729, #2034). Must run before GTK initializes.
 #[cfg(target_os = "linux")]
-pub fn apply_handy_gdk_backend() {
+pub fn apply_app_gdk_backend() {
     let requested = std::env::var("HANDY_GDK_BACKEND").ok();
     if let Some(backend) = requested_gdk_backend(requested.as_deref()) {
         std::env::set_var("GDK_BACKEND", backend);
@@ -415,20 +415,26 @@ mod tests {
     #[test]
     fn env_flag_enabled_true_for_truthy_values() {
         for value in ["1", "true", "TRUE", "yes", "on", " 1 "] {
-            std::env::set_var("HANDY_TEST_FLAG_TRUTHY", value);
-            assert!(env_flag_enabled("HANDY_TEST_FLAG_TRUTHY"), "{value:?}");
+            std::env::set_var("HEMAN_WHISPER_TEST_FLAG_TRUTHY", value);
+            assert!(
+                env_flag_enabled("HEMAN_WHISPER_TEST_FLAG_TRUTHY"),
+                "{value:?}"
+            );
         }
-        std::env::remove_var("HANDY_TEST_FLAG_TRUTHY");
+        std::env::remove_var("HEMAN_WHISPER_TEST_FLAG_TRUTHY");
     }
 
     #[test]
     fn env_flag_enabled_false_for_falsy_or_unset() {
-        assert!(!env_flag_enabled("HANDY_TEST_FLAG_UNSET"));
+        assert!(!env_flag_enabled("HEMAN_WHISPER_TEST_FLAG_UNSET"));
 
         for value in ["0", "false", "FALSE", "no", "off", ""] {
-            std::env::set_var("HANDY_TEST_FLAG_FALSY", value);
-            assert!(!env_flag_enabled("HANDY_TEST_FLAG_FALSY"), "{value:?}");
+            std::env::set_var("HEMAN_WHISPER_TEST_FLAG_FALSY", value);
+            assert!(
+                !env_flag_enabled("HEMAN_WHISPER_TEST_FLAG_FALSY"),
+                "{value:?}"
+            );
         }
-        std::env::remove_var("HANDY_TEST_FLAG_FALSY");
+        std::env::remove_var("HEMAN_WHISPER_TEST_FLAG_FALSY");
     }
 }

@@ -7,11 +7,11 @@
 #
 # Usage in your flake:
 #
-#   inputs.handy.url = "github:hadhwaryu/heman-whisper";
+#   inputs.heman-whisper.url = "github:hadhwaryu/heman-whisper";
 #
 #   nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
 #     modules = [
-#       handy.nixosModules.default
+#       heman-whisper.nixosModules.default
 #       { programs.handy.enable = true; }
 #     ];
 #   };
@@ -30,7 +30,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      defaultText = lib.literalExpression "handy.packages.\${system}.handy";
+      defaultText = lib.literalExpression "heman-whisper.packages.\${system}.default";
       description = "The Heman Whisper package to use.";
     };
   };

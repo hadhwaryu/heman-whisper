@@ -57,3 +57,44 @@ test("packaging and onboarding direct users to this project", () => {
     expect(source).toMatch(/Heman Whisper|hadhwaryu\/heman-whisper/);
   }
 });
+
+test("project-owned paths and code use current names", () => {
+  const tracked = Bun.spawnSync(["git", "ls-files", "-z"]);
+  expect(tracked.exitCode).toBe(0);
+  const paths = tracked.stdout.toString().split("\0").filter(Boolean);
+  expect(paths.length).toBeGreaterThan(0);
+  const violations = [];
+  for (const path of paths) {
+    if (/handy/i.test(path)) violations.push(path);
+    if (
+      path === "scripts/tests/product-brand.test.ts" ||
+      !/\.(rs|tsx?|nix|md|json|toml|nsi|css|sh|py|html)$/.test(path)
+    )
+      continue;
+    const lines = readFileSync(path, "utf8").split("\n");
+    lines.forEach((line, index) => {
+      // Keep existing external controls and serialized values readable.
+      const compatible = line
+        .replace(
+          /\bHANDY_(?:DEBUG_MIC_READY_DELAY_MS|DISABLE_UPDATER|FORCE_AI_STUB|FORCE_TRANSCRIPTION_FAILURE|GDK_BACKEND|KEEP_VULKAN_IMPLICIT_LAYERS|METAL_RESIDENCY|NO_GTK_LAYER_SHELL|TEST_MODEL|TEST_WAV|TRANSCRIBE_WORKER_(?:EXE|LOG)|VC_REDIST_DIRS|WORKER_FAULT(?:_GPU_ONLY|_ONCE)?)\b/g,
+          "",
+        )
+        .replace(
+          /\bhandy\.(?:onboarding|theme)\b|Handy Portable Mode|\bhandy_keys\b/g,
+          "",
+        )
+        .replace(
+          /handy-computer|blob\.handy\.computer|handy-(keys|recorder)|handy_recorder|to_handy_string/g,
+          "",
+        );
+      const rest = path.endsWith(".nix")
+        ? compatible.replace(
+            /(?:services|programs)\.handy\b|handy = self\.packages/g,
+            "",
+          )
+        : compatible;
+      if (/handy/i.test(rest)) violations.push(path + ":" + (index + 1));
+    });
+  }
+  expect(violations).toEqual([]);
+});

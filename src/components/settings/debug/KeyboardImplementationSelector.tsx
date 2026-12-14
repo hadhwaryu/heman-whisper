@@ -11,7 +11,7 @@ const KEYBOARD_IMPLEMENTATION_OPTIONS: DropdownOption[] = [
   { value: "tauri", label: "Tauri Global Shortcut" },
   { value: "handy_keys", label: "Heman Whisper" },
   // Linux only: for Wayland, where the compositor owns keybindings and
-  // triggers Handy via `handy --toggle-transcription`.
+  // triggers Heman Whisper via `heman-whisper --toggle-transcription`.
   ...(type() === "linux" ? [{ value: "none", label: "None" }] : []),
 ];
 
