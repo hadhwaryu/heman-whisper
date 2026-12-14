@@ -1,26 +1,31 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
-<p align="center"><strong>Dictate into Mac apps with on-device speech recognition.</strong><br>
-Hold <kbd>Option</kbd>, speak, then release to insert text at your cursor.<br>
-<strong>Apple silicon Macs · Beta · Build from source</strong></p>
+<p align="center"><strong>Speak freely. Type less.</strong><br>
+Dictate into Mac apps with on-device speech recognition.<br>
+Apple silicon · Open-source beta · No account required</p>
 
-<p align="center"><a href="#getting-started">Build the app</a> · <a href="#dictation-preview">Compare Light and Smart</a> · <a href="BUILD.md#build-and-run">Run in development</a> · <a href="#troubleshooting">Get help</a></p>
+<p align="center"><strong><a href="#build-the-macos-app">Build the app</a></strong> · <a href="https://hadhwaryu.github.io/heman-whisper/">Try the demo</a> · <a href="#troubleshooting">Get help</a></p>
 
-![Simulated dictation. Hold Option to start Light, then press Shift to switch to Smart. The correction from Tuesday to Wednesday leaves “Lunch on Wednesday at three.”](docs/images/tour/dictation.gif)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/tour/comparison.png">
+  <img src="docs/images/tour/dictation.gif" alt="Simulated dictation. Hold Option to start Light, press Shift while speaking to switch to Smart, then release to insert the corrected sentence.">
+</picture>
 
-[Static screenshot](docs/images/dictate-light.png) · [24-second captioned tour (MP4)](docs/images/tour/dictation.mp4) · [Current shortcuts](#try-your-first-dictation) · [Interactive demo](https://hadhwaryu.github.io/heman-whisper/)
+**You say** “Lunch on Tuesday, actually no, Wednesday at three.”<br>
+**Smart writes** “Lunch on Wednesday at three.”
 
 The GIF and video simulate recording and text insertion.
+[Still image](docs/images/dictate-light.png) · [Captioned MP4](docs/images/tour/dictation.mp4) · [Compare modes](#dictation-preview)
+
+The demo uses simulated speech and a custom Smart shortcut (**Command**). The default is **Option + Command**.
 
 ## Getting started
 
-You need a speech model for your first dictation. You can download one in the app without creating an account. The extra model for [Smart cleanup](#optional-smart-cleanup) is optional.
-
-Prefer an installer? There isn’t one yet. Follow [Releases](https://github.com/hadhwaryu/heman-whisper/releases) for updates.
+The beta is available as source code. If you prefer an installer, [watch for releases](https://github.com/hadhwaryu/heman-whisper/releases).
 
 ### Build the macOS app
 
-[Check the prerequisites](BUILD.md#prerequisites) once, then run these commands in Terminal. The first build can take several minutes.
+First, [install and check the build tools](BUILD.md#prerequisites). Then run these commands in Terminal. The first build can take several minutes.
 
 ```sh
 git clone https://github.com/hadhwaryu/heman-whisper.git
@@ -34,22 +39,28 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 ### Try your first dictation
 
-1. Grant **Microphone** and **Accessibility** access in System Settings → Privacy & Security.
-2. Download a speech model and select it in the app. Check your shortcut in **Dictate**.
-3. Place the cursor in a blank TextEdit document. Say “Meet me at the library at three” using either gesture below. Keep the document focused until the sentence appears.
-
-| With the default Option shortcut | Start | Finish |
-| --- | --- | --- |
-| Tap to toggle | Tap once | Tap again |
-| Hold to talk | Hold while speaking | Release |
-
-By default, start with **Option** for Light Cleanup or **Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
-
-Existing installations may have custom bindings. A saved Smart shortcut takes priority over a former Raw shortcut. If only a Raw shortcut was customized, it now starts Smart Cleanup.
-
-The default macOS shortcut handler watches modifier changes locally. Press Shift during a Light recording to upgrade it. The fallback shortcut handler uses **Option + Space** and **Option + Shift + Space** and requires choosing the mode at the start.
+1. Open **System Settings → Privacy & Security**. Allow **Microphone** to capture speech and **Accessibility** to handle shortcuts and paste at your cursor. [How permissions work](PRIVACY.md)
+2. Download and select a speech model in the app. Light Cleanup works with this model alone.
+3. Click in a blank TextEdit document. Hold **Option**, wait for **Listening**, say “Meet me at the library at three” and release. Keep TextEdit focused until the sentence appears.
 
 ![Hold Option while speaking in TextEdit, then release](assets/diagrams/first-dictation.svg)
+
+By default, start with **Option** for Light Cleanup or **Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
+Prefer hands-free dictation? Tap **Option** once to start and again to finish. Check **Dictate** for your current shortcuts.
+
+<details>
+<summary>Upgrading from a version with Raw mode</summary>
+
+A saved Smart shortcut takes priority over a former Raw shortcut. If only the Raw shortcut was customized, it now starts Smart Cleanup.
+
+</details>
+
+<details>
+<summary>Using the fallback shortcut handler</summary>
+
+The default macOS handler watches modifier changes locally. With the fallback handler, choose the mode before speaking. Use **Option + Space** for Light or **Option + Shift + Space** for Smart. Mid-recording switching requires the default handler.
+
+</details>
 
 <details>
 <summary>See setup, recording and the result</summary>
@@ -66,14 +77,14 @@ The default macOS shortcut handler watches modifier changes locally. Press Shift
 
 ## Dictation preview
 
-Say “Lunch on Tuesday, actually no, Wednesday at three.” Here’s how the two modes can handle the correction.
+Light keeps the spoken correction. [Smart](#optional-smart-cleanup) can apply it. Here’s how each mode handles the lunch example.
 
-| Mode | Shortcut | Example result |
+| Mode | Default shortcut | Example result |
 | --- | --- | --- |
 | Light Cleanup | Option | Lunch on Tuesday, actually no, Wednesday at three. |
 | Smart Cleanup | Command | Lunch on Wednesday at three. |
 
-Light keeps the spoken correction. Smart can apply it. Review dates, names and numbers before sending.
+Already speaking in Light? Press **Shift** to switch to Smart for this recording. Releasing Shift keeps Smart active. The next **Option** recording starts in Light again. Review dates, names and numbers before sending.
 
 <details>
 <summary>See the comparison and recording indicators</summary>
@@ -82,7 +93,7 @@ Light keeps the spoken correction. Smart can apply it. Review dates, names and n
 
 ![Listening in Light mode](docs/images/tour/listening.png)
 
-![Cleaning up the dictation](docs/images/tour/processing.png)
+![Smart refining the dictation](docs/images/tour/processing.png)
 
 </details>
 
@@ -116,7 +127,7 @@ Smart can change emphasis or uncertainty. Choose Light when those details matter
 | Nothing happens when I press the keys | Leave password fields and release all keys. Secure Input pauses modifier-only shortcuts. Check the keys in Dictate. If another app uses them, change them in **Preferences → Shortcuts**. |
 | The app hears silence | Check **System Settings → Sound → Input** for a moving level meter and confirm Microphone access. |
 | The sentence never appears | Check Accessibility for the copy you opened. Try a blank TextEdit document and keep it focused. Secure fields, terminals and focus changes can block insertion. |
-| Smart leaves my words unchanged | Check that Ollama is running and `ollama list` shows the downloaded model. Clean sentences may need no changes. |
+| Smart leaves my words unchanged | Try the [lunch correction](#dictation-preview). Clean sentences may stay the same. Check that Ollama is running and `ollama list` shows the [cleanup model](#optional-smart-cleanup). If cleanup fails or times out, the app uses the original transcript. |
 | Dictation fails offline | Reconnect and finish downloading the speech model. Only Smart needs the extra cleanup model. |
 
 ## How dictation works

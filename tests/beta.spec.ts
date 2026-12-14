@@ -45,3 +45,17 @@ for (const width of [320, 768, 1024, 1440]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("phone users can reach the example and navigation immediately", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(pathToFileURL("site/index.html").href);
+  const next = page.getByRole("button", { name: "Next example" });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  const links = page.locator("header nav a");
+  await expect(links.first()).toBeVisible();
+  for (const link of await links.all()) {
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+});

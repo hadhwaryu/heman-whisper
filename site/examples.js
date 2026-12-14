@@ -13,10 +13,11 @@ const samples = [
   ],
 ];
 let index = 0;
+const counter = document.querySelector("#counter");
+counter.textContent = `Example 1 of ${samples.length}`;
 next.hidden = false;
 next.addEventListener("click", () => {
   index = (index + 1) % samples.length;
   [raw.textContent, cleaned.textContent] = samples[index];
-  document.querySelector("#counter").textContent =
-    `Example ${index + 1} of ${samples.length}`;
+  counter.textContent = `Example ${index + 1} of ${samples.length}`;
 });
