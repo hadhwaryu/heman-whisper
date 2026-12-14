@@ -6,7 +6,7 @@ Distribution is pending. Work from a clean, reviewed macOS checkout. This checkl
 
 - [ ] Record the exact source commit and agree on a unique version. Reconcile package.json, the Tauri configuration, Cargo manifests and lockfiles before tagging. Confirm that triggering any inherited workflow is intentional.
 - [ ] Run the [source build](../BUILD.md), `bun test scripts/tests`, `bun run test:playwright` and `cargo test --locked --manifest-path src-tauri/Cargo.toml`. Record tool versions, skipped checks and any failures.
-- [ ] Review dependency advisories and runtime exposure, permissions, outbound requests, retention defaults, and model download integrity. Check bundled libraries, fonts, images and models against redistribution terms. Include Handy's MIT notice and required third-party notices in the distribution. Keep model weights out of the image unless explicitly cleared.
+- [ ] Review dependency advisories and runtime exposure, permissions, outbound requests, retention defaults, and model download integrity. Check bundled libraries, fonts, images and models against redistribution terms. Include the original MIT notice and required third-party notices in the distribution. Keep model weights out of the image unless explicitly cleared.
 - [ ] Review the installer instructions and feedback links. Use synthetic recordings and redact usernames, logs, paths, keys and history from release evidence.
 
 ## After enrollment

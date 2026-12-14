@@ -37,7 +37,7 @@ interface Persisted {
   welcomeBack: boolean;
   /** Set when All set's panel jumps back to a screen; continuing returns here. */
   returnTo: OnboardingStep | null;
-  /** Start Handy at login: set on All set, saved when they finish. */
+  /** Start Heman Whisper at login: set on All set, saved when they finish. */
   atLogin: boolean;
 }
 
