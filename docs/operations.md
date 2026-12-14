@@ -20,7 +20,7 @@ On macOS the default HandyKeys backend observes modifier events locally. Check o
 
 ### Recording overlay smoke test
 
-Verify that Command+C and Command+V do not trigger dictation. Try Option and Command in Minimal and Live overlays. Verify green “LIGHT Listening” and purple “SMART Listening”. Press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
+Verify that Command+C and Command+V do not trigger dictation. On a new Mac profile, test two separate recordings in Minimal and Live overlays. Tap Option for Light or Command for Smart. Wait for Listening, speak and tap the same key again. Check the timer resets between recordings. Verify green “LIGHT Listening” and purple “SMART Listening”. In a separate test, press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
 
 ## macOS update verification
 

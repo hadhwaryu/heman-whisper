@@ -230,6 +230,9 @@ strong {
   color: var(--ink);
   font-size: 20px;
 }
+.split + details {
+  margin-top: 32px;
+}
 details {
   border-top: 1px solid var(--line);
 }
