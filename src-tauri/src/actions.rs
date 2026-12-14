@@ -1669,10 +1669,7 @@ mod tests {
     #[test]
     fn embedded_question_with_named_subject_rejects_answer() {
         assert_eq!(
-            super::validated_cleanup(
-                "I see does Maya play chess",
-                "Maya plays chess.".into()
-            ),
+            super::validated_cleanup("I see does Maya play chess", "Maya plays chess.".into()),
             PostProcessOutcome::Failed
         );
     }

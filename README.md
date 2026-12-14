@@ -71,7 +71,7 @@ Say “Lunch on Tuesday, actually no, Wednesday at three.” Here’s how the tw
 | Mode | Shortcut | Example result |
 | --- | --- | --- |
 | Light Cleanup | Option | Lunch on Tuesday, actually no, Wednesday at three. |
-| Smart Cleanup | Shift + Option | Lunch on Wednesday at three. |
+| Smart Cleanup | Option + Command | Lunch on Wednesday at three. |
 
 Light keeps the spoken correction. Smart can apply it. Review dates, names and numbers before sending.
 
