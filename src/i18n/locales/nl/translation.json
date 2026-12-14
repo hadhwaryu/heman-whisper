@@ -337,6 +337,10 @@
         "notFound": "Sneltoets niet gevonden",
         "pressKeys": "Druk op toetsen...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Sneltoets voor onbewerkt dicteren",
+            "description": "Dicteer één keer zonder Smart-correcties. De opgeslagen modus blijft geselecteerd."
+          },
           "transcribe": {
             "name": "Sneltoets voor dicteren",
             "description": "De sneltoets om je stem op te nemen en te transcriberen."
@@ -950,6 +954,8 @@
     "noModelSelected": "Download of kies een model via Instellingen > Modellen.",
     "noModelSelectedTitle": "Geen model geselecteerd",
     "modelDownloadFailed": "Downloaden mislukt",
+    "accessibilityRequiredTitle": "Toegankelijkheid · Instellingen openen",
+    "accessibilityRequired": "Zet Heman Whisper aan in Systeeminstellingen en kom dan hier terug.",
     "pasteFailedTitle": "Tekst plakken mislukt",
     "pasteFailed": "Tekst kon niet worden geplakt in de actieve applicatie.",
     "pasteBlockedElevatedTitle": "Kan niet plakken in admin-apps",

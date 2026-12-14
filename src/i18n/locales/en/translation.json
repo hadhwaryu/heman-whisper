@@ -954,6 +954,8 @@
     "noModelSelected": "Download or select a model in Settings > Models.",
     "noModelSelectedTitle": "No Model Selected",
     "modelDownloadFailed": "Download failed",
+    "accessibilityRequiredTitle": "Allow Accessibility to paste",
+    "accessibilityRequired": "Enable Heman Whisper in System Settings → Privacy & Security → Accessibility, then reopen the app.",
     "pasteFailedTitle": "Failed to Paste Text",
     "pasteFailed": "Text was not inserted. Keep the same supported editable field focused throughout dictation.",
     "pasteBlockedElevatedTitle": "Can't Paste into Admin Apps",

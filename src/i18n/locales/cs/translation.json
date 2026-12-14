@@ -337,6 +337,10 @@
         "notFound": "Zkratka nenalezena",
         "pressKeys": "Stiskněte klávesy...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Zkratka pro diktování Raw",
+            "description": "Diktujte jednou bez úprav Smart. Uložený režim zůstane vybraný."
+          },
           "transcribe": {
             "name": "Zkratka přepisu",
             "description": "Klávesová zkratka pro nahrávání a přepis vašeho hlasu."
@@ -950,6 +954,8 @@
     "noModelSelected": "Stáhněte nebo vyberte model v Nastavení > Modely.",
     "noModelSelectedTitle": "Není vybrán žádný model",
     "modelDownloadFailed": "Stahování selhalo",
+    "accessibilityRequiredTitle": "Zpřístupnění · Otevřít nastavení",
+    "accessibilityRequired": "Zapněte Heman Whisper v Nastavení systému a pak se vraťte sem.",
     "pasteFailedTitle": "Vložení textu se nezdařilo",
     "pasteFailed": "Text nebylo možné vložit do aktivní aplikace.",
     "pasteBlockedElevatedTitle": "Nelze vložit do aplikace správce",

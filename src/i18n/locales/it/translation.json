@@ -337,6 +337,10 @@
         "notFound": "Scorciatoia non trovata",
         "pressKeys": "Premi i tasti...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Scorciatoia per la dettatura Raw",
+            "description": "Detta una volta senza correzioni Smart. La modalità salvata resta selezionata."
+          },
           "transcribe": {
             "name": "Scorciatoia Trascrizione",
             "description": "La scorciatoia da tastiera per registrare e trascrivere la tua voce."
@@ -950,6 +954,8 @@
     "noModelSelected": "Scarica o scegli un modello in Impostazioni > Modelli.",
     "noModelSelectedTitle": "Nessun modello selezionato",
     "modelDownloadFailed": "Download non riuscito",
+    "accessibilityRequiredTitle": "Accessibilità · Apri le impostazioni",
+    "accessibilityRequired": "Attiva Heman Whisper in Impostazioni di Sistema, poi torna qui.",
     "pasteFailedTitle": "Impossibile incollare il testo",
     "pasteFailed": "Non è stato possibile incollare il testo nell'applicazione attiva.",
     "pasteBlockedElevatedTitle": "Impossibile incollare in app admin",

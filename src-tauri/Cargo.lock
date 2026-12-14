@@ -2592,6 +2592,7 @@ version = "0.10.3"
 dependencies = [
  "anyhow",
  "arboard",
+ "block2",
  "chrono",
  "clap",
  "core-foundation-sys",

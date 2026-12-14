@@ -15,6 +15,7 @@ import {
 import "./App.css";
 import SecureInputWarning from "./components/SecureInputWarning";
 import Footer from "./components/footer";
+import { initializeMacInput } from "./components/onboarding/usePermissions";
 import { OnboardingFlow } from "./components/onboarding/OnboardingFlow";
 import ModelMigration from "./components/onboarding/ModelMigration";
 import {
@@ -137,10 +138,14 @@ function App() {
   useEffect(() => {
     if (onboardingStep === "done" && !hasCompletedPostOnboardingInit.current) {
       hasCompletedPostOnboardingInit.current = true;
-      Promise.all([
-        commands.initializeEnigo(),
-        commands.initializeShortcuts(),
-      ]).catch((e) => {
+      const inputReady =
+        platform() === "macos"
+          ? initializeMacInput()
+          : Promise.all([
+              commands.initializeEnigo(),
+              commands.initializeShortcuts(),
+            ]);
+      inputReady.catch((e) => {
         console.warn("Failed to initialize:", e);
       });
       refreshAudioDevices();
@@ -376,6 +381,7 @@ function App() {
                   <Dictate
                     accessUnverified={accessUnverified}
                     onReviewAccess={() => setOnboardingStep("permissions")}
+                    onSetShortcut={() => setCurrentSection("shortcuts")}
                     onSetUpModel={() => setCurrentSection("models")}
                   />
                 ) : (

@@ -337,6 +337,10 @@
         "notFound": "Không tìm thấy phím tắt",
         "pressKeys": "Nhấn phím...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Phím tắt đọc chính tả nguyên bản",
+            "description": "Đọc một lần mà không dùng tính năng chỉnh sửa Smart. Chế độ đã lưu vẫn được chọn."
+          },
           "transcribe": {
             "name": "Phím tắt chuyển đổi",
             "description": "Phím tắt để ghi âm và chuyển đổi giọng nói của bạn."
@@ -950,6 +954,8 @@
     "noModelSelected": "Tải xuống hoặc chọn một mô hình trong Cài đặt > Mô hình.",
     "noModelSelectedTitle": "Chưa chọn mô hình",
     "modelDownloadFailed": "Tải xuống thất bại",
+    "accessibilityRequiredTitle": "Trợ năng · Mở cài đặt",
+    "accessibilityRequired": "Bật Heman Whisper trong Cài đặt Hệ thống, rồi quay lại đây.",
     "pasteFailedTitle": "Không thể dán văn bản",
     "pasteFailed": "Không thể dán văn bản vào ứng dụng đang hoạt động.",
     "pasteBlockedElevatedTitle": "Không thể dán vào ứng dụng admin",

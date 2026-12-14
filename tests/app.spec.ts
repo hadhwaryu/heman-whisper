@@ -24,6 +24,7 @@ async function mockDesktop(
   showReleaseNotes = false,
   installedModel = false,
   interruptedDownload = false,
+  mode: "both" | "raw" | "smart" | "none" = "both",
 ) {
   await page.addInitScript(
     ({
@@ -32,6 +33,7 @@ async function mockDesktop(
       showReleaseNotes,
       installedModel,
       interruptedDownload,
+      mode,
     }) => {
       const model = {
         id: "local-model",
@@ -90,9 +92,17 @@ async function mockDesktop(
                   show_whats_new_on_update: showReleaseNotes,
                   whats_new_last_seen_version: "0.9.7",
                   bindings: {
-                    transcribe: { current_binding: "ctrl+shift+space" },
+                    transcribe: {
+                      current_binding:
+                        mode === "smart" || mode === "none"
+                          ? ""
+                          : "ctrl+shift+space",
+                    },
                     transcribe_with_post_process: {
-                      current_binding: "ctrl+alt+space",
+                      current_binding:
+                        mode === "raw" || mode === "none"
+                          ? ""
+                          : "ctrl+alt+space",
                     },
                   },
                   custom_words: [],
@@ -100,6 +110,9 @@ async function mockDesktop(
               case "plugin:app|version":
                 return "0.10.3";
               case "get_available_models":
+                if (sessionStorage.getItem("modelsOffline"))
+                  throw new Error("Unavailable");
+
                 if (interruptedDownload)
                   return [
                     {
@@ -129,6 +142,8 @@ async function mockDesktop(
                 throw new Error("Unexpected model deletion");
               case "plugin:macos-permissions|check_microphone_permission":
               case "plugin:macos-permissions|check_accessibility_permission":
+                if (sessionStorage.getItem("accessUnknown"))
+                  throw new Error("Unavailable");
                 return false;
               default:
                 return [];
@@ -144,6 +159,7 @@ async function mockDesktop(
       showReleaseNotes,
       installedModel,
       interruptedDownload,
+      mode,
     },
   );
 }
@@ -445,4 +461,214 @@ test("green brand renders in the browser and in both appearances", async ({
       );
     expect(actual).toBe(accent);
   }
+});
+
+test("setup keeps all steps aligned and permission controls reachable at minimum size", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 720, height: 600 });
+  await mockDesktop(page, false, "macos");
+  await page.goto("/");
+  const progress = page.getByRole("list", { name: "Setup progress" });
+  await expect(progress).toBeVisible();
+  const steps = await progress.getByRole("listitem").all();
+  expect(steps).toHaveLength(3);
+  const boxes = await Promise.all(steps.map((step) => step.boundingBox()));
+  for (const box of boxes) {
+    expect(box!.width).toBeCloseTo(boxes[0]!.width, 0);
+    expect(box!.y).toEqual(boxes[0]!.y);
+  }
+  const allow = page.getByRole("button", { name: "Allow", exact: true });
+  await expect(allow.first()).toBeInViewport({ ratio: 1 });
+  await expect(allow.last()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport({
+    ratio: 1,
+  });
+});
+
+test("release dialog keeps a large keyboard-accessible close target", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "linux", true);
+  await page.setViewportSize({ width: 720, height: 600 });
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  const close = dialog.getByRole("button", { name: "Close" });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  const box = await close.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("workspace switches from a compact header to a keyboard-accessible rail", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "linux", false, true);
+  await page.goto("/");
+  const nav = page.locator(".workspace-nav");
+  await expect(nav).toBeVisible();
+  for (const width of [720, 1440]) {
+    await page.setViewportSize({ width, height: width === 720 ? 600 : 900 });
+
+    await expect(nav).toHaveCSS(
+      "flex-direction",
+      width === 720 ? "row" : "column",
+      { timeout: 1000 },
+    );
+    const selected = nav.locator('[aria-current="page"]');
+    await selected.focus();
+    await page.keyboard.press("Tab");
+    await expect(nav.getByRole("button", { name: "Vocabulary" })).toBeFocused();
+    await expect(nav.getByRole("button").last()).toBeInViewport();
+  }
+});
+
+test("practice text clears locally and restores keyboard focus", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "linux", false, true);
+  await page.goto("/");
+  const field = page.locator(".dictate-editor textarea");
+  await field.fill("Synthetic practice");
+  await page
+    .getByRole("button", { name: "Clear", exact: true })
+    .click({ timeout: 1500 });
+  await expect(field).toBeEmpty();
+  await expect(field).toBeFocused();
+});
+
+test("preference selection has a visible current marker", async ({ page }) => {
+  await mockDesktop(page, true);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  await expect(
+    page.locator('.workspace-subnav [aria-current="page"]'),
+  ).toHaveCSS("border-inline-start-width", "3px", { timeout: 1200 });
+});
+
+for (const mode of ["both", "raw", "smart", "none"] as const) {
+  test("Dictate reflects configured shortcuts: " + mode, async ({ page }) => {
+    await mockDesktop(page, true, "linux", false, true, false, mode);
+    await page.goto("/");
+    const keys = page.locator(".dictate-keybar");
+    await expect(page.locator(".dictate-readiness")).toHaveAttribute(
+      "data-ready",
+      String(mode !== "none"),
+    );
+    await expect(keys.locator("kbd")).toHaveCount(
+      mode === "none" ? 0 : mode === "both" ? 2 : 1,
+    );
+    if (mode === "smart" || mode === "raw")
+      await expect(keys).toContainText(new RegExp(mode, "i"));
+  });
+}
+
+test("dark workspace keeps long RTL navigation reachable", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await mockDesktop(page, true, "linux", false, true);
+  await page.goto("/");
+  await expect(page.locator(".dictate-editor")).toBeVisible();
+  await expect(page.locator(".dictate-editor")).toHaveCSS(
+    "background-color",
+    "rgb(29, 40, 38)",
+  );
+  await page.setViewportSize({ width: 720, height: 600 });
+  await page
+    .locator(".instrument-workspace")
+    .evaluate((el) => el.setAttribute("dir", "rtl"));
+  await page
+    .locator(".workspace-nav button")
+    .last()
+    .evaluate((el) => el.append(" إعدادات التطبيق المتقدمة"));
+  await expect(page.locator(".workspace-nav button").last()).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.locator(".dictate-editor textarea")).toBeInViewport();
+});
+
+test("missing shortcut opens the shortcut preferences", async ({ page }) => {
+  await mockDesktop(page, true, "linux", false, true, false, "none");
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Shortcuts", exact: true })
+    .click({ timeout: 1800 });
+  await expect(
+    page.getByRole("heading", { name: "Shortcuts", level: 1 }),
+  ).toBeVisible();
+});
+
+test("model check failure prioritizes retry and recovers", async ({ page }) => {
+  await mockDesktop(page, true, "linux", false, true);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("modelsOffline", "yes"),
+  );
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Focus transcript" }),
+  ).not.toHaveClass(/workspace-action/, { timeout: 1200 });
+  await page.evaluate(() => sessionStorage.removeItem("modelsOffline"));
+  await retry.click();
+  await expect(page.locator(".dictate-readiness")).toHaveText(
+    "Ready to dictate",
+  );
+});
+
+test("unverified permissions offer access review even with a model", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("accessUnknown", "yes"),
+  );
+  await page.goto("/");
+  await expect(page.locator(".dictate-readiness")).toHaveAttribute(
+    "data-ready",
+    "false",
+  );
+  await page.getByRole("button", { name: "Review access" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Restore dictation access" }),
+  ).toBeVisible();
+});
+
+test("returning Mac user can grant access externally and input is ready before Continue", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.goto("/");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(next).toBeDisabled();
+  await page.evaluate(() => {
+    const bridge = (window as any).__TAURI_INTERNALS__;
+    const original = bridge.invoke;
+    bridge.invoke = async (cmd: string, args: unknown) => {
+      if (cmd.includes("macos-permissions|check_")) return true;
+      if (cmd === "initialize_enigo") {
+        document.body.dataset.input = "starting";
+        await new Promise<void>((resolve) => {
+          (window as any).finishInput = resolve;
+        });
+        document.body.dataset.input = "ready";
+        return null;
+      }
+      if (cmd === "initialize_shortcuts") {
+        document.body.dataset.keys = document.body.dataset.input;
+        return null;
+      }
+      return original(cmd, args);
+    };
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-input", "starting");
+  await expect(next).toBeDisabled();
+  await page.evaluate(() => (window as any).finishInput());
+  await expect(next).toBeEnabled();
+  await expect(page.locator("body")).toHaveAttribute("data-keys", "ready");
 });

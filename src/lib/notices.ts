@@ -13,6 +13,10 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
   TranscriptionFailed: {
     title: "errors.transcriptionFailedTitle",
   },
+  AccessibilityRequired: {
+    title: "errors.accessibilityRequiredTitle",
+    explanation: (t) => t("errors.accessibilityRequired"),
+  },
   PasteFailed: {
     title: "errors.pasteFailedTitle",
     explanation: (t) => t("errors.pasteFailed"),

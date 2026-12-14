@@ -337,6 +337,10 @@
         "notFound": "No s'ha trobat la drecera",
         "pressKeys": "Premeu les tecles...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Drecera de dictat Raw",
+            "description": "Dicta una vegada sense les correccions de Smart. El mode desat continua seleccionat."
+          },
           "transcribe": {
             "name": "Drecera de transcripció",
             "description": "La drecera de teclat per enregistrar i transcriure la vostra veu."
@@ -950,6 +954,8 @@
     "noModelSelected": "Baixa o tria un model a Configuració > Models.",
     "noModelSelectedTitle": "Cap model seleccionat",
     "modelDownloadFailed": "Ha fallat la baixada",
+    "accessibilityRequiredTitle": "Accessibilitat · Obre la configuració",
+    "accessibilityRequired": "Activeu el Heman Whisper a Configuració del Sistema i torneu aquí.",
     "pasteFailedTitle": "No s'ha pogut enganxar el text",
     "pasteFailed": "No s'ha pogut enganxar el text a l'aplicació activa.",
     "pasteBlockedElevatedTitle": "No es pot enganxar en apps admin",

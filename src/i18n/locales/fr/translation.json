@@ -337,6 +337,10 @@
         "notFound": "Raccourci non trouvé",
         "pressKeys": "Appuyez sur les touches...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Raccourci de dictée brute",
+            "description": "Dictez une fois sans correction Smart. Le mode enregistré reste sélectionné."
+          },
           "transcribe": {
             "name": "Raccourci de Transcription",
             "description": "Le raccourci clavier pour enregistrer et transcrire votre voix."
@@ -950,6 +954,8 @@
     "noModelSelected": "Téléchargez ou choisissez un modèle dans Paramètres > Modèles.",
     "noModelSelectedTitle": "Aucun modèle sélectionné",
     "modelDownloadFailed": "Échec du téléchargement",
+    "accessibilityRequiredTitle": "Accessibilité · Ouvrir les réglages",
+    "accessibilityRequired": "Activez Heman Whisper dans Réglages Système, puis revenez ici.",
     "pasteFailedTitle": "Échec du collage du texte",
     "pasteFailed": "Le texte n'a pas pu être collé dans l'application active.",
     "pasteBlockedElevatedTitle": "Collage bloqué par une app admin",

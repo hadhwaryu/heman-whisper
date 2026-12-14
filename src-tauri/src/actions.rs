@@ -542,10 +542,102 @@ pub(crate) struct ProcessedTranscription {
     pub post_process_failed: bool,
 }
 
+// An isolated "Didn't run" says nothing about who or what ran. Preserve
+// such clauses verbatim instead of asking the model to infer a subject.
+fn starts_negative(clause: &str) -> bool {
+    let mut words = clause.split_whitespace();
+    let Some(first) = words.next() else {
+        return false;
+    };
+    let first = first
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_ascii_lowercase()
+        .replace('’', "'");
+    const AUXILIARIES: &[&str] = &[
+        "did", "does", "do", "was", "were", "could", "would", "should", "have", "has", "had", "is",
+        "are", "will", "can",
+    ];
+    first.ends_with("n't")
+        || matches!(first.as_str(), "never" | "cannot")
+        || (AUXILIARIES.contains(&first.as_str())
+            && words.next().is_some_and(|w| w.eq_ignore_ascii_case("not")))
+}
+
+// Compare the people attached to explicit negatives, allowing grammar changes
+// such as "we wasn't" -> "we weren't" and expansion of contractions.
+fn negative_subjects(text: &str) -> Vec<String> {
+    text.split(CLAUSE_END)
+        .filter_map(|part| {
+            let (subject, rest) = part.trim().split_once(char::is_whitespace)?;
+            let subject = subject.to_ascii_lowercase();
+            (matches!(
+                subject.as_str(),
+                "i" | "we" | "you" | "he" | "she" | "it" | "they"
+            ) && starts_negative(rest))
+            .then_some(subject)
+        })
+        .collect()
+}
+
+const CLAUSE_END: [char; 7] = ['.', '?', '!', ';', ',', ':', '\n'];
+
+async fn cleanup_preserving_fragments(
+    settings: &AppSettings,
+    original: &str,
+) -> PostProcessOutcome {
+    if !original.split(CLAUSE_END).any(starts_negative) {
+        return post_process_transcription(settings, original).await;
+    }
+
+    // Edit contiguous complete passages together. The caller's single timeout
+    // covers all passages. A failed edit falls back to the whole original.
+    let mut result = String::new();
+    let mut start = 0;
+    let mut offset = 0;
+    for part in original
+        .split_inclusive(CLAUSE_END)
+        .chain(std::iter::once(""))
+    {
+        let end = offset + part.len();
+        if part.is_empty() || starts_negative(part) {
+            let passage = &original[start..offset];
+            if !passage.trim().is_empty() {
+                match post_process_transcription(settings, passage.trim()).await {
+                    PostProcessOutcome::Done(edit) => {
+                        if is_blank_transcription(&edit) {
+                            return PostProcessOutcome::Failed;
+                        }
+                        result.push_str(&passage[..passage.len() - passage.trim_start().len()]);
+                        result.push_str(edit.trim());
+                    }
+                    PostProcessOutcome::Skipped => result.push_str(passage),
+                    PostProcessOutcome::Failed => return PostProcessOutcome::Failed,
+                }
+            }
+            result.push_str(part);
+            start = end;
+        }
+        offset = end;
+    }
+    PostProcessOutcome::Done(result)
+}
+
 fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     let Some(text) = non_blank_post_processed_text(text) else {
         return PostProcessOutcome::Failed;
     };
+    let fragments = |s: &str| {
+        s.split(CLAUSE_END)
+            .map(str::trim)
+            .filter(|part| starts_negative(part))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    if fragments(transcription) != fragments(&text)
+        || negative_subjects(transcription) != negative_subjects(&text)
+    {
+        return PostProcessOutcome::Failed;
+    }
     if ends_as_question(transcription) {
         let original = question_words(transcription);
         if !ends_as_question(&text)
@@ -573,7 +665,7 @@ pub(crate) async fn process_transcription_output(
         // A reply that's blank once cleaned is no better than none.
         let outcome = match tokio::time::timeout(
             cleanup_timeout,
-            post_process_transcription(&settings, &final_text),
+            cleanup_preserving_fragments(&settings, &final_text),
         )
         .await
         {
@@ -620,6 +712,15 @@ impl ShortcutAction for TranscribeAction {
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
+        #[cfg(target_os = "macos")]
+        if !FocusedField::accessibility_granted() {
+            notices::raise(
+                app,
+                Notice::new(NoticeCode::AccessibilityRequired, NoticeSource::Dictation),
+            );
+            return;
+        }
+
         // Load model in the background
         let tm = app.state::<Arc<TranscriptionManager>>();
         let rm = app.state::<Arc<AudioRecordingManager>>();
@@ -659,6 +760,11 @@ impl ShortcutAction for TranscribeAction {
 
         let binding_id = binding_id.to_string();
         RECORDING_SESSION.fetch_add(1, Ordering::SeqCst);
+        // Snapshot the destination before showing our own overlay.
+        #[cfg(target_os = "macos")]
+        if let Ok(mut target) = RECORDING_TARGET.lock() {
+            *target = FocusedField::capture();
+        }
         // Get the microphone mode to determine audio feedback timing
         let plan_started = Instant::now();
         let settings = get_settings(app);
@@ -707,10 +813,6 @@ impl ShortcutAction for TranscribeAction {
         }
         let plan_elapsed = plan_started.elapsed() - overlay_elapsed;
 
-        #[cfg(target_os = "macos")]
-        if let Ok(mut target) = RECORDING_TARGET.lock() {
-            *target = FocusedField::capture();
-        }
         let tray_started = Instant::now();
         set_tray_state(app, TrayIconState::Recording);
         let tray_elapsed = tray_started.elapsed();
@@ -1245,6 +1347,50 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dictation_fix_keeps_explicit_subject_and_negation() {
+        for edit in ["He didn't go.", "She went."] {
+            assert_eq!(
+                super::validated_cleanup("She didn't went.", edit.into()),
+                PostProcessOutcome::Failed
+            );
+        }
+        assert_eq!(
+            super::validated_cleanup("She didn't went.", "She didn't go.".into()),
+            PostProcessOutcome::Done("She didn't go.".into())
+        );
+    }
+
+    #[test]
+    fn dictation_fix_edits_around_fragments() {
+        let url = serve_once(r#"{"choices":[{"message":{"content":"The tests were slow."}}]}"#);
+        let outcome = tauri::async_runtime::block_on(super::cleanup_preserving_fragments(
+            &post_process_settings(&url),
+            "The tests was slow. Didn’t finish. Didn't see.",
+        ));
+        assert_eq!(
+            outcome,
+            PostProcessOutcome::Done("The tests were slow. Didn’t finish. Didn't see.".into())
+        );
+    }
+
+    #[test]
+    fn dictation_fix_no_invented_subjects() {
+        let original = "The tests was slow. Didn't finish. Didn't see.";
+        assert_eq!(
+            super::validated_cleanup(
+                original,
+                "The tests were slow. It didn't finish. I didn't see it.".into()
+            ),
+            PostProcessOutcome::Failed
+        );
+        let safe = "The tests were slow. Didn't finish. Didn't see.";
+        assert_eq!(
+            super::validated_cleanup(original, safe.into()),
+            PostProcessOutcome::Done(safe.into())
+        );
+    }
+
     use super::{
         complete_unless_cancelled, is_blank_transcription, non_blank_post_processed_text,
         post_process_transcription, should_use_streaming_overlay, strip_invisible_chars,

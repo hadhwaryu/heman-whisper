@@ -211,3 +211,32 @@ for (const state of ["recording", "streaming"]) {
     }
   });
 }
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`compact ${colorScheme} overlay keeps a readable status and accessible cancel target`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 266, height: 50 });
+    await openOverlay(page);
+    await showOverlay(page, "recording", true);
+    await expect(page.locator(".swave i").first()).toHaveCSS(
+      "animation-name",
+      "none",
+    );
+    await emit(page, "recording-ready");
+    await expect(page.getByRole("status")).toHaveText("Listening with AI");
+    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+    const bounds = await cancel.boundingBox();
+    expect(bounds?.width).toBeGreaterThanOrEqual(32);
+    expect(bounds?.height).toBeGreaterThanOrEqual(32);
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    const label = page.locator(".swork-label");
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    await showOverlay(page, "processing");
+    await expect(page.getByRole("status")).toHaveText("AI cleanup...");
+    await expect(page.locator(".sspinner")).toHaveCSS("animation-name", "none");
+  });
+}

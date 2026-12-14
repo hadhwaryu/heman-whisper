@@ -1,3 +1,4 @@
+import { AudioLines, BookOpen, History, Settings2 } from "lucide-react";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import WhisperIcon from "./icons/WhisperIcon";
@@ -107,7 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <header className="workspace-header">
       <div className="workspace-brand">
-        <WhisperIcon size={24} />
+        <WhisperIcon size={32} />
         {t("workspace:brand")}
       </div>
       <nav aria-label={t("workspace:navigation")} className="workspace-nav">
@@ -117,6 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aria-current={activeSection === "dictate" ? "page" : undefined}
           onClick={() => onSectionChange("dictate")}
         >
+          <AudioLines size={18} aria-hidden="true" />
           {t("workspace:dictate")}
         </button>
         <button
@@ -125,6 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aria-current={activeSection === "vocabulary" ? "page" : undefined}
           onClick={() => onSectionChange("vocabulary")}
         >
+          <BookOpen size={18} aria-hidden="true" />
           {t("workspace:vocabulary")}
         </button>
         <button
@@ -133,6 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aria-current={activeSection === "history" ? "page" : undefined}
           onClick={() => onSectionChange("history")}
         >
+          <History size={18} aria-hidden="true" />
           {t("sidebar.history")}
         </button>
         <button
@@ -141,6 +145,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aria-current={!primary ? "page" : undefined}
           onClick={() => onSectionChange("general")}
         >
+          <Settings2 size={18} aria-hidden="true" />
           {t("workspace:preferences")}
         </button>
       </nav>

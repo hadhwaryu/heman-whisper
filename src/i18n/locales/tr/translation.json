@@ -337,6 +337,10 @@
         "notFound": "Kısayol bulunamadı",
         "pressKeys": "Tuşlara basın...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Ham dikte kısayolu",
+            "description": "Smart düzeltmesi olmadan bir kez dikte edin. Kayıtlı mod seçili kalır."
+          },
           "transcribe": {
             "name": "Transkripsiyon Kısayolu",
             "description": "Sesinizi kaydetmek ve metne dönüştürmek için klavye kısayolu."
@@ -950,6 +954,8 @@
     "noModelSelected": "Ayarlar > Modeller bölümünden bir model indirin veya seçin.",
     "noModelSelectedTitle": "Model seçilmedi",
     "modelDownloadFailed": "İndirme başarısız oldu",
+    "accessibilityRequiredTitle": "Erişilebilirlik · Ayarları aç",
+    "accessibilityRequired": "Sistem Ayarları'nda Heman Whisper'ı açın, sonra buraya dönün.",
     "pasteFailedTitle": "Metin yapıştırılamadı",
     "pasteFailed": "Metin etkin uygulamaya yapıştırılamadı.",
     "pasteBlockedElevatedTitle": "Yapıştırma engellendi",

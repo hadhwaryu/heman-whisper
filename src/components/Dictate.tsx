@@ -10,10 +10,12 @@ import { ShortcutActivationSetting } from "./settings/ShortcutActivation";
 import { SettingsGroup } from "./ui/SettingsGroup";
 
 export function Dictate({
+  onSetShortcut,
   onSetUpModel,
   onReviewAccess,
   accessUnverified,
 }: {
+  onSetShortcut: () => void;
   onSetUpModel: () => void;
   onReviewAccess: () => void;
   accessUnverified: boolean;
@@ -42,13 +44,13 @@ export function Dictate({
 
   return (
     <div className="workspace-page dictate-workspace">
+      <h1>{t("workspace:dictate")}</h1>
       <DictationStatus
         status={status}
         raw={rawShortcut}
         smart={smartShortcut || undefined}
       />
       <section className="dictate-lead">
-        <h1>{t("workspace:dictate")}</h1>
         {status === "permissionStatusError" && (
           <button
             className="workspace-action"
@@ -76,7 +78,16 @@ export function Dictate({
             {t("workspace:retry")}
           </button>
         )}
-        <PracticeTranscript />
+        {status === "missingShortcut" && (
+          <button
+            className="workspace-action"
+            type="button"
+            onClick={onSetShortcut}
+          >
+            {t("workspace:shortcuts")}
+          </button>
+        )}
+        <PracticeTranscript ready={status === "ready"} />
       </section>
       {(model?.is_downloaded || historyOff) && (
         <div className="dictate-device">

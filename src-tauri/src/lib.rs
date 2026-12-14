@@ -36,7 +36,7 @@ mod utils;
 pub mod webkit_renderer;
 
 pub use cli::CliArgs;
-#[cfg(debug_assertions)]
+#[cfg(all(dev, debug_assertions))]
 use specta_typescript::{BigIntExportBehavior, Typescript};
 use tauri_specta::{collect_commands, collect_events, Builder};
 #[cfg(target_os = "linux")]
@@ -836,11 +836,14 @@ pub fn run(cli_args: CliArgs) {
             notices::NoticesChanged,
         ]);
 
-    #[cfg(debug_assertions)] // <- Only export on non-release builds
+    // Packaged debug builds must never write inside the signed bundle.
+    #[cfg(all(dev, debug_assertions))]
     specta_builder
         .export(
             Typescript::default().bigint(BigIntExportBehavior::Number),
-            "../src/bindings.ts",
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../src")
+                .join("bindings.ts"),
         )
         .expect("Failed to export typescript bindings");
 

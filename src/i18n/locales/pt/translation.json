@@ -337,6 +337,10 @@
         "notFound": "Atalho não encontrado",
         "pressKeys": "Pressione as teclas...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Atalho para ditado bruto",
+            "description": "Dite uma vez sem as correções do Smart. O modo salvo permanece selecionado."
+          },
           "transcribe": {
             "name": "Atalho de Transcrição",
             "description": "O atalho de teclado para gravar e transcrever sua voz."
@@ -950,6 +954,8 @@
     "noModelSelected": "Baixe ou escolha um modelo em Configurações > Modelos.",
     "noModelSelectedTitle": "Nenhum modelo selecionado",
     "modelDownloadFailed": "Falha no download",
+    "accessibilityRequiredTitle": "Acessibilidade · Abrir ajustes",
+    "accessibilityRequired": "Ative o Heman Whisper em Ajustes do Sistema e depois volte aqui.",
     "pasteFailedTitle": "Falha ao colar o texto",
     "pasteFailed": "Não foi possível colar o texto no aplicativo ativo.",
     "pasteBlockedElevatedTitle": "Colagem bloqueada por app admin",

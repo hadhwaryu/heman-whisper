@@ -337,6 +337,10 @@
         "notFound": "Atajo no encontrado",
         "pressKeys": "Presiona teclas...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Atajo de dictado Raw",
+            "description": "Dicta una vez sin las correcciones de Smart. El modo guardado sigue seleccionado."
+          },
           "transcribe": {
             "name": "Atajo de transcripción",
             "description": "El atajo de teclado para grabar y transcribir tu voz."
@@ -950,6 +954,8 @@
     "noModelSelected": "Descarga o elige un modelo en Configuración > Modelos.",
     "noModelSelectedTitle": "Ningún modelo seleccionado",
     "modelDownloadFailed": "Error en la descarga",
+    "accessibilityRequiredTitle": "Accesibilidad · Abrir configuración",
+    "accessibilityRequired": "Activa Heman Whisper en Ajustes del Sistema y vuelve aquí.",
     "pasteFailedTitle": "Error al pegar el texto",
     "pasteFailed": "No se pudo pegar el texto en la aplicación activa.",
     "pasteBlockedElevatedTitle": "No se puede pegar en apps admin",

@@ -337,6 +337,10 @@
         "notFound": "Genvej ikke fundet",
         "pressKeys": "Tryk på ønskede taster...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Genvej til Raw-diktering",
+            "description": "Diktér én gang uden Smart-rettelser. Den gemte tilstand forbliver valgt."
+          },
           "transcribe": {
             "name": "Transskriptionsgenvej",
             "description": "Tastaturgenvejen til at optage og transskribere din stemme."
@@ -950,6 +954,8 @@
     "noModelSelected": "Download eller vælg en model under Indstillinger > Modeller.",
     "noModelSelectedTitle": "Ingen model valgt",
     "modelDownloadFailed": "Download mislykkedes",
+    "accessibilityRequiredTitle": "Hjælpemidler · Åbn indstillinger",
+    "accessibilityRequired": "Slå Heman Whisper til i Systemindstillinger, og kom så tilbage hertil.",
     "pasteFailedTitle": "Kunne ikke indsætte tekst",
     "pasteFailed": "Teksten kunne ikke indsættes i det aktive program.",
     "pasteBlockedElevatedTitle": "Kan ikke indsætte i admin-apps",

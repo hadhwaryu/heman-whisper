@@ -337,6 +337,10 @@
         "notFound": "Tastenkürzel nicht gefunden",
         "pressKeys": "Tasten drücken...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Kurzbefehl für Raw-Diktat",
+            "description": "Einmal ohne Smart-Korrektur diktieren. Der gespeicherte Modus bleibt ausgewählt."
+          },
           "transcribe": {
             "name": "Transkriptions-Tastenkürzel",
             "description": "Das Tastenkürzel zum Aufnehmen und Transkribieren deiner Stimme."
@@ -950,6 +954,8 @@
     "noModelSelected": "Lade ein Modell herunter oder wähle eines unter Einstellungen > Modelle.",
     "noModelSelectedTitle": "Kein Modell ausgewählt",
     "modelDownloadFailed": "Download fehlgeschlagen",
+    "accessibilityRequiredTitle": "Bedienungshilfen · Einstellungen öffnen",
+    "accessibilityRequired": "Aktiviere Heman Whisper in den Systemeinstellungen und komm dann hierher zurück.",
     "pasteFailedTitle": "Text konnte nicht eingefügt werden",
     "pasteFailed": "Der Text konnte nicht in die aktive Anwendung eingefügt werden.",
     "pasteBlockedElevatedTitle": "Kein Einfügen in Admin-Apps",

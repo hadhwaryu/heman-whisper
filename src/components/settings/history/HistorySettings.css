@@ -23,7 +23,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.4rem 0.6rem;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 0.65rem;
 }
 
 .history-toolbar svg {
@@ -42,12 +44,13 @@
 
 .history-list {
   border: 1px solid var(--instrument-line);
-  border-radius: 0.55rem;
+  border-radius: 0.85rem;
   background: var(--instrument-surface);
 }
 
 .history-state {
-  padding: 1.3rem;
+  padding: 1.5rem 1.15rem;
+  text-align: center;
 }
 
 .history-recovery {
@@ -59,27 +62,30 @@
 
 .history-record {
   display: grid;
-  gap: 0.65rem;
-  padding: 1rem 1.15rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.75rem 1.15rem 1rem;
 }
 
 .history-date {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
 
 .history-transcript {
   font-size: 1rem;
-  line-height: 1.55;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .history-icon-button {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  min-width: 1.9rem;
-  min-height: 1.9rem;
-  border-radius: 0.35rem;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 0.65rem;
   color: var(--instrument-muted);
   cursor: pointer;
 }
@@ -108,7 +114,7 @@
 }
 
 .history-player {
-  max-width: 30rem;
+  max-width: min(100%, 30rem);
   padding: 0.4rem 0.65rem;
   border: 1px solid var(--instrument-line);
   border-radius: 0.4rem;
@@ -123,7 +129,7 @@
 
 .history-controls {
   border: 1px solid var(--instrument-line);
-  border-radius: 0.55rem;
+  border-radius: 0.85rem;
   background: var(--instrument-surface);
 }
 
@@ -133,7 +139,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.65rem 1rem;
-  padding: 0.75rem 0.9rem;
+  padding: 0.9rem 1.15rem;
 }
 
 .history-control-row + .history-control-row {
@@ -141,12 +147,14 @@
 }
 
 .history-control-row p {
-  font-size: 0.83rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--instrument-muted);
 }
 
 .history-limit-action {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.55rem;
   align-items: center;
 }
