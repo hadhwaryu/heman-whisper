@@ -915,7 +915,7 @@ pub fn run(cli_args: CliArgs) {
     if !headless_mode {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if args.iter().any(|a| a == "--toggle-transcription") {
-                signal_handle::send_transcription_input(app, "transcribe_raw", "CLI");
+                signal_handle::send_transcription_input(app, "transcribe_raw_external", "CLI");
             } else if args.iter().any(|a| a == "--toggle-post-process") {
                 signal_handle::send_transcription_input(app, "transcribe_with_post_process", "CLI");
             } else if args.iter().any(|a| a == "--cancel") {
@@ -1143,7 +1143,7 @@ pub fn run(cli_args: CliArgs) {
             // Handy wasn't running, so no single-instance callback handles this flag; do it here (#2554).
             // Must stay at the end of setup(): recording starts immediately and needs the managers, tray and overlay.
             if cli_args.toggle_transcription {
-                signal_handle::send_transcription_input(&app_handle, "transcribe_raw", "CLI");
+                signal_handle::send_transcription_input(&app_handle, "transcribe_raw_external", "CLI");
             } else if cli_args.toggle_post_process {
                 signal_handle::send_transcription_input(
                     &app_handle,

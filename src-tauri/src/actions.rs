@@ -108,6 +108,7 @@ const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 /// client only bounds connecting, so an endpoint that accepts the request and
 /// never answers would otherwise hold the dictation until a proxy gives up.
 const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(8);
+const SMART_READINESS_TIMEOUT: Duration = Duration::from_millis(400);
 
 /// Bumped per recording session, so a late paste from an earlier session
 /// doesn't reset the tray or hide the overlay of a newer one.
@@ -230,12 +231,73 @@ enum PostProcessOutcome {
     Failed,
 }
 
+async fn automatic_cleanup_ready(settings: &crate::settings::AppSettings) -> bool {
+    let Some(provider) = settings.active_post_process_provider() else {
+        return false;
+    };
+    if provider.id != "custom" {
+        return true;
+    }
+    let Some(model) = settings.post_process_models.get(&provider.id) else {
+        return false;
+    };
+    let model = model.trim();
+    if model.is_empty() {
+        return false;
+    }
+    let key = settings
+        .post_process_api_keys
+        .get(&provider.id)
+        .cloned()
+        .unwrap_or_default();
+    matches!(
+        tokio::time::timeout(
+            SMART_READINESS_TIMEOUT,
+            crate::llm_client::fetch_models(provider, key),
+        )
+        .await,
+        Ok(Ok(models)) if models.iter().any(|id| id == model)
+    )
+}
+
+fn ends_as_question(text: &str) -> bool {
+    text.trim_end().ends_with(['?', '？', '؟'])
+}
+
+fn question_words(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(|word| word.trim_matches(|ch: char| !ch.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+fn question_without_false_start(words: &[String]) -> &[String] {
+    let first_word = words
+        .iter()
+        .position(|word| !matches!(word.as_str(), "um" | "uh"));
+    let words = &words[first_word.unwrap_or(words.len())..];
+    for length in (1..=3).rev() {
+        if words.len() >= length * 2 && words[..length] == words[length..length * 2] {
+            return &words[length..];
+        }
+    }
+    words
+}
+
 async fn post_process_transcription(
     settings: &AppSettings,
     transcription: &str,
 ) -> PostProcessOutcome {
     if is_blank_transcription(transcription) {
         return PostProcessOutcome::Skipped;
+    }
+
+    if ends_as_question(transcription) {
+        let words = question_words(transcription);
+        if question_without_false_start(&words) == words {
+            return PostProcessOutcome::Skipped;
+        }
     }
 
     let provider = match settings.active_post_process_provider().cloned() {
@@ -483,9 +545,13 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     let Some(text) = non_blank_post_processed_text(text) else {
         return PostProcessOutcome::Failed;
     };
-    let ends_as_question = |value: &str| value.trim_end().ends_with(['?', '？', '؟']);
-    if ends_as_question(transcription) && !ends_as_question(&text) {
-        return PostProcessOutcome::Failed;
+    if ends_as_question(transcription) {
+        let original = question_words(transcription);
+        if !ends_as_question(&text)
+            || question_without_false_start(&original) != question_words(&text)
+        {
+            return PostProcessOutcome::Failed;
+        }
     }
     PostProcessOutcome::Done(text)
 }
@@ -869,6 +935,21 @@ impl ShortcutAction for TranscribeAction {
                                 utils::redact_text(&transcription)
                             );
 
+                            let post_process = if post_process && binding_id == "transcribe" {
+                                let Some(ready) = complete_unless_cancelled(
+                                    automatic_cleanup_ready(&settings),
+                                    || rm.was_cancelled_since(cancel_generation),
+                                )
+                                .await
+                                else {
+                                    utils::hide_recording_overlay(&ah);
+                                    set_tray_state(&ah, TrayIconState::Idle);
+                                    return;
+                                };
+                                ready
+                            } else {
+                                post_process
+                            };
                             if post_process {
                                 if use_streaming_overlay {
                                     tm.emit_stream_working(StreamWorkKind::Polishing);
@@ -1130,6 +1211,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
         Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
+        "transcribe_raw_external".to_string(),
+        Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
         "transcribe_with_post_process".to_string(),
         Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
     );
@@ -1228,6 +1313,39 @@ mod tests {
             super::validated_cleanup(transcript, "Can you explain Temporal?".into()),
             PostProcessOutcome::Done("Can you explain Temporal?".into())
         );
+    }
+
+    #[test]
+    fn question_cleanup_rejects_new_wording_ending_in_question_mark() {
+        assert_eq!(
+            super::validated_cleanup(
+                "Can you explain Temporal?",
+                "Do you want an explanation?".into()
+            ),
+            PostProcessOutcome::Failed
+        );
+    }
+
+    #[test]
+    fn clean_question_skips_the_model() {
+        let settings = post_process_settings("http://127.0.0.1:1");
+        assert_eq!(
+            run_post_process(&settings, "Can you explain Temporal?"),
+            PostProcessOutcome::Skipped
+        );
+    }
+
+    #[test]
+    fn readiness_requires_the_selected_model_in_the_local_catalog() {
+        let available = serve_once(r#"{"data":[{"id":"model"}]}"#);
+        let unavailable = serve_once(r#"{"data":[{"id":"different-model"}]}"#);
+        for (url, expected) in [(available, true), (unavailable, false)] {
+            let settings = post_process_settings(&url);
+            assert_eq!(
+                tauri::async_runtime::block_on(super::automatic_cleanup_ready(&settings)),
+                expected
+            );
+        }
     }
 
     #[test]
