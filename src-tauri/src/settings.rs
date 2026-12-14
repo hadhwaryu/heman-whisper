@@ -977,14 +977,17 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
-pub(crate) fn automatic_smart_shortcut(base: &str) -> Option<String> {
-    smart_shortcut_for(base, MAC_SMART_SHORTCUT)
-}
-
-fn smart_shortcut_for(base: &str, _option_pair: &str) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    if base.parse::<handy_keys::Hotkey>().ok()? == "option".parse().ok()? {
-        return Some(_option_pair.into());
+// A manually assigned Command on older profiles must stay independent of Light.
+pub(crate) fn automatic_smart_shortcut(base: &str, smart_default: &str) -> Option<String> {
+    if cfg!(target_os = "macos")
+        && base.parse::<handy_keys::Hotkey>().ok()? == "option".parse().ok()?
+    {
+        let pair = if smart_default == MAC_SMART_SHORTCUT {
+            MAC_SMART_SHORTCUT
+        } else {
+            LEGACY_MAC_SMART_SHORTCUT
+        };
+        return Some(pair.into());
     }
     shifted_shortcut(base)
 }
@@ -1516,7 +1519,7 @@ fn apply_settings_migrations(
         }
         if let Some(key) = custom("transcribe_with_post_process")
             .or(legacy_secondary)
-            .or_else(|| smart_shortcut_for(&light.current_binding, LEGACY_MAC_SMART_SHORTCUT))
+            .or_else(|| automatic_smart_shortcut(&light.current_binding, LEGACY_MAC_SMART_SHORTCUT))
         {
             smart.current_binding = key;
         }
