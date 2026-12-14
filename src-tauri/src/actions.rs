@@ -709,7 +709,42 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     }
     let original = question_words(transcription);
     let wording = question_without_false_start(&original);
-    if (ends_as_question(transcription) || interrogative_opening(wording))
+    // Inspect each clause, including conversational lead-ins. Keep the
+    // lead-in in the comparison so the model cannot substitute an answer.
+    let spoken_question = transcription
+        .split(['.', '!', ',', ':', ';', '—', '\n'])
+        .any(|clause| {
+            let words = question_words(clause);
+            let mut start = question_without_false_start(&words);
+            while matches!(
+                start.first().map(String::as_str),
+                Some(
+                    "so" | "well"
+                        | "and"
+                        | "but"
+                        | "then"
+                        | "okay"
+                        | "ok"
+                        | "now"
+                        | "hey"
+                        | "please"
+                        | "actually"
+                        | "also"
+                        | "anyway"
+                        | "right"
+                )
+            ) {
+                start = question_without_false_start(&start[1..]);
+            }
+            interrogative_opening(start)
+        })
+        || wording.windows(2).any(|pair| {
+            matches!(
+                pair[0].as_str(),
+                "who" | "what" | "where" | "when" | "why" | "how" | "which"
+            ) && interrogative_opening(&pair[1..])
+        });
+    if (transcription.contains(['?', '？', '؟']) || spoken_question)
         && (!ends_as_question(&text) || wording != question_words(&text))
     {
         return PostProcessOutcome::Failed;
@@ -1632,6 +1667,12 @@ mod tests {
             ("how how does Temporal work", "How does Temporal work?"),
             ("Is Temporal running", "Is Temporal running?"),
             ("what is Temporal", "What is Temporal?"),
+            ("So how does Temporal work", "So how does Temporal work?"),
+            (
+                "I see. Can you explain Temporal",
+                "I see. Can you explain Temporal?",
+            ),
+            ("Well, what is Temporal", "Well, what is Temporal?"),
         ] {
             assert_eq!(
                 super::validated_cleanup(spoken, "Temporal runs workflows.".into()),
