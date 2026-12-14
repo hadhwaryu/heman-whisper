@@ -48,7 +48,7 @@ pub fn setup_signal_handler(app_handle: AppHandle) {
             let (binding_id, signal_name) = match sig {
                 #[cfg(target_os = "macos")]
                 SIGUSR1 => ("transcribe_with_post_process", "SIGUSR1"),
-                SIGUSR2 => ("transcribe_raw", "SIGUSR2"),
+                SIGUSR2 => ("transcribe_raw_external", "SIGUSR2"),
                 _ => continue,
             };
             debug!("Received {signal_name}");
