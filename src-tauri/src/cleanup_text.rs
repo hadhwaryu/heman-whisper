@@ -139,13 +139,43 @@ pub(crate) fn resolve_correction(text: &str) -> String {
     text.into()
 }
 
+// Keep number words in order, including compounds like twenty-five. When
+// representation changes (e.g. three to 3), prefer the original transcript.
+fn spoken_number(word: &str) -> bool {
+    const NUMBERS: &str = "
+        zero one two three four five six seven eight nine ten eleven twelve thirteen
+        fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty
+        sixty seventy eighty ninety hundred thousand million billion trillion half quarter
+        dozen first second third fourth fifth sixth seventh eighth ninth tenth eleventh
+        twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth
+        nineteenth twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth
+        ninetieth hundredth";
+    word.split('-')
+        .any(|part| NUMBERS.split_ascii_whitespace().any(|n| n == part))
+}
+
+fn protected_name(word: &str) -> bool {
+    // Internal capitals mark technical terms even at a sentence boundary.
+    if word.chars().skip(1).any(char::is_uppercase) {
+        return true;
+    }
+    // Initial capitalization alone is ambiguous. Allow common grammatical
+    // changes and false starts, but preserve other potential names in order.
+    const COMMON: &str = "
+        I We You He She It They There This That These Those A An The And Or So But Well Um
+        Uh Okay Ok Actually Basically Like Please Is Are Was Were Am Has Have Had Do Does
+        Did Can Could Would Should What How Why When Where Which Who";
+    let base = word.split(['\'', '’']).next().unwrap_or_default();
+    word.starts_with(char::is_uppercase) && !COMMON.split_ascii_whitespace().any(|w| w == base)
+}
+
 pub(crate) fn preserves_details(original: &str, edit: &str) -> bool {
     fn details(text: &str) -> impl Iterator<Item = String> + '_ {
-        text.split_whitespace().filter_map(|word| {
-            let token = word.trim_matches(['.', ',', ';', ':', '?', '!', '"']);
+        tokens(text).filter_map(|token| {
             let lower = token.to_ascii_lowercase();
             (token.contains(|ch: char| ch.is_numeric())
                 || weekday(token)
+                || spoken_number(&lower)
                 || matches!(
                     lower.as_str(),
                     "maybe" | "probably" | "might" | "possibly" | "perhaps" | "think" | "unsure"
@@ -153,16 +183,15 @@ pub(crate) fn preserves_details(original: &str, edit: &str) -> bool {
             .then_some(lower)
         })
     }
-    let terms: std::collections::HashSet<_> = edit
-        .split_whitespace()
-        .map(|w| w.trim_matches(['.', ',', ';', ':', '?', '!', '"']))
-        .collect();
+    fn tokens(text: &str) -> impl Iterator<Item = &str> {
+        text.split_whitespace()
+            .map(|w| w.trim_matches(['.', ',', ';', ':', '?', '!', '"', '(', ')']))
+    }
+    let mut edited_words = tokens(edit);
     details(original).eq(details(edit))
-        && original
-            .split_whitespace()
-            .map(|w| w.trim_matches(['.', ',', ';', ':', '?', '!', '"']))
-            .filter(|w| w.chars().skip(1).any(|ch| ch.is_ascii_uppercase()))
-            .all(|term| terms.contains(term))
+        && tokens(original)
+            .filter(|word| protected_name(word))
+            .all(|term| edited_words.any(|candidate| candidate == term))
 }
 
 #[cfg(test)]
@@ -258,6 +287,52 @@ mod tests {
         assert!(!preserves_details(
             original,
             "We use gRPC for 15 retries, not 50."
+        ));
+    }
+
+    #[test]
+    fn smart_rejects_name_changes_without_freezing_sentence_starts() {
+        assert!(!preserves_details(
+            "Meet Alice on Wednesday at three.",
+            "Meet Bob on Wednesday at three."
+        ));
+        assert!(!preserves_details("Alice was here.", "Bob was here."));
+        assert!(!preserves_details(
+            "Ask Will tomorrow.",
+            "Ask Bob tomorrow."
+        ));
+        assert!(!preserves_details("Alice called Bob.", "Bob called Alice."));
+        assert!(preserves_details(
+            "Um, we was late. Didn't finish.",
+            "We were late. Didn't finish."
+        ));
+        assert!(preserves_details(
+            "can you ask Alice?",
+            "Can you ask Alice?"
+        ));
+        assert!(preserves_details(
+            "We was late. They was too.",
+            "We were late. They were too."
+        ));
+    }
+
+    #[test]
+    fn smart_rejects_spoken_number_changes() {
+        assert!(!preserves_details(
+            "Meet Alice on Wednesday at three.",
+            "Meet Alice on Wednesday at four."
+        ));
+        assert!(!preserves_details(
+            "Use twenty-five copies.",
+            "Use twenty-six copies."
+        ));
+        assert!(!preserves_details(
+            "Meet on the first.",
+            "Meet on the second."
+        ));
+        assert!(preserves_details(
+            "um we was three minutes late",
+            "We were three minutes late."
         ));
     }
 

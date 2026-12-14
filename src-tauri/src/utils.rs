@@ -214,6 +214,16 @@ unsafe fn process_integrity_level(
 /// Centralized cancellation function that can be called from anywhere in the app.
 /// Handles cancelling both recording and transcription operations and updates UI state.
 pub fn cancel_current_operation(app: &AppHandle) {
+    let recording_was_active = cancel_operation_resources(app);
+    // Notify coordinator so it can keep lifecycle state coherent.
+    if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
+        coordinator.notify_cancel(recording_was_active);
+    }
+}
+
+/// Called directly by the coordinator when it has already reconciled the
+/// cancellation. Avoid enqueuing a stale second cancel behind the next take.
+pub(crate) fn cancel_operation_resources(app: &AppHandle) -> bool {
     info!("Initiating operation cancellation...");
 
     // Unregister the cancel shortcut asynchronously
@@ -239,12 +249,8 @@ pub fn cancel_current_operation(app: &AppHandle) {
     // doesn't wait for the cancelled work, so it never blocks this thread.
     tm.maybe_unload_immediately("cancellation");
 
-    // Notify coordinator so it can keep lifecycle state coherent.
-    if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
-        coordinator.notify_cancel(recording_was_active);
-    }
-
     info!("Operation cancellation completed - returned to idle state");
+    recording_was_active
 }
 
 /// Check if using the Wayland display server protocol

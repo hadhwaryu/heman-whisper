@@ -14,3 +14,9 @@ Start each behavior with a failing test at the indicated boundary.
 Use synthetic fixtures for both cleanup paths. Light uses local English rules. Smart keeps the existing prompt and local model configuration. Paired cases cover spoken corrections, numbers, uncertainty, technical terms and model failure. Check the original text on fallback. No live model benchmark is claimed.
 
 The default macOS handler supports the Shift upgrade. The fallback Tauri handler requires a non-modifier key and a mode choice at start. Test physical keys and insertion in a separate macOS account before release. The macOS CLI toolchain uses Apple Intelligence stubs.
+
+## Integration and dependency checks
+
+GitHub main moved to b414050 during implementation. The base update only changed README.md. Keep its setup and troubleshooting layout.
+
+The feature does not change either lockfile. Bun reported no known advisories. Cargo Audit reported 20 advisories in the existing lockfile. The high and critical findings with severity ratings concern zip and quick-xml. Cargo tree excludes zip on the tested Apple Silicon target. Tauri depends on quick-xml through plist. The cleanup paths do not parse XML or archives. This is not a dependency clearance for release. Review all findings and upstream upgrade compatibility separately by 2026-12-20, before distribution. Do not force upgrades in this shortcut change.

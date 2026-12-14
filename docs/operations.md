@@ -16,7 +16,7 @@ Live TextEdit insertion and release-to-insertion timing remain open. Evaluation 
 
 ### Shortcut compatibility
 
-On macOS the default HandyKeys backend observes modifier events and allows a short chord window (120 ms) to distinguish quick Option combinations from dictation. Test typing accented letters and switching apps as well as dictation. While holding Option, a pause longer than the window can start a recording. The fallback Tauri backend requires a non-modifier key. Use its separate shortcuts to select cleanup before speaking.
+On macOS the default HandyKeys backend observes modifier events locally. Check ordinary Option typing with a delay between pressing Option and typing a letter. Verify that the microphone does not stay on and that no text is pasted. Repeat with a custom Smart binding, testing both orders of Shift and Option. The fallback Tauri backend requires a non-modifier key. Use its separate shortcuts to select cleanup before speaking.
 
 ### Recording overlay smoke test
 

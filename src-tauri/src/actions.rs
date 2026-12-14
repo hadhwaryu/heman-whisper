@@ -1680,6 +1680,26 @@ mod tests {
     }
 
     #[test]
+    fn smart_restores_original_when_model_changes_a_name_or_spoken_number() {
+        let original = "Meet Alice on Wednesday at three.";
+        for body in [
+            r#"{"choices":[{"message":{"content":"Meet Bob on Wednesday at three."}}]}"#,
+            r#"{"choices":[{"message":{"content":"Meet Alice on Wednesday at four."}}]}"#,
+        ] {
+            let settings = post_process_settings(&serve_once(body));
+            let result = tauri::async_runtime::block_on(super::process_output(
+                &settings,
+                original,
+                super::Cleanup::Smart,
+                Duration::from_secs(2),
+            ));
+            assert!(result.post_process_failed, "{body}");
+            assert_eq!(result.final_text, original);
+            assert!(result.post_processed_text.is_none());
+        }
+    }
+
+    #[test]
     fn a_post_processing_reply_is_done() {
         let url = serve_once(r#"{"choices":[{"message":{"content":"polished"}}]}"#);
         assert_eq!(

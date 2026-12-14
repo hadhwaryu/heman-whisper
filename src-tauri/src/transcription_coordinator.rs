@@ -209,6 +209,7 @@ enum Effect {
 
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
+    CancelChord(Instant),
     Upgrade,
     Input(InputEvent),
     Cancel { recording_was_active: bool },
@@ -516,6 +517,28 @@ impl CoordinatorState {
         None
     }
 
+    /// Only abandon a modifier hold that expanded into a typing chord. A
+    /// locked take or earlier transcription can never be owned by that chord.
+    fn cancel_chord(&mut self, pressed_at: Instant) -> bool {
+        if self
+            .pending_press
+            .as_ref()
+            .is_some_and(|p| !p.locked && p.pressed_at == pressed_at)
+        {
+            self.pending_press = None;
+            self.pending_release = None;
+        }
+        if self
+            .hold
+            .as_ref()
+            .is_some_and(|h| !h.locked && h.pressed_at == pressed_at)
+        {
+            self.on_cancel(true);
+            return true;
+        }
+        false
+    }
+
     fn on_cancel(&mut self, recording_was_active: bool) {
         self.pending_release = None;
         // An explicit cancel abandons any remembered start too — the user
@@ -655,6 +678,12 @@ impl TranscriptionCoordinator {
 
                     let was_locked = state.is_recording_locked();
                     match cmd {
+                        Command::CancelChord(pressed_at) => {
+                            if state.cancel_chord(pressed_at) {
+                                crate::utils::cancel_operation_resources(&app);
+                                emit_recording_phase(&app, RecordingPhase::Cancelled);
+                            }
+                        }
                         Command::Upgrade => {
                             if state.upgrade() {
                                 let _ = tauri::Emitter::emit(&app, "upgrade-cleanup", true);
@@ -702,6 +731,11 @@ impl TranscriptionCoordinator {
             tx,
             upgraded: AtomicBool::new(false),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn cancel_chord(&self, pressed_at: Instant) {
+        let _ = self.tx.send(Command::CancelChord(pressed_at));
     }
 
     #[cfg(target_os = "macos")]
@@ -1306,6 +1340,24 @@ mod tests {
                 ..
             })
         ));
+    }
+    #[test]
+    fn chord_cancels_only_the_hold_that_started_it() {
+        let now = Instant::now();
+        let mut state = CoordinatorState::new();
+        state.on_input(ptt_input(true), now);
+        assert!(!state.cancel_chord(now + Duration::from_millis(1)));
+        assert!(state.cancel_chord(now));
+        assert_eq!(state.stage, Stage::Idle);
+        let next = now + Duration::from_secs(1);
+        state.on_input(toggle_input(false), next);
+        assert!(!state.cancel_chord(next));
+        assert!(state.is_recording_locked());
+        state.on_input(toggle_input(false), next + Duration::from_secs(1));
+        let pending = next + Duration::from_secs(2);
+        state.on_input(ptt_input(true), pending);
+        assert!(!state.cancel_chord(pending));
+        assert_eq!(state.on_processing_finished(), None);
     }
     const OTHER_BINDING: &str = "transcribe_with_post_process";
 

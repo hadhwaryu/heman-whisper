@@ -142,6 +142,8 @@ impl HandyKeysState {
                     let now = std::time::Instant::now();
                     if let Some(action) = modifiers.input(event, now) {
                         modifiers.dispatch(&app, action, now);
+                    } else if event.is_key_down && event.key.is_none() {
+                        modifiers.arm_new_gesture(&app, now);
                     }
                 }
                 let now = std::time::Instant::now();
