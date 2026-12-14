@@ -1,6 +1,6 @@
 # Mac interface redesign
 
-Approved for the published app at 71afe82. A person switching between writing and speaking should immediately know whether dictation is available, which keys to use and whether the microphone is active.
+Approved for Voice score and the subsequent integration with Light and Smart Cleanup from #24. A person switching between writing and speaking should immediately know whether dictation is available, which keys to use and whether the microphone is active.
 
 | Requirement | Acceptance evidence |
 | --- | --- |
@@ -10,7 +10,7 @@ Approved for the published app at 71afe82. A person switching between writing an
 | R4. Rework Vocabulary and History around entry, retrieval and privacy. | Test add, duplicate, remove, empty, paused, populated, copy, delete, failure and confirmation focus with synthetic data. |
 | R5. Apply the design to every preferences pane, onboarding, model downloads, file drops and recovery. | Exercise persisted settings, disabled and advanced controls, shortcut capture, permission denial and interrupted downloads. Keep destructive actions distinguishable. |
 | R6. Verify the built Mac application and refresh the local README previews from test data. | Run frontend and applicable native tests. Preserve the existing app for rollback. Inspect the installed candidate on macOS, including recording feedback, before reporting native success. Record any unavailable checks. |
-| R7. Rename published Raw to Light throughout the user interface, retaining verbatim transcription. Default Light to Option alone and Smart to Option + Command on Mac. Preserve custom shortcuts, migrate only recognized defaults and report conflicts. | Verify fresh and upgraded settings, restart, either modifier order, tap and hold, cancellation, and no unintended Light recording from Smart or ordinary typing. Check actual event handling on macOS and preserve other platforms. |
+| R7. Apply local Light Cleanup first and Smart Cleanup second. Keep the Shift upgrade during a recording. Default Light to Option alone and Smart to Option + Command on Mac. Preserve custom shortcuts, migrate only recognized defaults and report conflicts. | Verify fresh and upgraded settings, restart, either modifier order, tap and hold, cancellation, and no unintended Light recording from Smart or ordinary typing. Check actual event handling on macOS and preserve other platforms. |
 
 ## Direction contract
 
@@ -21,4 +21,4 @@ Approved for the published app at 71afe82. A person switching between writing an
 - FORM. Voice score, fourth grounded direction, seed:51fd67cfc010d67d.
 - FINISH. "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
 
-Use existing settings, local models and event inputs only. Outputs are presentation, test fixtures, documentation and a local Mac build. No new secrets, retention, remote writes, telemetry, permission changes, website changes or integration of the separate cleanup branch. Leave real history and recordings out of previews. Publication and merge are separate from local verification.
+Use existing settings, local models and event inputs only. Outputs are presentation, test fixtures, documentation and a local Mac build. No new secrets, retention, new runtime network requests, telemetry, permission changes, or website changes. Leave real history and recordings out of previews. Publication and merge are separate from local verification.

@@ -337,21 +337,9 @@
         "notFound": "Kortkommando hittades inte",
         "pressKeys": "Tryck på tangenter...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "Kortkommando för rå diktering",
-            "description": "Diktera en gång utan Smart-korrigeringar. Det sparade läget förblir valt."
-          },
-          "transcribe": {
-            "name": "Kortkommando för transkribering",
-            "description": "Kortkommandot för att spela in och transkribera din röst."
-          },
           "cancel": {
             "name": "Kortkommando för att avbryta",
             "description": "Kortkommandot för att avbryta den aktuella inspelningen."
-          },
-          "transcribe_with_post_process": {
-            "name": "Snabbkommando för efterbearbetning",
-            "description": "Valfritt: En dedikerad snabbknapp som alltid tillämpar AI-efterbearbetning på din transkription."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "Clamshell-mikrofon",
         "description": "Mikrofon som ska användas när bärbara datorns lock är stängt"
       },
-      "postProcessingToggle": {
-        "label": "Efterbearbetning",
-        "description": "Aktivera AI-driven textförfining efter transkription"
-      },
       "muteWhileRecording": {
         "label": "Ljudlös under inspelning",
         "description": "Stäng av systemljudet under inspelning"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "Transkriberar...",
-    "processing": "Bearbetar...",
     "loadingModel": "Laddar modell..."
   },
   "secureInput": {

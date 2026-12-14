@@ -7,7 +7,6 @@
   --s-accent-soft: #205054;
   --s-muted: #c3d8df;
   --s-border: #47616d;
-  --s-ai-light: linear-gradient(110deg, var(--s-accent-soft), var(--s-surface));
   --s-hair: #294654;
   --s-text: #f7fcff;
   /* Card geometry — single source of truth for the visible overlay sizes. The
@@ -139,8 +138,17 @@ body {
   width: var(--ov-rest-w);
 }
 
-.scard.listening-with-ai {
-  background: var(--s-ai-light) var(--s-accent-soft);
+.scard.mode-smart {
+  --s-accent: #dbbcff;
+  --s-accent-soft: #3a2a4c;
+}
+
+.scard.mode-light {
+  border-color: var(--s-accent);
+}
+.scard.mode-smart {
+  background: linear-gradient(110deg, var(--s-accent-soft), var(--s-surface))
+    var(--s-accent-soft);
   border-color: var(--s-accent);
 }
 
@@ -285,6 +293,7 @@ body {
 }
 .slistening .swork-label {
   text-align: start;
+  color: var(--s-accent);
   padding: 0;
 }
 .stimer {

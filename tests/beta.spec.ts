@@ -20,10 +20,16 @@ for (const width of [320, 768, 1024, 1440]) {
     const action = page.getByRole("button", { name: "Next example" });
     await action.focus();
     await page.keyboard.press("Enter");
-    await expect(page.locator("output")).toContainText("Friday");
+    const result = page.locator("output");
+    await expect(result).toHaveText(
+      "Can you move lunch to Friday, not Thursday?",
+    );
     await action.click();
+    await expect(result).toHaveText("I haven’t sent the photos to Maya yet.");
     await action.click();
-    await expect(page.locator("output")).toContainText("tests");
+    await expect(result).toHaveText(
+      "The cookies are ready, but don’t eat them yet.",
+    );
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);

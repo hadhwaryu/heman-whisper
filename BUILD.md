@@ -4,7 +4,25 @@ This guide targets local development on an Apple Silicon Mac. Intel Macs, Window
 
 ## Prerequisites
 
-Install the Xcode Command Line Tools (`xcode-select --install`), [stable Rust](https://rustup.rs/), [Bun](https://bun.sh/), [Node.js](https://nodejs.org/) 22.12 or later for Vite 7, and [CMake](https://cmake.org/download/). Check the [Tauri prerequisites](https://tauri.app/start/prerequisites/) if the native toolchain fails. Use a native arm64 shell. Allow space for Rust build products and model files.
+Open Terminal and run `uname -m`. On an Apple silicon Mac using a native shell you should see `arm64`.
+
+1. Run `xcode-select --install` and complete the macOS prompt. If the tools are already installed, continue. They include Git.
+2. Install [Rust with rustup](https://rustup.rs/) using the default stable toolchain.
+3. Install [Bun](https://bun.sh/), [Node.js](https://nodejs.org/) 22.12 or newer and [CMake](https://cmake.org/download/).
+4. Open a new Terminal window and check that each tool prints its version.
+
+```sh
+git --version
+rustc --version
+cargo --version
+bun --version
+node --version
+cmake --version
+```
+
+If a command is missing, check the installer's shell setup instructions. Leave room for the compiled app and downloaded models. See [Tauri prerequisites](https://tauri.app/start/prerequisites/) for native build issues.
+
+**Just want the app?** [Build and open the standalone copy](README.md#build-the-macos-app). For a development session with live reload, continue below.
 
 ## Build and run
 

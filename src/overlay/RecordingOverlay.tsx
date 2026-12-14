@@ -100,7 +100,7 @@ const RecordingOverlay: React.FC = () => {
     committed: "",
     tentative: "",
   });
-  const [withAi, setWithAi] = useState(false);
+  const [smart, setSmart] = useState(false);
   const [phase, setPhase] = useState<StreamPhase>("listening");
   const [workKind, setWorkKind] = useState<StreamWorkKind>("transcribing");
   // Bumped on each new streaming session so the Live card remounts fresh (replays
@@ -141,13 +141,13 @@ const RecordingOverlay: React.FC = () => {
           if (!isNoticeState(overlayState)) setNotice(null);
 
           if (overlayState === "recording" || overlayState === "streaming") {
+            setSmart(withAi);
             setStartedAt(null);
             smoothedLevelsRef.current = Array(16).fill(0);
             setLevels(Array(WAVE_BARS).fill(0));
             setStreamText({ committed: "", tentative: "" });
           }
 
-          setWithAi(withAi);
           setPosition(position);
           setState(overlayState);
           if (overlayState === "streaming") {
@@ -159,6 +159,12 @@ const RecordingOverlay: React.FC = () => {
           setIsVisible(true);
           void syncLanguageFromSettings();
         },
+      );
+
+      // Processing presentations don't carry a mode. Keep this recording's
+      // selection until the next start, without resetting its clock or text.
+      const unlistenUpgrade = await listen("upgrade-cleanup", () =>
+        setSmart(true),
       );
 
       const unlistenHide = await listen("hide-overlay", () => {
@@ -230,6 +236,7 @@ const RecordingOverlay: React.FC = () => {
       return () => {
         unlistenNotice();
         unlistenShow();
+        unlistenUpgrade();
         unlistenHide();
         unlistenReady();
         unlistenLevel();
@@ -292,6 +299,8 @@ const RecordingOverlay: React.FC = () => {
     pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
   };
 
+  const cleanupLabel = t(smart ? "workspace:refining" : "workspace:cleaning");
+  const modeClass = shownNotice ? "" : smart ? "mode-smart" : "mode-light";
   const transcribingLabel = modelLoading
     ? t("overlay.loadingModel")
     : t("overlay.transcribing");
@@ -352,9 +361,9 @@ const RecordingOverlay: React.FC = () => {
       <span className="swork-label" role="status">
         {t(
           captureReady
-            ? withAi
-              ? "workspace:overlayListeningWithAi"
-              : "workspace:overlayListening"
+            ? smart
+              ? "workspace:overlaySmart"
+              : "workspace:overlayLight"
             : "workspace:overlayConnecting",
         )}
       </span>
@@ -425,7 +434,7 @@ const RecordingOverlay: React.FC = () => {
           key={session}
           className={`scard ${open ? "open" : ""} ${
             isVisible ? "" : "leaving"
-          } ${noticeClass}${withAi && !working && !liveNotice ? " listening-with-ai" : ""}`}
+          } ${noticeClass} ${modeClass}`}
           style={liveNotice && !open ? { width: noticeWidth } : undefined}
           onClick={dismissNotice}
         >
@@ -463,9 +472,7 @@ const RecordingOverlay: React.FC = () => {
               ? cancellingRow
               : working
                 ? workingRow(
-                    workKind === "polishing"
-                      ? t("overlay.processing")
-                      : transcribingLabel,
+                    workKind === "polishing" ? cleanupLabel : transcribingLabel,
                   )
                 : listeningRow}
         </div>
@@ -475,8 +482,7 @@ const RecordingOverlay: React.FC = () => {
 
   // A single compact row shares its controls with the live overlay.
   const working = state === "transcribing" || state === "processing";
-  const workLabel =
-    state === "processing" ? t("overlay.processing") : transcribingLabel;
+  const workLabel = state === "processing" ? cleanupLabel : transcribingLabel;
 
   return (
     <div
@@ -485,7 +491,7 @@ const RecordingOverlay: React.FC = () => {
     >
       {noticeProbe}
       <div
-        className={`scard compact ${working && isVisible ? "cworking" : ""} ${noticeClass}${withAi && !working && !shownNotice ? " listening-with-ai" : ""}`}
+        className={`scard compact ${working && isVisible ? "cworking" : ""} ${noticeClass} ${modeClass}`}
         style={shownNotice ? { width: noticeWidth } : undefined}
         onClick={dismissNotice}
       >

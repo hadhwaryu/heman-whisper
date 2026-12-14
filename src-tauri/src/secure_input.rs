@@ -4,8 +4,8 @@
 //! "Secure Keyboard Entry", a stuck `loginwindow`), CGEventTaps stop receiving
 //! KeyDown/KeyUp events while FlagsChanged still flows. The handy-keys
 //! implementation is tap-based, so keyed shortcuts (e.g. Option+Space) die
-//! silently. Modifier-only dictation pauses because typing is indistinguishable
-//! from pressing a bare modifier. See issue #1578.
+//! silently. Modifier-only dictation must pause because hidden letters
+//! make typing indistinguishable from a tap. See issue #1578.
 //!
 //! This module:
 //! - polls `IsSecureEventInputEnabled()` and tracks state transitions
@@ -13,7 +13,7 @@
 //!   API; the IORegistry PID is frequently wrong or absent)
 //! - while secure input is sustained, shadow-registers vulnerable *keyed*
 //!   bindings through the Carbon-backed Tauri global-shortcut path, which is
-//!   not affected by secure input (modifier-only bindings cannot use Carbon)
+//!   not affected by secure input (modifier-only dictation stays paused)
 //! - dynamically shadows the Cancel binding while recording, so Escape and
 //!   other keyed cancellation shortcuts remain available under secure input
 //! - exposes a count-only keyboard diagnostic for the debug window. Only
@@ -395,7 +395,7 @@ mod imp {
 
     /// Desired fallback for one binding, computed without plugin calls.
     enum ShadowPlan {
-        /// Non-dictation modifier or mouse binding, unaffected by secure input.
+        /// Modifier-only or mouse-based; unaffected by secure input.
         Immune,
         /// Cannot be represented through Carbon.
         Uncovered,
@@ -416,8 +416,7 @@ mod imp {
         };
 
         match &hotkey.key {
-            None if crate::transcription_coordinator::is_transcribe_binding(id) => {
-                // Hidden letters would look indistinguishable from clean taps.
+            None if matches!(id, "transcribe" | "transcribe_with_post_process") => {
                 return ShadowPlan::Uncovered;
             }
             None => {
@@ -448,6 +447,17 @@ mod imp {
         let mut shadow = binding.clone();
         shadow.current_binding = carbon_binding;
         ShadowPlan::Shadow { shadow, degraded }
+    }
+
+    #[test]
+    fn secure_input_reports_modifier_dictation_as_unavailable() {
+        let settings = crate::settings::get_default_settings();
+        for id in ["transcribe", "transcribe_with_post_process"] {
+            assert!(matches!(
+                plan_fallback_binding(id, &settings.bindings[id]),
+                ShadowPlan::Uncovered
+            ));
+        }
     }
 
     /// Registrations match only when the callback id and Carbon string match.
@@ -483,9 +493,6 @@ mod imp {
         if eligible {
             for (id, binding) in &settings.bindings {
                 if id == "cancel" && !state.cancel_requested.load(Ordering::SeqCst) {
-                    continue;
-                }
-                if id == "transcribe_with_post_process" && !settings.post_process_enabled {
                     continue;
                 }
 

@@ -87,19 +87,21 @@ export const ShortcutInput: React.FC<ShortcutInputProps> = ({
   }
 
   // Get translated name and description for the binding
-  const translatedName =
-    shortcutId === "transcribe_raw"
-      ? t("workspace:lightShortcut")
-      : shortcutId === "transcribe" && getSetting("post_process_enabled")
-        ? t("workspace:smartShortcut")
-        : t(
-            `settings.general.shortcut.bindings.${shortcutId}.name`,
-            binding.name,
-          );
-  const translatedDescription = t(
-    `settings.general.shortcut.bindings.${shortcutId}.description`,
-    binding.description,
-  );
+  const mode =
+    shortcutId === "transcribe"
+      ? "light"
+      : shortcutId === "transcribe_with_post_process"
+        ? "smart"
+        : null;
+  const translatedName = mode
+    ? t("workspace:" + mode)
+    : t(`settings.general.shortcut.bindings.${shortcutId}.name`, binding.name);
+  const translatedDescription = mode
+    ? t("workspace:" + mode + "Help")
+    : t(
+        `settings.general.shortcut.bindings.${shortcutId}.description`,
+        binding.description,
+      );
 
   return (
     <SettingContainer

@@ -12,7 +12,7 @@
 mod handler;
 pub mod handy_keys;
 #[cfg(target_os = "macos")]
-mod mac_modifiers;
+mod modifier_shortcuts;
 pub mod tauri_impl;
 
 use log::{debug, error, info, warn};
@@ -52,7 +52,13 @@ pub fn init_shortcuts(app: &AppHandle) {
                 let mut settings = settings::get_settings(app);
                 settings.keyboard_implementation = KeyboardImplementation::Tauri;
                 #[cfg(target_os = "macos")]
-                settings::set_mac_shortcut_defaults(&mut settings);
+                for (id, binding) in &mut settings.bindings {
+                    if let Some(key) = tauri_default(id) {
+                        if tauri_impl::validate_shortcut(&binding.current_binding).is_err() {
+                            binding.current_binding = key.into();
+                        }
+                    }
+                }
                 settings::write_settings(app, settings);
 
                 tauri_impl::init_shortcuts(app);
@@ -167,6 +173,70 @@ pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<
 // Binding Management Commands
 // ============================================================================
 
+/// A generic modifier accepts either side. The shared side bits must
+/// satisfy both patterns, so independent left and right bindings stay valid.
+pub(super) fn overlaps(a: &::handy_keys::Hotkey, b: &::handy_keys::Hotkey) -> bool {
+    let shared = a.modifiers & b.modifiers;
+    a.key == b.key && a.modifiers.matches(shared) && b.modifiers.matches(shared)
+}
+
+/// Automatic Smart follows a change to Light until the user assigns an
+/// independent Smart shortcut. Compare parsed keys so aliases cannot collide.
+pub(crate) fn paired_binding(
+    settings: &settings::AppSettings,
+    id: &str,
+    proposed: &str,
+) -> Result<Option<ShortcutBinding>, String> {
+    const SMART: &str = "transcribe_with_post_process";
+    let conflicts = |a: &str, b: &str| match (
+        a.parse::<::handy_keys::Hotkey>(),
+        b.parse::<::handy_keys::Hotkey>(),
+    ) {
+        (Ok(a), Ok(b)) => overlaps(&a, &b),
+        _ => a.eq_ignore_ascii_case(b),
+    };
+    let mut paired = None;
+    if id == "transcribe" {
+        if let (Some(light), Some(smart)) =
+            (settings.bindings.get(id), settings.bindings.get(SMART))
+        {
+            if settings::automatic_smart_shortcut(&light.current_binding).is_some_and(|key| {
+                let expected = key.parse::<::handy_keys::Hotkey>();
+                let assigned = smart.current_binding.parse::<::handy_keys::Hotkey>();
+                matches!((expected,assigned), (Ok(a),Ok(b)) if a == b)
+            }) {
+                if let Some(key) = settings::automatic_smart_shortcut(proposed) {
+                    let mut next = smart.clone();
+                    next.current_binding = key;
+                    paired = Some(next);
+                }
+            }
+        }
+    }
+    for (key, other) in &settings.bindings {
+        if key == id || (key == SMART && paired.is_some()) {
+            continue;
+        }
+        if conflicts(proposed, &other.current_binding)
+            || paired
+                .as_ref()
+                .is_some_and(|p| conflicts(&p.current_binding, &other.current_binding))
+        {
+            return Err(format!("Shortcut conflicts with {}.", other.name));
+        }
+    }
+    Ok(paired)
+}
+
+#[cfg(target_os = "macos")]
+fn tauri_default(id: &str) -> Option<&'static str> {
+    match id {
+        "transcribe" => Some("option+space"),
+        "transcribe_with_post_process" => Some("option+shift+space"),
+        _ => None,
+    }
+}
+
 #[derive(Serialize, Type)]
 pub struct BindingResponse {
     success: bool,
@@ -181,19 +251,13 @@ pub fn change_binding(
     id: String,
     binding: String,
 ) -> Result<BindingResponse, String> {
-    let clear_optional = (id == "transcribe_raw"
-        || (cfg!(target_os = "macos") && id == "transcribe_with_post_process"))
-        && binding.is_empty();
-    if binding.trim().is_empty() && !clear_optional {
+    if binding.trim().is_empty() {
         return Err("Binding cannot be empty".to_string());
     }
 
     let mut settings = settings::get_settings(&app);
 
-    #[cfg(target_os = "macos")]
-    if let Some(other) = settings::shortcut_conflict(&settings, &id, &binding) {
-        return Err(format!("Shortcut already in use by {other}"));
-    }
+    let paired = paired_binding(&settings, &id, &binding)?;
 
     // Get the binding to modify, or create it from defaults if it doesn't exist
     let binding_to_modify = match settings.bindings.get(&id) {
@@ -245,14 +309,11 @@ pub fn change_binding(
     }
 
     // Validate the new shortcut for the current keyboard implementation
-    if !clear_optional {
-        if let Err(e) =
-            validate_shortcut_for_implementation(&binding, settings.keyboard_implementation)
-        {
-            warn!("change_binding validation error: {}", e);
-            restore_registration(&app, &binding_to_modify);
-            return Err(e);
-        }
+    if let Err(e) = validate_shortcut_for_implementation(&binding, settings.keyboard_implementation)
+    {
+        warn!("change_binding validation error: {}", e);
+        restore_registration(&app, &binding_to_modify);
+        return Err(e);
     }
 
     // Create an updated binding
@@ -269,6 +330,19 @@ pub fn change_binding(
             binding: None,
             error: Some(error_msg),
         });
+    }
+
+    if let Some(next) = paired {
+        let previous = settings.bindings[&next.id].clone();
+        if let Err(error) = unregister_shortcut(&app, previous.clone())
+            .and_then(|_| register_shortcut(&app, next.clone()))
+        {
+            let _ = unregister_shortcut(&app, updated_binding.clone());
+            restore_registration(&app, &binding_to_modify);
+            restore_registration(&app, &previous);
+            return Err(error);
+        }
+        settings.bindings.insert(next.id.clone(), next);
     }
 
     // Update the binding in the settings
@@ -300,7 +374,14 @@ fn restore_registration(app: &AppHandle, binding: &ShortcutBinding) {
 #[tauri::command]
 #[specta::specta]
 pub fn reset_binding(app: AppHandle, id: String) -> Result<BindingResponse, String> {
-    let binding = settings::get_stored_binding(&settings::get_settings(&app), &id)?;
+    let settings = settings::get_settings(&app);
+    let binding = settings::get_stored_binding(&settings, &id)?;
+    #[cfg(target_os = "macos")]
+    if settings.keyboard_implementation == KeyboardImplementation::Tauri {
+        if let Some(key) = tauri_default(&id) {
+            return change_binding(app, id, key.into());
+        }
+    }
     change_binding(app, id, binding.default_binding)
 }
 
@@ -329,9 +410,6 @@ pub fn resume_all_shortcuts(app: &AppHandle) {
     let settings = get_settings(app);
     for (id, binding) in &settings.bindings {
         if id == "cancel" {
-            continue;
-        }
-        if id == "transcribe_with_post_process" && !settings.post_process_enabled {
             continue;
         }
         if let Err(e) = register_shortcut(app, binding.clone()) {
@@ -402,8 +480,6 @@ pub fn change_keyboard_implementation_setting(
     // Update the setting
     let mut settings = settings::get_settings(&app);
     settings.keyboard_implementation = new_impl;
-    #[cfg(target_os = "macos")]
-    settings::set_mac_shortcut_defaults(&mut settings);
     settings::write_settings(&app, settings);
 
     // Carbon fallback registrations use the Tauri plugin. Remove them before
@@ -519,25 +595,12 @@ fn register_all_shortcuts_for_implementation(
     implementation: KeyboardImplementation,
 ) -> Vec<String> {
     let mut reset_bindings = Vec::new();
-    let defaults = settings::get_default_settings();
-    #[cfg(target_os = "macos")]
-    let defaults = {
-        let mut defaults = defaults;
-        defaults.keyboard_implementation = implementation;
-        settings::set_mac_shortcut_defaults(&mut defaults);
-        defaults
-    };
-    let default_bindings = defaults.bindings;
+    let default_bindings = settings::get_default_settings().bindings;
     let mut current_settings = settings::get_settings(app);
 
     for (id, default_binding) in &default_bindings {
         // Skip cancel shortcut as it's dynamically registered
         if id == "cancel" {
-            continue;
-        }
-
-        // Skip post-processing shortcut when the feature is disabled
-        if id == "transcribe_with_post_process" && !current_settings.post_process_enabled {
             continue;
         }
 
@@ -562,6 +625,12 @@ fn register_all_shortcuts_for_implementation(
 
             // Reset to default
             binding.current_binding = default_binding.current_binding.clone();
+            #[cfg(target_os = "macos")]
+            if implementation == KeyboardImplementation::Tauri {
+                if let Some(key) = tauri_default(id) {
+                    binding.current_binding = key.into();
+                }
+            }
             current_settings
                 .bindings
                 .insert(id.clone(), binding.clone());
@@ -606,8 +675,6 @@ fn initialize_handy_keys_with_rollback(app: &AppHandle) -> Result<bool, String> 
         // Rollback to Tauri
         let mut settings = settings::get_settings(app);
         settings.keyboard_implementation = KeyboardImplementation::Tauri;
-        #[cfg(target_os = "macos")]
-        settings::set_mac_shortcut_defaults(&mut settings);
         settings::write_settings(app, settings);
         crate::secure_input::reconcile_fallback(app);
         tauri_impl::init_shortcuts(app);
@@ -1150,20 +1217,7 @@ pub fn change_auto_submit_key_setting(app: AppHandle, key: String) -> Result<(),
 pub fn change_post_process_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.post_process_enabled = enabled;
-    settings::write_settings(&app, settings.clone());
-
-    // Register or unregister the post-processing shortcut
-    if let Some(binding) = settings
-        .bindings
-        .get("transcribe_with_post_process")
-        .cloned()
-    {
-        if enabled {
-            let _ = register_shortcut(&app, binding);
-        } else {
-            let _ = unregister_shortcut(&app, binding);
-        }
-    }
+    settings::write_settings(&app, settings);
 
     crate::secure_input::reconcile_fallback(&app);
     Ok(())
@@ -1610,4 +1664,51 @@ mod tests {
             assert!(key.parse::<Hotkey>().is_ok(), "HandyKeys rejected {key}");
         }
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn cleanup_shortcuts_reject_collisions_and_follow_only_automatic_smart() {
+    let mut settings = settings::get_default_settings();
+    let smart = "transcribe_with_post_process";
+    assert!(paired_binding(&settings, smart, "alt").is_err());
+    assert!(paired_binding(&settings, "cancel", "command+option").is_err());
+    let mut legacy = settings.clone();
+    legacy.bindings.get_mut(smart).unwrap().current_binding = "option+shift".into();
+    assert!(paired_binding(&legacy, "cancel", "shift+option").is_err());
+    assert_eq!(
+        paired_binding(&settings, "transcribe", "f13")
+            .unwrap()
+            .unwrap()
+            .current_binding,
+        "shift+f13"
+    );
+    settings.bindings.get_mut(smart).unwrap().current_binding = "f14".into();
+    assert!(paired_binding(&settings, "transcribe", "f13")
+        .unwrap()
+        .is_none());
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn physical_overlap_rejects_generic_option_but_accepts_opposite_sides() {
+    let mut settings = settings::get_default_settings();
+    let smart = "transcribe_with_post_process";
+    for side in ["option_left", "option_right"] {
+        assert!(paired_binding(&settings, smart, side).is_err());
+    }
+    settings
+        .bindings
+        .get_mut("transcribe")
+        .unwrap()
+        .current_binding = "option_left".into();
+    assert!(paired_binding(&settings, smart, "option").is_err());
+    assert!(paired_binding(&settings, smart, "option_right").is_ok());
+    settings
+        .bindings
+        .get_mut("transcribe")
+        .unwrap()
+        .current_binding = "option_left+shift+f13".into();
+    assert!(paired_binding(&settings, smart, "option+shift_right+f13").is_err());
+    assert!(paired_binding(&settings, smart, "option+shift_right+f14").is_ok());
 }

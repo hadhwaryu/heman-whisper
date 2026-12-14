@@ -9,34 +9,37 @@ test("Smart requests cannot follow redirects or use a non-loopback transport", (
   );
 });
 
-test("normal dictation honors Smart and the coordinator handles a separate Light override", () => {
+test("recording cleanup follows the shortcut and one-way upgrade", () => {
   const actions = readFileSync("src-tauri/src/actions.rs", "utf8");
   const coordinator = readFileSync(
     "src-tauri/src/transcription_coordinator.rs",
     "utf8",
   );
-  expect(
-    actions.includes('"transcribe" => settings.post_process_enabled'),
-  ).toBe(true);
-  expect(actions.includes('"transcribe_raw".to_string()')).toBe(true);
-  expect(coordinator.includes('"transcribe_raw"')).toBe(true);
+  const cleanup = readFileSync("src-tauri/src/cleanup_text.rs", "utf8");
+  expect(actions).toContain(
+    "transcription_coordinator::upgraded_to_smart(app)",
+  );
+  expect(cleanup).toContain('"transcribe" => Cleanup::Light');
+  expect(cleanup).toContain('"transcribe" if upgraded => Cleanup::Smart');
+  expect(cleanup).toContain('"transcribe_with_post_process" => Cleanup::Smart');
+  for (const id of [
+    "transcribe",
+    "transcribe_with_post_process",
+    "transcribe_raw",
+  ]) {
+    expect(actions).toContain(`"${id}".to_string()`);
+    expect(coordinator).toContain(`"${id}"`);
+  }
 });
 
-test("English shortcuts name Light and Smart and distinguish the primary binding", () => {
-  const translation = JSON.parse(
-    readFileSync("src/i18n/locales/en/translation.json", "utf8"),
-  );
-
-  expect(translation.settings.general.shortcut.bindings.transcribe.name).toBe(
-    "Primary Dictation Shortcut",
-  );
-  const workspace = JSON.parse(
+test("English shortcuts and overlay distinguish Light and Smart Cleanup", () => {
+  const copy = JSON.parse(
     readFileSync("src/i18n/locales/en/workspace.json", "utf8"),
   );
-  expect(workspace.lightShortcut).toBe("Light Dictation Shortcut");
-  expect(workspace.smartShortcut).toBe("Smart Dictation Shortcut");
-  expect(
-    translation.settings.general.shortcut.bindings.transcribe_raw.name,
-  ).toBe(workspace.lightShortcut);
-  expect(translation.overlay.processing).toBe("AI cleanup...");
+  expect(copy.light).toBe("Light Cleanup");
+  expect(copy.smart).toBe("Smart Cleanup");
+  expect(copy.overlayLight).toBe("Listening · Light");
+  expect(copy.overlaySmart).toBe("Listening · Smart");
+  expect(copy.cleaning).toBe("Cleaning up…");
+  expect(copy.refining).toBe("Refining…");
 });

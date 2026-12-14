@@ -337,21 +337,9 @@
         "notFound": "未找到快捷键",
         "pressKeys": "请按键...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "原始听写快捷键",
-            "description": "仅本次听写不使用 Smart 润色。已保存的模式保持不变。"
-          },
-          "transcribe": {
-            "name": "转录快捷键",
-            "description": "用于录制和转录语音的键盘快捷键。"
-          },
           "cancel": {
             "name": "取消快捷键",
             "description": "用于取消当前录制的键盘快捷键。"
-          },
-          "transcribe_with_post_process": {
-            "name": "后处理快捷键",
-            "description": "可选：一个专用快捷键，始终对您的转录应用 AI 后处理。"
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "合盖麦克风",
         "description": "笔记本电脑盖子关闭时使用的麦克风"
       },
-      "postProcessingToggle": {
-        "label": "后处理",
-        "description": "启用转录后的 AI 文本优化"
-      },
       "muteWhileRecording": {
         "label": "录制时静音",
         "description": "录制期间静音系统音频"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "正在转录...",
-    "processing": "处理中...",
     "loadingModel": "正在加载模型..."
   },
   "secureInput": {

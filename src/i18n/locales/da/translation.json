@@ -337,21 +337,9 @@
         "notFound": "Genvej ikke fundet",
         "pressKeys": "Tryk på ønskede taster...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "Genvej til Raw-diktering",
-            "description": "Diktér én gang uden Smart-rettelser. Den gemte tilstand forbliver valgt."
-          },
-          "transcribe": {
-            "name": "Transskriptionsgenvej",
-            "description": "Tastaturgenvejen til at optage og transskribere din stemme."
-          },
           "cancel": {
             "name": "Annulleringsgenvej",
             "description": "Tastaturgenvejen til at annullere den aktuelle optagelse."
-          },
-          "transcribe_with_post_process": {
-            "name": "Genvej til efterbehandling",
-            "description": "Valgfrit: En dedikeret genvej, der altid anvender AI-efterbehandling på din transskription."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "Clamshell-mikrofon",
         "description": "Mikrofon, der skal bruges, når den bærbares låg er lukket"
       },
-      "postProcessingToggle": {
-        "label": "Efterbehandling",
-        "description": "Aktivér AI-drevet tekstforbedring efter transskription"
-      },
       "muteWhileRecording": {
         "label": "Mute under optagelse",
         "description": "Sluk for systemlyd under optagelse"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "Transskriberer...",
-    "processing": "Behandler...",
     "loadingModel": "Indlæser model..."
   },
   "secureInput": {

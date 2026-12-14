@@ -337,21 +337,9 @@
         "notFound": "ショートカットが見つかりません",
         "pressKeys": "キーを押してください…",
         "bindings": {
-          "transcribe_raw": {
-            "name": "Raw 音声入力のショートカット",
-            "description": "今回だけ Smart の修正なしで音声入力します。保存済みのモードは変わりません。"
-          },
-          "transcribe": {
-            "name": "文字起こしのショートカット",
-            "description": "音声を録音して文字起こしするためのキーボードショートカット。"
-          },
           "cancel": {
             "name": "キャンセルのショートカット",
             "description": "現在の録音をキャンセルするためのキーボードショートカット。"
-          },
-          "transcribe_with_post_process": {
-            "name": "後処理のショートカット",
-            "description": "文字起こしに常に AI 後処理を適用するキーボードショートカット。 (任意)"
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "クラムシェルマイク",
         "description": "ノートパソコンの蓋を閉じたときに使用するマイク"
       },
-      "postProcessingToggle": {
-        "label": "後処理",
-        "description": "文字起こし後の AI によるテキスト改善を有効化"
-      },
       "muteWhileRecording": {
         "label": "録音中にミュート",
         "description": "録音中にシステムオーディオをミュート"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "文字起こし中…",
-    "processing": "処理中…",
     "loadingModel": "モデルを読み込み中…"
   },
   "secureInput": {

@@ -36,6 +36,8 @@ export function SetupReview({
     inert: preview,
     escapeCancels: true,
   });
+  const smartKeys =
+    getSetting("bindings")?.transcribe_with_post_process?.current_binding;
   const keys = formatKeyCombination(
     capture.partial ||
       getSetting("bindings")?.transcribe?.current_binding ||
@@ -45,7 +47,6 @@ export function SetupReview({
   useEffect(() => {
     if (!preview) void commands.initializeShortcuts().catch(console.error);
   }, [preview]);
-  const light = getSetting("bindings")?.transcribe_raw?.current_binding;
   const shortcut = (
     <div className="setup-shortcut">
       <kbd>{keys}</kbd>
@@ -90,7 +91,12 @@ export function SetupReview({
         header={
           <ScreenHeader
             title={t("onboarding.done.title")}
-            sub={t("workspace:setupComplete")}
+            sub={t(
+              os === "macos" &&
+                getSetting("keyboard_implementation") === "handy_keys"
+                ? "workspace:upgradeHint"
+                : "workspace:setupComplete",
+            )}
           />
         }
       >
@@ -107,19 +113,19 @@ export function SetupReview({
               {model?.name || t("workspace:chooseModel")}
             </Button>
           </div>
-          {light && (
-            <div>
-              <span>{t("workspace:light")}</span>
-              <kbd>{formatKeyCombination(light, os)}</kbd>
-            </div>
-          )}
           <div>
-            <span>
-              {getSetting("post_process_enabled")
-                ? t("workspace:smart")
-                : t("onboarding.done.panel.shortcut")}
-            </span>
+            <span>{t("workspace:light")}</span>
             {shortcut}
+          </div>
+          <div>
+            <span>{t("workspace:smart")}</span>
+            <div className="setup-shortcut">
+              {smartKeys ? (
+                <kbd>{formatKeyCombination(smartKeys, os)}</kbd>
+              ) : (
+                t("settings.general.shortcut.none")
+              )}
+            </div>
           </div>
           <div>
             <span>{t("onboarding.done.atLogin")}</span>

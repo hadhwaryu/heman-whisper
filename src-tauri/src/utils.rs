@@ -219,12 +219,10 @@ pub fn cancel_current_operation(app: &AppHandle) {
     if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
         coordinator.notify_cancel(recording_was_active);
     }
-
-    info!("Operation cancellation completed - returned to idle state");
 }
 
-/// Also used by the coordinator itself, where re-queuing a cancellation
-/// could discard the next gesture before its recording has even started.
+/// Called directly by the coordinator when it has already reconciled the
+/// cancellation. Avoid enqueuing a stale second cancel behind the next take.
 pub(crate) fn cancel_operation_resources(app: &AppHandle) -> bool {
     info!("Initiating operation cancellation...");
 
@@ -251,6 +249,7 @@ pub(crate) fn cancel_operation_resources(app: &AppHandle) -> bool {
     // doesn't wait for the cancelled work, so it never blocks this thread.
     tm.maybe_unload_immediately("cancellation");
 
+    info!("Operation cancellation completed - returned to idle state");
     recording_was_active
 }
 

@@ -85,11 +85,11 @@ export function DictationStatus({
         hidden={!shortcuts.length}
       >
         {shortcuts.map(({ mode, keys }) => (
-          <span key={mode + keys}>
+          <span key={mode} data-mode={mode}>
             <span className="voice-mode">
               {t(`workspace:${mode}`)}
               {status === "ready" && (
-                <small>{t(`workspace:${mode}Hint`)}</small>
+                <small>{t(`workspace:${mode}Help`)}</small>
               )}
             </span>
             {status === "ready" && (

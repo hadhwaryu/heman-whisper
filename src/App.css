@@ -514,6 +514,12 @@ body:has(.instrument-workspace),
   line-height: 1.25;
   letter-spacing: -0.025em;
 }
+.dictate-keybar [data-mode="light"] .voice-mode {
+  color: var(--instrument-accent);
+}
+.dictate-keybar [data-mode="smart"] .voice-mode {
+  color: var(--instrument-smart);
+}
 .voice-mode small {
   display: block;
   font-size: 0.95rem;

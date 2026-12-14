@@ -24,7 +24,17 @@ async function mockDesktop(
   showReleaseNotes = false,
   installedModel = false,
   interruptedDownload = false,
-  mode: "both" | "raw" | "smart" | "none" | "primary" | "plain" = "both",
+  mode:
+    | "both"
+    | "conflict"
+    | "left-overlap"
+    | "right-overlap"
+    | "opposite"
+    | "legacy"
+    | "smart"
+    | "none"
+    | "primary"
+    | "plain" = "both",
 ) {
   await page.addInitScript(
     ({
@@ -76,6 +86,8 @@ async function mockDesktop(
                 return null;
               case "get_app_settings":
                 return {
+                  keyboard_implementation:
+                    os === "macos" ? "handy_keys" : "tauri",
                   audio_feedback:
                     localStorage.getItem("test-audio-feedback") === "true",
                   onboarding_completed: onboardingCompleted,
@@ -95,22 +107,31 @@ async function mockDesktop(
                   bindings: {
                     transcribe: {
                       current_binding:
-                        mode === "raw" || mode === "smart" || mode === "none"
-                          ? ""
-                          : os === "macos"
-                            ? "option+command"
-                            : "ctrl+shift+space",
+                        mode === "opposite"
+                          ? "option_left"
+                          : mode === "smart" || mode === "none"
+                            ? ""
+                            : os === "macos"
+                              ? "option"
+                              : "ctrl+shift+space",
                     },
                     transcribe_raw: {
                       current_binding:
-                        mode === "raw" || mode === "both"
-                          ? os === "macos"
-                            ? "option"
-                            : "ctrl+alt+space"
-                          : "",
+                        mode === "legacy" ? "ctrl+alt+space" : "",
                     },
                     transcribe_with_post_process: {
-                      current_binding: mode !== "smart" ? "" : "ctrl+alt+space",
+                      current_binding:
+                        mode === "left-overlap"
+                          ? "option_left"
+                          : mode === "right-overlap" || mode === "opposite"
+                            ? "option_right"
+                            : mode === "conflict"
+                              ? "shift+ctrl+space"
+                              : mode === "smart" || mode === "both"
+                                ? os === "macos"
+                                  ? "option+command"
+                                  : "ctrl+alt+space"
+                                : "",
                     },
                   },
                   custom_words: [],
@@ -188,7 +209,7 @@ test("returning users open Dictate and can reach vocabulary and model setup", as
   await expect(page.getByRole("heading", { name: "Dictate" })).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Dictation shortcuts" }),
-  ).toContainText("Light");
+  ).toContainText("Light Cleanup");
   await expect(page.locator(".dictate-keybar kbd")).toHaveCount(0);
   await page.getByRole("button", { name: "Set up a model" }).click();
   await expect(
@@ -374,7 +395,9 @@ test("Smart settings label fields and fit the minimum window", async ({
   await page.setViewportSize({ width: 720, height: 600 });
   await page.goto("/");
   await page.getByRole("button", { name: "Preferences", exact: true }).click();
-  await page.getByRole("button", { name: "Smart", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Smart Cleanup", exact: true })
+    .click();
   for (const field of [
     page.getByRole("textbox", { name: "Base URL", exact: true }),
     page.getByLabel("API Key", { exact: true }),
@@ -569,6 +592,12 @@ test("first setup goes from model selection to review without recording", async 
   const open = page.getByRole("button", { name: "Open Dictate" });
   await expect(open).toBeInViewport({ ratio: 1 });
   await expect(
+    page.getByText("Light Cleanup", { exact: true }),
+  ).toBeInViewport();
+  await expect(
+    page.getByText("Smart Cleanup", { exact: true }),
+  ).toBeInViewport();
+  await expect(
     page.getByRole("textbox", { name: "Practice transcript" }),
   ).toHaveCount(0);
   await open.click();
@@ -628,7 +657,7 @@ test("preference selection has a visible current marker", async ({ page }) => {
 
 for (const mode of [
   "both",
-  "raw",
+  "legacy",
   "smart",
   "none",
   "primary",
@@ -645,14 +674,11 @@ for (const mode of [
     await expect(keys.locator("kbd")).toHaveCount(
       mode === "none" ? 0 : mode === "both" ? 2 : 1,
     );
-    if (mode === "primary" || mode === "both")
-      await expect(keys).toContainText("Smart");
-    if (mode === "plain" || mode === "both")
-      await expect(keys).toContainText("Light");
-    if (mode === "smart" || mode === "raw")
-      await expect(keys).toContainText(
-        new RegExp(mode === "raw" ? "Light" : mode, "i"),
-      );
+    if (mode === "smart" || mode === "both")
+      await expect(keys).toContainText("Smart Cleanup");
+    if (mode !== "smart" && mode !== "none")
+      await expect(keys).toContainText("Light Cleanup");
+    await expect(keys).not.toContainText("Raw");
   });
 }
 
@@ -678,6 +704,56 @@ test("dark workspace keeps long RTL navigation reachable", async ({ page }) => {
   });
   await expect(page.locator(".dictate-keybar")).toBeInViewport();
 });
+
+test("shortcut settings explain the new roles even when legacy cleanup was off", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true, false, "plain");
+  await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Reset.*Light Cleanup/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Reset.*Smart Cleanup/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/press Shift during/i)).toBeVisible();
+});
+
+test("shortcut settings flag overlapping migrated shortcuts regardless of order", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "linux", false, true, false, "conflict");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("different shortcuts");
+});
+
+for (const mode of ["left-overlap", "right-overlap", "opposite"] as const) {
+  test(
+    "shortcut settings detect physical overlap: " + mode,
+    async ({ page }) => {
+      await mockDesktop(page, true, "macos", false, true, false, mode);
+      await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+      await page.goto("/");
+      await page
+        .getByRole("button", { name: "Preferences", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Shortcuts", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Shortcuts", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("alert").filter({ hasText: "different shortcuts" }),
+      ).toHaveCount(mode === "opposite" ? 0 : 1);
+    },
+  );
+}
 
 test("missing shortcut opens the shortcut preferences", async ({ page }) => {
   await mockDesktop(page, true, "linux", false, true, false, "none");
@@ -804,6 +880,25 @@ for (const returning of [false, true]) {
   );
 }
 
+test("Mac shortcut labels fit on one line at the default size", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+  await page.goto("/");
+  const rows = page.locator(".dictate-keybar > span");
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    const lines = await row.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector(".voice-mode")!.firstChild!);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+  }
+});
+
 test("Dictate aligns shortcut rows even with long bindings", async ({
   page,
 }) => {
@@ -849,7 +944,6 @@ test("Dictate keeps history status in the footer without moving readiness", asyn
     .click({ timeout: 1500 });
   await expect(page.getByText("History off", { exact: true })).toHaveCount(0);
 });
-
 test("Mac Voice score shows Light before Smart and the bound modifiers", async ({
   page,
 }) => {

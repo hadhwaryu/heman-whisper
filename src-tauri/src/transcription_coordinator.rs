@@ -4,6 +4,7 @@ use crate::settings::ShortcutActivation;
 use log::{debug, error, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread;
@@ -11,8 +12,6 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
-#[cfg(target_os = "macos")]
-const MODIFIER_SOURCE: &str = "modifier";
 const DEBOUNCE: Duration = Duration::from_millis(30);
 const RELEASE_GRACE: Duration = Duration::from_millis(50);
 
@@ -75,6 +74,7 @@ struct PendingPress {
     /// The real key-down time, so a hold that straddles the drain is still
     /// measured from when the user pressed, not from when recording began.
     pressed_at: Instant,
+    owner: Instant,
     /// The recording will start locked on when the pipeline drains: set from
     /// the start for toggle, and for hold-or-toggle once the key came back up
     /// within the threshold (a tap). An unlocked pending press is a key we
@@ -103,7 +103,9 @@ enum Remembered {
 
 /// Bookkeeping for the key press that started the current recording.
 struct Hold {
+    upgraded: bool,
     pressed_at: Instant,
+    owner: Instant,
     /// Recording outlives the key: the next press stops it, releases are
     /// ignored. Always set for toggle; set for hold-or-toggle once a release
     /// has been classified as a tap.
@@ -201,6 +203,7 @@ enum Effect {
         hotkey_string: String,
     },
     Stop {
+        upgraded: bool,
         binding_id: String,
         hotkey_string: String,
     },
@@ -208,12 +211,10 @@ enum Effect {
 
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
-    #[cfg(target_os = "macos")]
-    InterruptModifier(Instant),
+    CancelChord(Instant),
+    Upgrade,
     Input(InputEvent),
-    Cancel {
-        recording_was_active: bool,
-    },
+    Cancel { recording_was_active: bool },
     ProcessingFinished,
 }
 
@@ -296,11 +297,15 @@ impl CoordinatorState {
     }
 
     fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
-        if input.is_pressed {
+        // Only a locked take or an explicit external stop can use another
+        // shortcut to stop. A physical hold must keep its own release, even
+        // if the other shortcut is pressed during RELEASE_GRACE.
+        if input.is_pressed && (self.is_recording_locked() || input.external) {
             if let Stage::Recording(active) = &self.stage {
                 if matches!(
                     (active.as_str(), input.binding_id.as_str()),
-                    ("transcribe", "transcribe_raw_external")
+                    ("transcribe_with_post_process", "transcribe")
+                        | ("transcribe", "transcribe_raw_external")
                         | ("transcribe_raw_external", "transcribe")
                 ) {
                     input.binding_id.clone_from(active);
@@ -326,6 +331,13 @@ impl CoordinatorState {
             held_binding,
         ) {
             PttAction::CancelRelease => {
+                // A rapid re-press inherits the hold duration, but only this
+                // physical press can now cancel it if Secure Input hides key-up.
+                if let Some(hold) = &mut self.hold {
+                    hold.owner = now;
+                } else if let Some(pending) = &mut self.pending_press {
+                    pending.owner = now;
+                }
                 self.pending_release = None;
                 return None;
             }
@@ -387,6 +399,7 @@ impl CoordinatorState {
                         binding_id: input.binding_id,
                         hotkey_string: input.hotkey_string,
                         pressed_at: now,
+                        owner: now,
                     });
                 }
                 BusyAction::Forget => {
@@ -408,6 +421,7 @@ impl CoordinatorState {
                     return Some(self.begin_recording(
                         input.binding_id,
                         input.hotkey_string,
+                        now,
                         now,
                         locked,
                     ));
@@ -517,25 +531,24 @@ impl CoordinatorState {
         None
     }
 
-    #[cfg(target_os = "macos")]
-    fn interrupt_modifier(&mut self, pressed_at: Instant) -> bool {
-        // A stale chord must never cancel a locked recording or another take.
-        // Only the active hold has resources for the caller to release.
-        if self
-            .hold
-            .as_ref()
-            .is_some_and(|h| !h.locked && h.pressed_at == pressed_at)
-        {
-            self.on_cancel(true);
-            return true;
-        }
+    /// Abandon a typing chord or a hold whose release Secure Input can hide. A
+    /// locked take or earlier transcription can never be owned by that chord.
+    fn cancel_chord(&mut self, pressed_at: Instant) -> bool {
         if self
             .pending_press
             .as_ref()
-            .is_some_and(|p| !p.locked && p.pressed_at == pressed_at)
+            .is_some_and(|p| !p.locked && p.owner == pressed_at)
         {
             self.pending_press = None;
             self.pending_release = None;
+        }
+        if self
+            .hold
+            .as_ref()
+            .is_some_and(|h| !h.locked && h.owner == pressed_at)
+        {
+            self.on_cancel(true);
+            return true;
         }
         false
     }
@@ -566,6 +579,7 @@ impl CoordinatorState {
             pending.binding_id,
             pending.hotkey_string,
             pending.pressed_at,
+            pending.owner,
             pending.locked,
         ))
     }
@@ -587,20 +601,46 @@ impl CoordinatorState {
         binding_id: String,
         hotkey_string: String,
         pressed_at: Instant,
+        owner: Instant,
         locked: bool,
     ) -> Effect {
         self.stage = Stage::Recording(binding_id.clone());
-        self.hold = Some(Hold { pressed_at, locked });
+        self.hold = Some(Hold {
+            pressed_at,
+            owner,
+            locked,
+            upgraded: false,
+        });
         Effect::Start {
             binding_id,
             hotkey_string,
         }
     }
 
+    fn upgrade(&mut self) -> bool {
+        if !matches!(&self.stage, Stage::Recording(id) if id == "transcribe") {
+            return false;
+        }
+        // During release grace the coordinator still says Recording. Only a
+        // tap shorter than the threshold will keep this take open.
+        if let (Some(release), Some(hold)) = (&self.pending_release, &self.hold) {
+            if release
+                .released_at
+                .saturating_duration_since(hold.pressed_at)
+                >= release.hold_threshold
+            {
+                return false;
+            }
+        }
+        self.hold
+            .as_mut()
+            .is_some_and(|hold| !std::mem::replace(&mut hold.upgraded, true))
+    }
+
     fn begin_processing(&mut self, binding_id: String, hotkey_string: String) -> Effect {
         self.stage = Stage::Processing;
-        self.hold = None;
         Effect::Stop {
+            upgraded: self.hold.take().is_some_and(|hold| hold.upgraded),
             binding_id,
             hotkey_string,
         }
@@ -614,6 +654,13 @@ impl CoordinatorState {
 /// returned [`Effect`]s.
 pub struct TranscriptionCoordinator {
     tx: Sender<Command>,
+    // Expose the stop decision only during the synchronous action dispatch.
+    upgraded: AtomicBool,
+}
+
+pub fn upgraded_to_smart(app: &AppHandle) -> bool {
+    app.try_state::<TranscriptionCoordinator>()
+        .is_some_and(|c| c.upgraded.load(Ordering::Acquire))
 }
 
 pub fn is_transcribe_binding(id: &str) -> bool {
@@ -659,11 +706,15 @@ impl TranscriptionCoordinator {
 
                     let was_locked = state.is_recording_locked();
                     match cmd {
-                        #[cfg(target_os = "macos")]
-                        Command::InterruptModifier(pressed_at) => {
-                            if state.interrupt_modifier(pressed_at) {
+                        Command::CancelChord(pressed_at) => {
+                            if state.cancel_chord(pressed_at) {
                                 crate::utils::cancel_operation_resources(&app);
                                 emit_recording_phase(&app, RecordingPhase::Cancelled);
+                            }
+                        }
+                        Command::Upgrade => {
+                            if state.upgrade() {
+                                let _ = tauri::Emitter::emit(&app, "upgrade-cleanup", true);
                             }
                         }
                         Command::Input(input) => {
@@ -704,7 +755,20 @@ impl TranscriptionCoordinator {
             }
         });
 
-        Self { tx }
+        Self {
+            tx,
+            upgraded: AtomicBool::new(false),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn cancel_chord(&self, pressed_at: Instant) {
+        let _ = self.tx.send(Command::CancelChord(pressed_at));
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn upgrade(&self) {
+        let _ = self.tx.send(Command::Upgrade);
     }
 
     /// Send a keyboard input event for a transcribe binding. `hold_threshold`
@@ -717,78 +781,52 @@ impl TranscriptionCoordinator {
         mode: ShortcutActivation,
         hold_threshold: Duration,
     ) {
-        self.send(
+        self.send_input_at(
             binding_id,
             hotkey_string,
             is_pressed,
             mode,
             hold_threshold,
-            false,
+            Instant::now(),
         );
     }
 
-    #[cfg(target_os = "macos")]
-    pub(crate) fn interrupt_modifier(&self, pressed_at: Instant) {
-        let _ = self.tx.send(Command::InterruptModifier(pressed_at));
-    }
-
-    // The modifier listener has already distinguished a clean tap from
-    // a hold. The coordinator still owns locking, release and cancellation.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn modifier_input(&self, id: &str, received_at: Instant, pressed: bool, tap: bool) {
-        if pressed && crate::secure_input::is_enabled_now() {
-            return;
-        }
-        let _ = self.tx.send(Command::Input(InputEvent {
-            binding_id: id.into(),
-            hotkey_string: MODIFIER_SOURCE.into(),
-            is_pressed: pressed,
-            mode: if tap {
-                ShortcutActivation::Toggle
-            } else {
-                ShortcutActivation::PushToTalk
-            },
-            hold_threshold: Duration::ZERO,
-            external: false,
-            received_at,
-        }));
-    }
-
-    /// Send an external trigger (SIGUSR2, CLI flag). Always a toggle press,
-    /// always exempt from debounce — see [`InputEvent::external`].
-    pub fn send_external_input(&self, binding_id: &str, source: &str) {
-        self.send(
-            binding_id,
-            source,
-            true,
-            ShortcutActivation::Toggle,
-            Duration::ZERO,
-            true,
-        );
-    }
-
-    fn send(
+    pub fn send_input_at(
         &self,
         binding_id: &str,
         hotkey_string: &str,
         is_pressed: bool,
         mode: ShortcutActivation,
         hold_threshold: Duration,
-        external: bool,
+        received_at: Instant,
     ) {
-        if self
-            .tx
-            .send(Command::Input(InputEvent {
-                binding_id: binding_id.to_string(),
-                hotkey_string: hotkey_string.to_string(),
-                is_pressed,
-                mode,
-                hold_threshold,
-                external,
-                received_at: Instant::now(),
-            }))
-            .is_err()
-        {
+        self.send(InputEvent {
+            binding_id: binding_id.to_owned(),
+            hotkey_string: hotkey_string.to_owned(),
+            is_pressed,
+            mode,
+            hold_threshold,
+            external: false,
+            received_at,
+        });
+    }
+
+    /// Send an external trigger (SIGUSR2, CLI flag). Always a toggle press,
+    /// always exempt from debounce — see [`InputEvent::external`].
+    pub fn send_external_input(&self, binding_id: &str, source: &str) {
+        self.send(InputEvent {
+            binding_id: binding_id.to_owned(),
+            hotkey_string: source.to_owned(),
+            is_pressed: true,
+            mode: ShortcutActivation::Toggle,
+            hold_threshold: Duration::ZERO,
+            external: true,
+            received_at: Instant::now(),
+        });
+    }
+
+    fn send(&self, input: InputEvent) {
+        if self.tx.send(Command::Input(input)).is_err() {
             warn!("Transcription coordinator channel closed");
         }
     }
@@ -827,8 +865,12 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
         Effect::Stop {
             binding_id,
             hotkey_string,
+            upgraded,
         } => {
+            let coordinator = app.state::<TranscriptionCoordinator>();
+            coordinator.upgraded.store(upgraded, Ordering::Release);
             stop(app, &binding_id, &hotkey_string);
+            coordinator.upgraded.store(false, Ordering::Release);
             emit_recording_phase(app, RecordingPhase::Stopped);
         }
     }
@@ -837,11 +879,16 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
 /// Execute a start effect; returns whether recording actually began, so the
 /// state machine can roll back its optimistic transition on failure.
 fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str) -> bool {
-    // A remembered press may have waited for a prior take to drain.
+    // A remembered start can execute long after the original key events.
     #[cfg(target_os = "macos")]
-    if hotkey_string == MODIFIER_SOURCE && crate::secure_input::is_enabled_now() {
+    if crate::secure_input::is_enabled_now()
+        && hotkey_string
+            .parse::<handy_keys::Hotkey>()
+            .is_ok_and(|key| key.key.is_none())
+    {
         return false;
     }
+
     let Some(action) = ACTION_MAP.get(binding_id) else {
         warn!("No action in ACTION_MAP for '{binding_id}'");
         return false;
@@ -867,28 +914,6 @@ fn stop(app: &AppHandle, binding_id: &str, hotkey_string: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn modifier_interrupt_only_abandons_its_own_unlocked_hold() {
-        let t = Instant::now();
-        let mut state = CoordinatorState::new();
-        state.on_input(ptt_input(true), t);
-        assert!(!state.interrupt_modifier(t + ms(5)));
-        assert!(matches!(state.stage, Stage::Recording(_)));
-        assert!(state.interrupt_modifier(t));
-        assert_eq!(state.stage, Stage::Idle);
-        state.on_input(toggle_input(true), t + ms(100));
-        assert!(!state.interrupt_modifier(t + ms(100)));
-        assert!(state.is_recording_locked());
-        state.on_input(toggle_input(true), t + ms(200));
-        assert_eq!(state.stage, Stage::Processing);
-        state.on_input(ptt_input(true), t + ms(300));
-        assert!(state.pending_press.is_some());
-        assert!(!state.interrupt_modifier(t + ms(300)));
-        assert!(state.pending_press.is_none());
-        assert!(state.on_processing_finished().is_none());
-    }
 
     #[test]
     fn push_to_talk_release_while_recording_defers_release() {
@@ -1314,6 +1339,149 @@ mod tests {
         }
     }
 
+    #[test]
+    fn cross_binding_press_cannot_swallow_a_held_recordings_release() {
+        for mode in [
+            ShortcutActivation::PushToTalk,
+            ShortcutActivation::HoldOrToggle,
+        ] {
+            for (first, second) in [(OTHER_BINDING, BINDING), (BINDING, OTHER_BINDING)] {
+                let mut state = CoordinatorState::new();
+                let at = Instant::now();
+                let edge = |binding: &str, pressed| InputEvent {
+                    binding_id: binding.into(),
+                    hotkey_string: binding.into(),
+                    ..input(mode, pressed)
+                };
+                state.on_input(edge(first, true), at);
+                state.on_input(edge(first, false), at + ms(400));
+                let deadline = state.grace_deadline().unwrap();
+                state.on_input(edge(second, true), at + ms(410));
+                state.on_input(edge(second, false), at + ms(420));
+                assert_eq!(state.grace_deadline(), Some(deadline), "{mode:?} {first}");
+                assert!(matches!(state.on_grace_expired(),
+                    Some(Effect::Stop { binding_id, .. }) if binding_id == first));
+                assert!(state.on_processing_finished().is_none());
+                assert_eq!(state.stage, Stage::Idle);
+            }
+        }
+    }
+
+    #[test]
+    fn base_shortcut_can_stop_smart_without_changing_the_audio_owner() {
+        let mut state = CoordinatorState::new();
+        let now = Instant::now();
+        state.on_input(toggle_input_for(OTHER_BINDING, false), now);
+        assert!(matches!(
+            state.on_input(toggle_input(false), now + Duration::from_millis(150)),
+            Some(Effect::Stop { binding_id, .. }) if binding_id == OTHER_BINDING
+        ));
+    }
+
+    #[test]
+    fn shift_during_release_grace_only_upgrades_a_tap_that_will_lock() {
+        use ShortcutActivation::{HoldOrToggle, PushToTalk};
+        for (mode, duration, locks) in [
+            (PushToTalk, 400, false),
+            (PushToTalk, 20, false),
+            (HoldOrToggle, 300, false),
+            (HoldOrToggle, 400, false),
+            (HoldOrToggle, 299, true),
+        ] {
+            let at = Instant::now();
+            let mut state = CoordinatorState::new();
+            state.on_input(input(mode, true), at);
+            state.on_input(input(mode, false), at + ms(duration));
+            assert!(state.grace_deadline().is_some());
+            assert_eq!(state.upgrade(), locks, "{mode:?} {duration}");
+            let stop = if locks {
+                assert!(state.on_grace_expired().is_none());
+                assert!(state.is_recording_locked());
+                state.on_input(input(mode, true), at + ms(600))
+            } else {
+                state.on_grace_expired()
+            };
+            assert!(matches!(stop, Some(Effect::Stop { upgraded, .. }) if upgraded == locks));
+        }
+    }
+
+    #[test]
+    fn upgrade_is_one_way_and_scoped_to_the_current_light_take() {
+        let mut state = CoordinatorState::new();
+        let now = Instant::now();
+        assert!(!state.upgrade());
+        state.on_input(ptt_input(true), now);
+        assert!(state.upgrade());
+        assert!(!state.upgrade());
+        state.on_input(ptt_input(false), now + Duration::from_millis(150));
+        assert!(matches!(
+            state.on_grace_expired(),
+            Some(Effect::Stop { upgraded: true, .. })
+        ));
+        assert!(!state.upgrade());
+        state.on_processing_finished();
+        state.on_input(ptt_input(true), now + Duration::from_secs(1));
+        assert!(state.upgrade());
+        state.on_cancel(true);
+        assert!(!state.upgrade());
+        state.on_input(ptt_input(true), now + Duration::from_secs(2));
+        state.on_input(ptt_input(false), now + Duration::from_secs(3));
+        assert!(matches!(
+            state.on_grace_expired(),
+            Some(Effect::Stop {
+                upgraded: false,
+                ..
+            })
+        ));
+    }
+    #[test]
+    fn secure_input_after_repress_cancels_current_owner_without_resetting_duration() {
+        let at = Instant::now();
+        let again = at + Duration::from_millis(110);
+        for busy in [false, true] {
+            for drain in [false, true] {
+                let mut state = CoordinatorState::new();
+                if busy {
+                    state.stage = Stage::Processing;
+                }
+                state.on_input(ptt_input(true), at);
+                state.on_input(ptt_input(false), at + Duration::from_millis(100));
+                state.on_input(ptt_input(true), again);
+                if busy && drain {
+                    state.on_processing_finished();
+                }
+                assert!(!state.cancel_chord(at), "old press cannot own the new hold");
+                if busy && !drain {
+                    assert_eq!(state.pending_press.as_ref().unwrap().pressed_at, at);
+                    assert!(!state.cancel_chord(again));
+                    assert!(state.on_processing_finished().is_none());
+                } else {
+                    assert_eq!(state.hold.as_ref().unwrap().pressed_at, at);
+                    assert!(state.cancel_chord(again));
+                }
+                assert_eq!(state.stage, Stage::Idle);
+            }
+        }
+    }
+
+    #[test]
+    fn chord_cancels_only_the_hold_that_started_it() {
+        let now = Instant::now();
+        let mut state = CoordinatorState::new();
+        state.on_input(ptt_input(true), now);
+        assert!(!state.cancel_chord(now + Duration::from_millis(1)));
+        assert!(state.cancel_chord(now));
+        assert_eq!(state.stage, Stage::Idle);
+        let next = now + Duration::from_secs(1);
+        state.on_input(toggle_input(false), next);
+        assert!(!state.cancel_chord(next));
+        assert!(state.is_recording_locked());
+        state.on_input(toggle_input(false), next + Duration::from_secs(1));
+        let pending = next + Duration::from_secs(2);
+        state.on_input(ptt_input(true), pending);
+        assert!(!state.cancel_chord(pending));
+        assert_eq!(state.on_processing_finished(), None);
+    }
     const OTHER_BINDING: &str = "transcribe_with_post_process";
 
     /// Only one press can be pending. Once a binding has claimed it, a toggle

@@ -1,3 +1,4 @@
+import { bindingKeys } from "@/lib/utils/keyboard";
 import { DictationStatus } from "./DictationStatus";
 import { type } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
@@ -26,16 +27,11 @@ export function Dictate({
   const { models, currentModel, loading, error, loadModels } = useModelStore();
   const model = models.find((entry) => entry.id === currentModel);
   const bindings = settings?.bindings;
-  const primary = bindings?.transcribe?.current_binding;
-  const smartEnabled = settings?.post_process_enabled;
   const shortcuts = [
-    { mode: "light", keys: bindings?.transcribe_raw?.current_binding },
-    { mode: smartEnabled ? "smart" : "light", keys: primary },
+    { mode: "light", keys: bindings?.transcribe?.current_binding },
     {
       mode: "smart",
-      keys: smartEnabled
-        ? bindings?.transcribe_with_post_process?.current_binding
-        : undefined,
+      keys: bindings?.transcribe_with_post_process?.current_binding,
     },
   ] as const;
   const active = shortcuts.flatMap(({ mode, keys }) =>
@@ -105,24 +101,75 @@ export function Dictate({
   );
 }
 
+// A generic modifier shares a physical key with either side. Preserve
+// explicit sides so e.g. Left Option and Right Option remain independent.
+function shortcutParts(binding?: string) {
+  return bindingKeys(binding?.toLowerCase()).map((part) => {
+    const modifier =
+      /^(option|opt|alt|shift|control|ctrl|cmd|command|meta|super|win|windows)(?:_?(left|right))?$/.exec(
+        part,
+      );
+    if (!modifier) return { key: part, side: undefined };
+    const [, name, side] = modifier;
+    const key = name
+      .replace(/^(opt|alt)$/, "option")
+      .replace(/^control$/, "ctrl")
+      .replace(/^(command|meta|super|win|windows)$/, "cmd");
+    return { key, side };
+  });
+}
+
+function shortcutsOverlap(
+  a: ReturnType<typeof shortcutParts>,
+  b: ReturnType<typeof shortcutParts>,
+) {
+  return (
+    a.length === b.length &&
+    a.every(({ key, side }) =>
+      b.some(
+        (other) =>
+          key === other.key && (!side || !other.side || side === other.side),
+      ),
+    )
+  );
+}
+
 export function ShortcutSettings() {
   const { t } = useTranslation();
+  const os = type();
   const { settings } = useSettings();
-  const isLinux = type() === "linux";
+  const shortcuts = Object.values(settings?.bindings ?? {})
+    .map((binding) => shortcutParts(binding?.current_binding))
+    .filter((parts) => parts.length);
+  const hasConflict = shortcuts.some((shortcut, index) =>
+    shortcuts
+      .slice(index + 1)
+      .some((other) => shortcutsOverlap(shortcut, other)),
+  );
+  const supportsUpgrade =
+    os === "macos" && settings?.keyboard_implementation === "handy_keys";
   return (
     <div className="workspace-page preference-page">
       <h1>{t("workspace:shortcuts")}</h1>
+      <p className="text-sm text-ink-3">
+        {t("workspace:shortcutRoles")}{" "}
+        {supportsUpgrade && t("workspace:upgradeHint")}
+      </p>
+      {hasConflict && <p role="alert">{t("workspace:shortcutConflict")}</p>}
       <SettingsGroup>
-        {settings?.bindings?.transcribe_raw && (
-          <ShortcutInput shortcutId="transcribe_raw" grouped />
-        )}
-        <ShortcutInput shortcutId="transcribe" grouped />
-        {settings?.post_process_enabled && (
-          <ShortcutInput shortcutId="transcribe_with_post_process" grouped />
-        )}
+        <ShortcutInput
+          shortcutId="transcribe"
+          descriptionMode="inline"
+          grouped
+        />
+        <ShortcutInput
+          shortcutId="transcribe_with_post_process"
+          descriptionMode="inline"
+          grouped
+        />
         <ShortcutActivationSetting descriptionMode="tooltip" grouped={true} />
         {/* Cancel shortcut remains hidden on Linux because of dynamic shortcut instability. */}
-        {!isLinux && <ShortcutInput shortcutId="cancel" grouped={true} />}
+        {os !== "linux" && <ShortcutInput shortcutId="cancel" grouped={true} />}
       </SettingsGroup>
     </div>
   );
