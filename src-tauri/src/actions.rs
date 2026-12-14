@@ -184,9 +184,7 @@ fn is_blank_transcription(transcription: &str) -> bool {
 
 fn non_blank_post_processed_text(text: String) -> Option<String> {
     if is_blank_transcription(&text) {
-        warn!(
-            "Post-processing returned an empty response. Falling back to original transcription."
-        );
+        warn!("Post-processing returned an empty response. Keeping the input text.");
         None
     } else {
         Some(text)
@@ -560,9 +558,8 @@ async fn post_process_transcription(
         }
         Err(e) => {
             error!(
-                "LLM post-processing failed for provider '{}': {}. Falling back to original transcription.",
-                provider.id,
-                e
+                "LLM post-processing failed for provider '{}': {}. Keeping the input text.",
+                provider.id, e
             );
             PostProcessOutcome::Failed
         }
@@ -764,24 +761,30 @@ async fn process_live_output(
     mode: Cleanup,
     language: Option<&str>,
 ) -> ProcessedTranscription {
-    if mode == Cleanup::Light {
-        let final_text = cleanup_text::light_for_language(transcription, language);
-        return ProcessedTranscription {
-            post_processed_text: (final_text != transcription).then(|| final_text.clone()),
-            final_text,
-            post_process_prompt: None,
-            post_process_failed: false,
-        };
+    if mode == Cleanup::Original {
+        return process_output(settings, transcription, mode, LIVE_CLEANUP_TIMEOUT).await;
     }
-    if mode == Cleanup::Smart && !automatic_cleanup_ready(settings).await {
-        return ProcessedTranscription {
-            final_text: transcription.to_owned(),
-            post_processed_text: None,
-            post_process_prompt: None,
-            post_process_failed: true,
-        };
+    let draft = cleanup_text::light_for_language(transcription, language);
+    let mut result = ProcessedTranscription {
+        post_processed_text: (draft != transcription).then(|| draft.clone()),
+        final_text: draft,
+        post_process_prompt: None,
+        post_process_failed: false,
+    };
+    if mode == Cleanup::Smart {
+        if !automatic_cleanup_ready(settings).await {
+            result.post_process_failed = true;
+        } else {
+            let refined =
+                process_output(settings, &result.final_text, mode, LIVE_CLEANUP_TIMEOUT).await;
+            if refined.post_processed_text.is_some() {
+                return refined;
+            }
+            // A skipped question is intentional. A failed edit needs a notice.
+            result.post_process_failed = refined.post_process_failed;
+        }
     }
-    process_output(settings, transcription, mode, LIVE_CLEANUP_TIMEOUT).await
+    result
 }
 
 // File transcription and retries keep their existing explicit bypass option.
@@ -823,7 +826,7 @@ async fn process_output(
             Ok(outcome) => outcome,
             Err(_) => {
                 warn!(
-                    "Post-processing timed out after {:?}; pasting the original transcription",
+                    "Post-processing timed out after {:?}; keeping the input text",
                     cleanup_timeout
                 );
                 PostProcessOutcome::Failed
@@ -1617,18 +1620,24 @@ mod tests {
 
     /// Answers one chat completion request with `body`, and returns its URL.
     fn serve_once(body: &'static str) -> String {
+        serve_responses(vec![body])
+    }
+
+    fn serve_responses(bodies: Vec<&'static str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0; 8192];
-            let _ = stream.read(&mut request);
-            let response = format!(
+            for body in bodies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0; 8192];
+                let _ = stream.read(&mut request);
+                let response = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
-            stream.write_all(response.as_bytes()).unwrap();
+                stream.write_all(response.as_bytes()).unwrap();
+            }
         });
         format!("http://{address}")
     }
@@ -1765,8 +1774,48 @@ mod tests {
             None,
         ));
         assert!(smart.post_process_failed);
-        assert_eq!(smart.final_text, "we was late");
+        assert_eq!(smart.final_text, "We were late.");
         assert!(!settings.post_process_enabled);
+    }
+
+    #[test]
+    fn grammar_live_smart() {
+        let mut offline = get_default_settings();
+        offline.post_process_models.clear();
+        let run = |settings: &AppSettings, text: &str| {
+            tauri::async_runtime::block_on(super::process_live_output(
+                settings,
+                text,
+                super::Cleanup::Smart,
+                Some("en"),
+            ))
+        };
+        let result = run(&offline, "I didn't went there");
+        assert!(result.post_process_failed);
+        assert_eq!(result.final_text, "I didn't go there.");
+        assert_eq!(
+            result.post_processed_text.as_deref(),
+            Some("I didn't go there.")
+        );
+        let ready = r#"{"data":[{"id":"model"}]}"#;
+        let settings = post_process_settings(&serve_responses(vec![
+            ready,
+            r#"{"choices":[{"message":{"content":"I went there."}}]}"#,
+        ]));
+
+        let rejected = run(&settings, "I didn't went there");
+        assert!(rejected.post_process_failed);
+        assert_eq!(rejected.final_text, "I didn't go there.");
+        let fragment = run(&post_process_settings(&serve_once(ready)), "Didn't went.");
+        assert_eq!(fragment.final_text, "Didn't go.");
+        assert!(!fragment.post_process_failed);
+        let ok = post_process_settings(&serve_responses(vec![
+            ready,
+            r#"{"choices":[{"message":{"content":"I didn't go there."}}]}"#,
+        ]));
+        let refined = run(&ok, "Um, I didn't went there.");
+        assert!(!refined.post_process_failed);
+        assert_eq!(refined.final_text, "I didn't go there.");
     }
 
     #[test]

@@ -23,6 +23,42 @@ pub(crate) fn light_for_language(text: &str, language: Option<&str>) -> String {
     light(text)
 }
 
+// Restrict changes to unambiguous verb forms after a negative auxiliary.
+// Do not stem arbitrary words or change capitalized names.
+fn base_verb(word: &str) -> &str {
+    match word {
+        "went" | "gone" => "go",
+        "saw" | "seen" => "see",
+        "did" | "done" => "do",
+        "had" => "have",
+        "ate" | "eaten" => "eat",
+        "took" | "taken" => "take",
+        "came" => "come",
+        "knew" | "known" => "know",
+        "made" => "make",
+        "got" | "gotten" => "get",
+        "said" => "say",
+        "gave" | "given" => "give",
+        "wrote" | "written" => "write",
+        "bought" => "buy",
+        "brought" => "bring",
+        "thought" => "think",
+        "spoke" | "spoken" => "speak",
+        "told" => "tell",
+        "sent" => "send",
+        "finished" => "finish",
+        "completed" => "complete",
+        "worked" => "work",
+        "wanted" => "want",
+        "needed" => "need",
+        _ => word,
+    }
+}
+
+fn negative_did(word: &str) -> bool {
+    word.eq_ignore_ascii_case("didn't") || word.eq_ignore_ascii_case("didn’t")
+}
+
 fn light(text: &str) -> String {
     let mut words = text.split_whitespace();
     let first = words.next().unwrap_or_default().to_ascii_lowercase();
@@ -42,53 +78,79 @@ fn light(text: &str) -> String {
             first.as_str(),
             "what" | "when" | "where" | "why" | "who" | "how" | "which"
         )
-        || !text.split_whitespace().any(|w| {
-            matches!(
-                w.to_ascii_lowercase().as_str(),
-                "i" | "we"
-                    | "you"
-                    | "they"
-                    | "she"
-                    | "he"
-                    | "it"
-                    | "the"
-                    | "and"
-                    | "because"
-                    | "this"
-                    | "that"
-                    | "is"
-                    | "are"
-                    | "hello"
-                    | "please"
-                    | "thanks"
-            )
-        })
+        || !(negative_did(&first)
+            || (first == "did" && words.clone().next() == Some("not"))
+            || text.split_whitespace().any(|w| {
+                matches!(
+                    w.to_ascii_lowercase().as_str(),
+                    "i" | "we"
+                        | "you"
+                        | "they"
+                        | "she"
+                        | "he"
+                        | "it"
+                        | "the"
+                        | "and"
+                        | "because"
+                        | "this"
+                        | "that"
+                        | "is"
+                        | "are"
+                        | "hello"
+                        | "please"
+                        | "thanks"
+                )
+            }))
     {
         return text.to_owned();
     }
 
     let mut out = String::with_capacity(text.len() + 1);
     let mut previous = "";
-    for token in text.split_inclusive(' ') {
+    let mut before = "";
+    let mut tokens = text.split_inclusive(' ').peekable();
+    while let Some(token) = tokens.next() {
         let word = token.trim_end();
         if matches!(word, "the" | "because" | "and" | "to" | "of")
             && previous.eq_ignore_ascii_case(word)
         {
             continue;
         }
-        let corrected = match word {
+        let stem = word.trim_end_matches(['.', ',', '?', '!', ';', ':']);
+        let next = tokens.peek().copied().unwrap_or_default().trim_end();
+        if word == "like"
+            && matches!(before, "I" | "i" | "we" | "We")
+            && matches!(previous, "was" | "were")
+            && next == "thinking"
+        {
+            continue;
+        }
+        // Only change subject agreement at the start of a statement.
+        // “Can she have” and “I suggest she have” must stay intact.
+        let singular =
+            before.is_empty() && matches!(previous, "He" | "he" | "She" | "she" | "It" | "it");
+        let corrected = match stem {
             "i" => "I",
             "was" if matches!(previous, "we" | "We" | "they" | "They" | "you" | "You") => "were",
-            _ => word,
+            "don't" if singular => "doesn't",
+            "don’t" if singular => "doesn’t",
+            "have" if singular => "has",
+            _ if negative_did(previous)
+                || (before.eq_ignore_ascii_case("did") && previous == "not") =>
+            {
+                base_verb(stem)
+            }
+            _ => stem,
         };
         let start = out.len();
         out.push_str(corrected);
-        if start == 0 && word.chars().all(|ch| ch.is_ascii_lowercase()) {
+        if start == 0 && (negative_did(stem) || stem.chars().all(|ch| ch.is_ascii_lowercase())) {
             if let Some(first) = out.get_mut(..1) {
                 first.make_ascii_uppercase();
             }
         }
-        out.push_str(&token[word.len()..]);
+        out.push_str(&token[stem.len()..]);
+        before = previous;
         previous = word;
     }
     if out.ends_with(|c: char| c.is_ascii_alphanumeric()) {
@@ -199,6 +261,36 @@ pub(crate) fn preserves_details(original: &str, edit: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grammar_live_english() {
+        for (input, expected) in [
+            ("I didn't went there", "I didn't go there."),
+            ("didn’t went", "Didn’t go."),
+            ("Didn't went.", "Didn't go."),
+            ("did not went", "Did not go."),
+            ("It was like thinking aloud.", "It was like thinking aloud."),
+            ("They did not saw it!", "They did not see it!"),
+            ("he don't know", "He doesn't know."),
+            ("She have completed it", "She has completed it."),
+            ("Does she have time?", "Does she have time?"),
+            ("Can he have it?", "Can he have it?"),
+            ("I suggest she have it.", "I suggest she have it."),
+            (
+                "I was like thinking maybe we should go",
+                "I was thinking maybe we should go.",
+            ),
+            ("I like thinking", "I like thinking."),
+            ("git commit -m I didn't went", "git commit -m I didn't went"),
+            ("I didn't read it.", "I didn't read it."),
+        ] {
+            assert_eq!(light(input), expected, "{input}");
+        }
+        assert_eq!(
+            light_for_language("I didn't went", Some("fr")),
+            "I didn't went"
+        );
+    }
 
     #[test]
     fn light_touches_up_prose_without_rewriting_corrections() {
