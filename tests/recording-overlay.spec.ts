@@ -85,7 +85,7 @@ for (const state of ["recording", "streaming"] as const) {
     });
     await openOverlay(page);
     await emit(page, "show-overlay", { state, withAi: true, position: "top" });
-    await expect(page.getByRole("status")).toHaveText("SMART Starting…");
+    await expect(page.getByRole("status")).toHaveText("SMART");
     await expect(page.locator(".scard")).toBeVisible();
     await expect(page.locator(".ov-stage")).toHaveClass(/\btop\b/);
     await expect(page.locator(".stimer")).toHaveCount(0);

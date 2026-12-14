@@ -1,17 +1,14 @@
-/* Hallmark · Ribbon · app · recording overlay · live microphone waveform */
-/* Critique · keep phase text legible beside the meter within the native footprint. */
-@import "../styles/theme.css";
-
+/* Voice score uses the same high-contrast recording band over any desktop. */
 :root {
   --s-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --s-surface: var(--instrument-surface);
+  --s-surface: #142f3d;
   --s-mask: linear-gradient(to bottom, transparent 0, #000 18px);
-  --s-accent: var(--instrument-accent);
-  --s-accent-soft: var(--instrument-accent-fill);
-  --s-muted: var(--instrument-muted);
-  --s-border: var(--instrument-line);
-  --s-hair: var(--instrument-background);
-  --s-text: var(--instrument-text);
+  --s-accent: #5fe8c6;
+  --s-accent-soft: #205054;
+  --s-muted: #c3d8df;
+  --s-border: #47616d;
+  --s-hair: #294654;
+  --s-text: #f7fcff;
   /* Card geometry — single source of truth for the visible overlay sizes. The
      native overlay window (overlay.rs) is sized from these: it must be at least
      the card's max footprint (--ov-rest-w for compact, --ov-open-w for Live),
@@ -132,12 +129,16 @@ body {
 }
 
 .scard.mode-smart {
-  --s-accent: var(--instrument-smart);
-  --s-accent-soft: var(--instrument-smart-fill);
+  --s-accent: #dbbcff;
+  --s-accent-soft: #3a2a4c;
 }
 
-.scard:is(.mode-light, .mode-smart) {
-  background: linear-gradient(105deg, var(--s-accent-soft) 65%, var(--s-surface))
+.scard.mode-light {
+  background-image: linear-gradient(105deg, #104e3c 65%, var(--s-surface));
+  border-color: var(--s-accent);
+}
+.scard.mode-smart {
+  background: linear-gradient(105deg, #50287a 65%, var(--s-surface))
     var(--s-accent-soft);
   border-color: var(--s-accent);
 }
@@ -150,10 +151,12 @@ body {
   border-radius: 16px;
 }
 .scard.level-error {
-  --notice: var(--color-error);
+  border-color: var(--notice);
+  --notice: #ff9e99;
 }
 .scard.level-warning {
-  --notice: var(--color-warning);
+  border-color: var(--notice);
+  --notice: #ffd18c;
 }
 .sbase.snotice {
   grid-template-columns: auto minmax(0, max-content);
@@ -162,6 +165,7 @@ body {
   padding: 0 13px;
 }
 .nglyph {
+  --color-background: var(--s-surface);
   display: block;
   width: 16px;
   height: 16px;
@@ -276,8 +280,21 @@ body {
 }
 .sbase.slistening {
   padding-inline-start: 8px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  /* Keep the meter and cancel target still when the clock arrives. */
+  grid-template-columns: minmax(0, 1fr) auto 86px;
   gap: 3px;
+}
+@keyframes mic-ready {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.sready,
+.stimer {
+  animation: mic-ready 120ms ease-out;
 }
 .smode {
   display: inline-block;
@@ -285,7 +302,7 @@ body {
   margin-inline-end: 2px;
   border-radius: 7px;
   background: var(--s-accent);
-  color: var(--instrument-action-text);
+  color: #0b1a23;
   font-size: 11px;
   line-height: 14px;
   font-weight: 800;
@@ -307,16 +324,14 @@ body {
 .stimer strong {
   font-size: 16px;
   font-weight: 800;
-  color: var(--s-text);
+  color: var(--s-accent);
 }
 .stimer-fraction {
   font-size: 10px;
   font-weight: 600;
 }
 
-/* Waveform — reactive only after the first microphone callback. While arming,
-   a muted travelling pulse acknowledges the shortcut without pretending that
-   audio levels are already being received. */
+/* Only real samples drive the meter. */
 .swave {
   display: flex;
   align-items: center;
@@ -333,40 +348,19 @@ body {
   transition: opacity 180ms ease;
 }
 .swave.arming i {
-  height: 6px !important;
-  opacity: 0.35;
-  animation: swave-arming 900ms ease-in-out infinite;
+  height: 3px !important;
+  opacity: 0.55;
 }
-.swave.arming i:nth-child(2),
-.swave.arming i:nth-child(8) {
-  animation-delay: 75ms;
+.sbase.cancelling {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-.swave.arming i:nth-child(3),
-.swave.arming i:nth-child(7) {
-  animation-delay: 150ms;
-}
-.swave.arming i:nth-child(4),
-.swave.arming i:nth-child(6) {
-  animation-delay: 225ms;
-}
-.swave.arming i:nth-child(5) {
-  animation-delay: 300ms;
-}
-@keyframes swave-arming {
-  0%,
-  100% {
-    transform: scaleY(0.55);
-    opacity: 0.25;
-  }
-  50% {
-    transform: scaleY(1.5);
-    opacity: 0.7;
-  }
+.sbase.cancelling .swork-label {
+  color: #ffd18c;
 }
 .sx {
   width: 32px;
   height: 32px;
-  border-radius: 12px;
+  border-radius: 50%;
   flex: none;
   padding: 0;
   border: 0;

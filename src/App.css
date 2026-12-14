@@ -1,5 +1,3 @@
-/* Hallmark · redesign · full · app · Ribbon 1/3 · atmospheric · signature: shortcuts over a writing surface */
-/* Critique · Keep focus and active state distinct and give the editor the available height. */
 /* Scope class detection to src/: scanning the project root walks Rust build
    output and made the first dev CSS compile take ~16s. */
 @import "tailwindcss" source(".");
@@ -440,86 +438,172 @@ body:has(.instrument-workspace),
 }
 
 .workspace-page.dictate-workspace {
-  justify-items: center;
-  text-align: center;
+  --voice-inset: clamp(24px, 6vw, 88px);
+  width: 100%;
+  flex: 1;
   gap: 0;
-  padding: 24px 0;
   overflow-wrap: anywhere;
+  align-content: start;
 }
 .dictate-status-strip {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
   min-width: 0;
 }
-.dictate-readiness {
+.voice-band {
   display: grid;
-  justify-items: center;
-  gap: 14px;
-  font-size: clamp(1.6rem, 3vw, 2rem);
-  font-weight: 650;
-  line-height: 1.2;
-  letter-spacing: -0.035em;
-  color: var(--instrument-text);
+  grid-template-columns: minmax(0, 1fr) 50%;
+  padding-block: 18px;
+  padding-inline: var(--voice-inset) 0;
+  align-items: center;
+  background: #142f3d;
+  color: white;
+  min-height: clamp(210px, 38vh, 380px);
 }
-.dictate-readiness svg {
-  color: var(--instrument-muted);
+.voice-wave {
+  width: 100%;
+  max-height: 32vh;
+  fill: #69e3bb;
 }
-.dictate-readiness[data-ready="true"] svg {
-  color: var(--instrument-success);
+.voice-band[data-phase="listening"] .voice-wave rect {
+  transition:
+    height 85ms ease-out,
+    y 85ms ease-out;
 }
-.dictate-hint {
-  color: var(--instrument-muted);
-  font-size: 0.98rem;
+.voice-band[data-phase="processing"] .voice-wave {
+  fill: #acc8ff;
+}
+.voice-band:has([data-ready="false"]) .voice-wave {
+  opacity: 0.26;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-band[data-phase="listening"] .voice-wave rect {
+    transition: none;
+  }
+}
+.dictate-readiness {
+  display: block;
+  font-size: clamp(2rem, 4.55vw, 3.5rem);
+  font-weight: 730;
+  line-height: 1.12;
+  letter-spacing: -0.038em;
   text-wrap: balance;
 }
+.dictate-hint {
+  margin-top: 14px;
+  max-width: 34ch;
+  font-size: clamp(1rem, 1.9vw, 1.2rem);
+  line-height: 1.5;
+  color: #c6dadd;
+}
 .dictate-keybar {
-  display: grid;
-  grid-template-columns: fit-content(12rem) minmax(0, auto);
-  gap: 12px 18px;
-  max-width: 100%;
-  text-align: start;
-  color: var(--instrument-text);
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-.dictate-keybar[hidden] {
-  display: none;
-}
-.dictate-keybar[data-preview="true"]:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  color: var(--instrument-muted);
-}
-.dictate-keybar:not(:empty) {
-  margin-top: 18px;
-}
-.dictate-lead:not(:empty) {
-  margin-top: 28px;
+  padding: clamp(12px, 3.5vh, 32px) var(--voice-inset);
 }
 .dictate-keybar > span {
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
   align-items: center;
+  gap: 12px;
+  min-height: clamp(84px, 16vh, 126px);
+  padding-block: 12px;
 }
-.dictate-keybar [data-mode="light"] {
+.dictate-keybar > span + span {
+  border-top: 1px solid var(--instrument-line);
+}
+.voice-mode {
+  font-size: 1.375rem;
+  font-weight: 680;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+.dictate-keybar [data-mode="light"] .voice-mode {
   color: var(--instrument-accent);
 }
-.dictate-keybar [data-mode="smart"] {
+.dictate-keybar [data-mode="smart"] .voice-mode {
   color: var(--instrument-smart);
 }
+.voice-mode small {
+  display: block;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  font-weight: 450;
+  letter-spacing: normal;
+  color: var(--instrument-muted);
+  margin-top: 5px;
+}
 .dictate-keybar kbd {
-  justify-self: start;
-  max-width: 100%;
-  font: inherit;
-  font-weight: 600;
+  text-align: end;
+  font-family: inherit;
+  line-height: 1.4;
+  background: var(--instrument-panel);
+}
+.dictate-keybar kbd b {
+  display: inline-block;
   background: var(--instrument-surface);
   border: 1px solid var(--instrument-line);
-  border-radius: 7px;
-  padding: 5px 10px;
-  box-shadow: 0 1px 2px var(--instrument-line);
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-weight: 620;
+  line-height: 1.3;
+  box-shadow: 0 2px 3px #10263218;
+}
+.dictate-keybar[data-preview="true"] {
+  display: flex;
+  gap: 18px;
+}
+.dictate-keybar[data-preview="true"][hidden] {
+  display: none;
+}
+.dictate-keybar[data-preview="true"] > span {
+  display: block;
+  min-height: 0;
+  border: 0;
+}
+.dictate-lead:not(:empty) {
+  padding: 24px var(--voice-inset);
+}
+.instrument-workspace > footer {
+  padding-inline: clamp(4px, 4vw, 72px);
+  padding-top: 17px;
+  min-height: 56px;
+}
+@media (max-width: 959px) {
+  .workspace.instrument-workspace > .workspace-header {
+    background: var(--instrument-panel);
+    padding: 0 4%;
+    min-height: 70px;
+    border: 0;
+  }
+  .instrument-workspace .workspace-brand {
+    font-size: 1.1rem;
+    letter-spacing: -0.035em;
+  }
+  .workspace-nav .workspace-link svg {
+    display: none;
+  }
+  .instrument-workspace .workspace-nav .workspace-link {
+    border-radius: 0;
+    min-height: clamp(46px, 11.6vh, 70px);
+    color: var(--instrument-text);
+  }
+  .instrument-workspace .workspace-nav .workspace-link[aria-current] {
+    color: var(--instrument-accent);
+    box-shadow: inset 0 -3px currentColor;
+    background: transparent;
+  }
+}
+@media (max-width: 620px) {
+  .voice-band {
+    grid-template-columns: 1fr;
+    padding-inline: 24px;
+  }
+  .voice-wave {
+    max-height: 72px;
+  }
+  .dictate-keybar > span {
+    grid-template-columns: 1fr;
+  }
+  .dictate-keybar kbd {
+    text-align: start;
+  }
 }
 .preference-page {
   padding-top: 0.65rem;
@@ -892,4 +976,25 @@ body {
   .workspace-page:not(.dictate-workspace) {
     padding-top: 20px;
   }
+}
+@media (max-width: 800px) {
+  .voice-band {
+    min-height: 190px;
+  }
+  .dictate-keybar {
+    padding-block: 12px;
+  }
+  .dictate-keybar > span {
+    min-height: 82px;
+  }
+  .dictate-keybar kbd b {
+    padding: 7px 9px;
+  }
+}
+
+.voice-band[data-phase="failed"] .voice-wave {
+  fill: #ffb197;
+}
+.workspace-nav .workspace-link:focus-visible {
+  outline-offset: -4px;
 }

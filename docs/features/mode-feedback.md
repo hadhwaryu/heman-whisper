@@ -7,3 +7,5 @@ Approved follow-up to cleanup modes.
 3. Configure Left Option and Left Command on the requested Mac. Retain Shift upgrade and existing defaults for other profiles. Check persisted shortcuts after restart.
 
 Only existing local key states and overlay events are used. No new secrets, network calls or recording behavior. Manually check both shortcuts and Command+C on Mac.
+
+4. Keep the badge and meter stationary from key press through the first audio callback. Do not flash a startup message or close the preview between recognition of the gesture and capture. Verify both tap and hold and both overlay sizes.

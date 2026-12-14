@@ -1669,10 +1669,7 @@ mod tests {
     #[test]
     fn embedded_question_with_named_subject_rejects_answer() {
         assert_eq!(
-            super::validated_cleanup(
-                "I see does Temporal support retries",
-                "Temporal supports retries.".into()
-            ),
+            super::validated_cleanup("I see does Maya play chess", "Maya plays chess.".into()),
             PostProcessOutcome::Failed
         );
     }
@@ -1680,27 +1677,27 @@ mod tests {
     #[test]
     fn unpunctuated_questions_reject_answers_but_allow_cleanup() {
         for (spoken, clean) in [
-            ("Um can you explain Temporal", "Can you explain Temporal?"),
-            ("how how does Temporal work", "How does Temporal work?"),
-            ("Is Temporal running", "Is Temporal running?"),
-            ("what is Temporal", "What is Temporal?"),
+            ("Um can you explain chess", "Can you explain chess?"),
+            ("how how does chess work", "How does chess work?"),
+            ("Is Maya running", "Is Maya running?"),
+            ("what is chess", "What is chess?"),
             (
-                "I see can you explain Temporal",
-                "I see, can you explain Temporal?",
+                "I see can you explain chess",
+                "I see, can you explain chess?",
             ),
             (
-                "Just checking does it run Temporal",
-                "Just checking, does it run Temporal?",
+                "Just checking does Maya play chess",
+                "Just checking, does Maya play chess?",
             ),
-            ("So how does Temporal work", "So how does Temporal work?"),
+            ("So how does chess work", "So how does chess work?"),
             (
-                "I see. Can you explain Temporal",
-                "I see. Can you explain Temporal?",
+                "I see. Can you explain chess",
+                "I see. Can you explain chess?",
             ),
-            ("Well, what is Temporal", "Well, what is Temporal?"),
+            ("Well, what is chess", "Well, what is chess?"),
         ] {
             assert_eq!(
-                super::validated_cleanup(spoken, "Temporal runs workflows.".into()),
+                super::validated_cleanup(spoken, "Chess is a board game.".into()),
                 PostProcessOutcome::Failed
             );
             assert_eq!(

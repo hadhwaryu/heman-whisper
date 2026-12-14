@@ -129,7 +129,7 @@ async function mockDesktop(
                               ? "shift+ctrl+space"
                               : mode === "smart" || mode === "both"
                                 ? os === "macos"
-                                  ? "option+shift"
+                                  ? "option+command"
                                   : "ctrl+alt+space"
                                 : "",
                     },
@@ -482,8 +482,8 @@ test("green brand renders in the browser and in both appearances", async ({
     .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
     .toBe(1024);
   for (const [mode, accent] of [
-    ["light", "#216646"],
-    ["dark", "#a1dbba"],
+    ["light", "#006951"],
+    ["dark", "#69e3bb"],
   ]) {
     await page
       .locator("html")
@@ -689,7 +689,7 @@ test("dark workspace keeps long RTL navigation reachable", async ({ page }) => {
   await expect(page.locator(".dictate-keybar kbd").first()).toBeVisible();
   await expect(page.locator(".dictate-keybar kbd").first()).toHaveCSS(
     "background-color",
-    "rgb(29, 40, 38)",
+    "rgb(16, 35, 45)",
   );
   await page.setViewportSize({ width: 720, height: 600 });
   await page
@@ -892,7 +892,7 @@ test("Mac shortcut labels fit on one line at the default size", async ({
   for (const row of await rows.all()) {
     const lines = await row.evaluate((el) => {
       const range = document.createRange();
-      range.selectNodeContents(el.firstChild!);
+      range.selectNodeContents(el.querySelector(".voice-mode")!.firstChild!);
       return range.getClientRects().length;
     });
     expect(lines).toBe(1);
@@ -943,4 +943,82 @@ test("Dictate keeps history status in the footer without moving readiness", asyn
     .getByRole("button", { name: "Vocabulary", exact: true })
     .click({ timeout: 1500 });
   await expect(page.getByText("History off", { exact: true })).toHaveCount(0);
+});
+test("Mac Voice score shows Light before Smart and the bound modifiers", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto("/");
+  await expect(page.getByText("Ready to dictate")).toBeVisible();
+  const rows = page
+    .getByRole("group", { name: "Dictation shortcuts" })
+    .locator(":scope > span");
+  await expect(rows.first()).toContainText("Light");
+  await expect(rows.first().locator("kbd")).toHaveText("Option");
+  await expect(rows.last()).toContainText("Smart");
+  await expect(rows.last().locator("kbd")).toHaveText("Option + Command");
+  await expect(page.locator(".voice-wave")).toBeVisible();
+  await expect(rows.last()).toBeInViewport({ ratio: 1 });
+});
+
+test("Voice score follows live levels and reports cancellation and failure", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "linux", false, true);
+  await page.addInitScript(() => {
+    const api = (window as any).__TAURI_INTERNALS__;
+    if (!api) return;
+    const invoke = api.invoke;
+    const callbacks = new Map<number, (event: unknown) => void>();
+    const handlers = new Map<string, number>();
+    let id = 0;
+    api.transformCallback = (fn: (event: unknown) => void) => {
+      callbacks.set(++id, fn);
+      return id;
+    };
+    api.invoke = (cmd: string, args: any) => {
+      if (cmd === "plugin:event|listen") {
+        handlers.set(args.event, args.handler);
+        return Promise.resolve(args.handler);
+      }
+      return invoke(cmd, args);
+    };
+    (window as any).sendVoice = (event: string, payload: unknown) =>
+      callbacks.get(handlers.get(event)!)?.({ payload, event });
+  });
+  await page.goto("/");
+  const status = page.locator(".dictate-readiness");
+  await expect(status).toHaveText("Ready to dictate");
+  const phase = (phase: string) =>
+    page.evaluate(
+      (value) =>
+        (window as any).sendVoice("recording-state-event", { phase: value }),
+      phase,
+    );
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  await phase("started");
+  await page.getByRole("button", { name: "Dictate", exact: true }).click();
+  await expect(status).toHaveText("Listening");
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        (window as any).sendVoice("mic-level", Array(16).fill(0.5));
+        return document
+          .querySelector(".voice-wave rect")
+          ?.getAttribute("height");
+      }),
+    )
+    .toBe("91");
+  await phase("cancelled");
+  await expect(status).toHaveText("Recording cancelled");
+  await phase("stopped");
+  await expect(status).toHaveAttribute("data-phase", "processing");
+  await page.evaluate(() =>
+    (window as any).sendVoice("transcription-complete-event", {
+      outcome: "failed",
+    }),
+  );
+  await expect(status).toHaveText("Dictation failed", { timeout: 1200 });
 });

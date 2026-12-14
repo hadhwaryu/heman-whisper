@@ -39,7 +39,7 @@ export const FileDropOverlay: React.FC<FileDropOverlayProps> = ({
   if (!dragging) return null;
 
   return (
-    <div className="fixed inset-0 z-50 p-3 bg-background/85 pointer-events-none">
+    <div className="voice-file-drop fixed inset-0 z-50 p-3 bg-background/85 pointer-events-none">
       <div className="h-full w-full flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-logo-primary text-center">
         <HandyHand width={44} height={47} />
         <p className="text-base font-semibold">

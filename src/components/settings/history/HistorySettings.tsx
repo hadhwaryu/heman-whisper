@@ -12,6 +12,7 @@ import {
   Copy,
   FileAudio,
   FilePlus,
+  History,
   FolderOpen,
   RotateCcw,
   Star,
@@ -326,6 +327,7 @@ export const HistorySettings: React.FC = () => {
   } else if (entries.length === 0 && reads.length === 0) {
     content = !loadError && (
       <div className="history-state">
+        <History size={26} aria-hidden="true" />
         {historyOff ? t("workspace:historyOff") : t("workspace:historyEmpty")}
       </div>
     );
@@ -378,9 +380,6 @@ export const HistorySettings: React.FC = () => {
         </div>
       </header>
       <HistoryControls onLimitChanged={() => void loadPage()} />
-      {historyOff && (
-        <p className="history-policy">{t("workspace:historyOffDescription")}</p>
-      )}
       <section
         className="history-list"
         aria-label={t("settings.history.title")}
@@ -501,6 +500,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       <div className="history-record-header">
         <div className="flex items-center gap-2 min-w-0">
           <p className="history-date">{formattedDate}</p>
+          <span role="status" className="history-copy-status">
+            {showCopied && t("settings.debug.liveLogs.copied")}
+          </span>
           {entry.source_name && (
             <span
               className="flex items-center gap-1 min-w-0 text-sm text-ink-3"

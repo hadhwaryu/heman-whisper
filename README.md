@@ -8,9 +8,9 @@ Hold <kbd>Option</kbd>, speak, then release to insert text at your cursor.<br>
 
 ![Dictate with Light and Smart Cleanup](docs/images/dictate-light.png)
 
-[Earlier captioned tour (MP4)](docs/images/tour/dictation.mp4) · [Current shortcuts](#try-your-first-dictation) · [Interactive demo](https://hadhwaryu.github.io/heman-whisper/)
+[24-second captioned tour (MP4)](docs/images/tour/dictation.mp4) · [Current shortcuts](#try-your-first-dictation) · [Interactive demo](https://hadhwaryu.github.io/heman-whisper/)
 
-The video shows an earlier version with different shortcuts and labels.
+The tour shows the app interface with simulated recording and text insertion.
 
 ## Getting started
 
@@ -43,7 +43,7 @@ The last command opens the local debug app using Cargo’s default build folder.
 | Tap to toggle | Tap once | Tap again |
 | Hold to talk | Hold while speaking | Release |
 
-Start with **Option** for Light Cleanup or **Shift + Option** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
+Start with **Option** for Light Cleanup or **Option + Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
 
 Existing installations may have custom bindings. A saved Smart shortcut takes priority over a former Raw shortcut. If only a Raw shortcut was customized, it now starts Smart Cleanup.
 
@@ -66,21 +66,27 @@ The default macOS shortcut handler watches modifier changes locally. Press Shift
 
 ## Dictation preview
 
-**Raw** keeps the speech recognizer’s wording. **Smart** can remove repeated words and fix grammar. Here’s an illustrative example.
+Say “Lunch on Tuesday, actually no, Wednesday at three.” Here’s how the two modes can handle the correction.
 
-| Mode | Result |
-| --- | --- |
-| Raw | Can you, can you move lunch to Friday, not Thursday? |
-| Smart | Can you move lunch to Friday, not Thursday? |
+| Mode | Shortcut | Example result |
+| --- | --- | --- |
+| Light Cleanup | Option | Lunch on Tuesday, actually no, Wednesday at three. |
+| Smart Cleanup | Option + Command | Lunch on Wednesday at three. |
+
+Light keeps the spoken correction. Smart can apply it. Review dates, names and numbers before sending.
 
 <details>
-<summary>See the Raw and Smart comparison</summary>
+<summary>See the comparison and recording indicators</summary>
 
-![Smart removes the repeated “Can you” and keeps “Friday, not Thursday.”](docs/images/tour/comparison.png)
+![Light keeps both days and Smart keeps Wednesday](docs/images/tour/comparison.png)
+
+![Listening in Light mode](docs/images/tour/listening.png)
+
+![Cleaning up the dictation](docs/images/tour/processing.png)
 
 </details>
 
-Check names, numbers and words like “not.” Cleanup can change emphasis or remove uncertainty. Use Raw when the exact wording matters.
+A green **LIGHT** or purple **SMART** badge appears first. Start speaking when **Listening** appears beside it. After you stop, the app shows **Cleaning up…** for Light or **Refining…** for Smart. Add recurring names in **Vocabulary** to give supported speech models hints in either mode.
 
 ### Optional Smart cleanup
 
@@ -92,28 +98,7 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M
 
 The default endpoint is `http://127.0.0.1:11434/v1`. Light Cleanup works without Ollama. Its grammar rules target English prose. It leaves explicitly detected non-English text unchanged.
 
-## Dictation preview
-
-The mode badge appears with **Starting…** while the shortcut and microphone are getting ready. Wait for **Listening** before speaking. The green **LIGHT Listening** indicator means the app will tidy your wording locally without a language model. Purple **SMART Listening** means the local model can also resolve spoken corrections and reorganize the draft. During cleanup you’ll see **Cleaning up…** or **Refining…** respectively. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
-
-For example, say “Schedule the meeting for Tuesday, actually no, Wednesday at three.”
-Try the same shortcut in TextEdit and say “Can you, can you move lunch to Friday, not Thursday?” With the default settings, Auto Dictation checks for the local model and can remove the repeated opening.
-
-| Mode | Example output |
-| --- | --- |
-| **Light Cleanup** | Schedule the meeting for Tuesday, actually no, Wednesday at three. |
-| **Smart Cleanup** | Schedule the meeting for Wednesday at three. |
-
-Light keeps the spoken correction. Smart can act on it. Review dates, names and numbers before sending.
-
-<details>
-<summary>Timing and limitations</summary>
-
-In a previous synthetic benchmark using Whisper and Qwen3 4B, cleanup took 2.50 seconds on a cold request. The median across ten warm requests was 264 ms. These measurements cover only the cleanup step.
-
-In other trials, Smart sometimes removed emphasis or uncertainty. Choose Light when those details matter. See the [cleanup evaluation](docs/plans/smart-cleanup.md).
-
-</details>
+Smart can change emphasis or uncertainty. Choose Light when those details matter. See the [cleanup evaluation](docs/plans/smart-cleanup.md).
 
 ## Privacy and permissions
 

@@ -64,6 +64,13 @@ test("Vocabulary validates, saves, and removes normalized phrases", async ({
   expect(target?.height).toBeGreaterThanOrEqual(44);
   await expect(field).toHaveValue("");
 
+  await field.fill(" Project  Aurora ");
+  await field.press("Enter");
+  await expect(field).toHaveAccessibleDescription(/already exists/);
+  await expect(remove).toHaveCount(1);
+  await field.fill("Another name");
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
+
   await page.reload();
   await vocabulary.click();
   await expect(remove).toBeVisible();
