@@ -26,6 +26,7 @@ struct Gesture {
     id: &'static str,
     release: Modifiers,
     pressed: Instant,
+    selected_at: Instant,
     started: bool,
     hold_after: Option<Duration>,
     alias: Option<Modifiers>,
@@ -72,7 +73,7 @@ impl ModifierShortcuts {
     }
 
     pub(super) fn arm_new_gesture(&mut self, app: &AppHandle, now: Instant) {
-        if !self.gesture.as_ref().is_some_and(|g| g.pressed == now) {
+        if !self.gesture.as_ref().is_some_and(|g| g.selected_at == now) {
             return;
         }
         let settings = get_settings(app);
@@ -133,7 +134,7 @@ impl ModifierShortcuts {
                 .changed_modifier
                 .is_some_and(|m| m.intersects(Modifiers::SHIFT));
         // Ignore further presses until the typing chord has fully ended.
-        // A nonmodifier Light hotkey is owned by the separate hotkey manager,
+        // A nonmodifier Light hotkey is owned by the physical key handler,
         // so let Shift upgrade that take without arming a new gesture.
         if self.typing_chord {
             self.typing_chord = !event.modifiers.is_empty();
@@ -189,10 +190,18 @@ impl ModifierShortcuts {
             } else {
                 mods
             };
+            // Adding Shift changes the mode, not the start of the hold.
+            // Keep selection time separate for conflict and activation checks.
+            let pressed = self
+                .gesture
+                .as_ref()
+                .filter(|g| g.id == LIGHT && id == SMART && shift && g.release.intersects(release))
+                .map_or(now, |g| g.pressed);
             self.gesture = Some(Gesture {
                 id,
                 release,
-                pressed: now,
+                pressed,
+                selected_at: now,
                 started: false,
                 hold_after: None,
                 alias,
@@ -367,6 +376,32 @@ mod tests {
             ),
             Some(Action::Upgrade)
         );
+    }
+
+    #[test]
+    fn pending_shift_upgrade_preserves_original_hold_threshold() {
+        let at = Instant::now();
+        let delay = Duration::from_millis;
+        let opt = M::OPT_LEFT;
+        let shift = M::SHIFT_RIGHT;
+        for custom in [false, true] {
+            let mut keys = defaults();
+            if custom {
+                keys.unregister(SMART);
+                keys.register(SMART, "f14");
+            }
+            keys.input(event(opt, opt, true), at);
+            keys.arm(ShortcutActivation::HoldOrToggle, delay(300), false, None);
+            keys.input(event(opt | shift, shift, true), at + delay(250));
+            keys.arm(ShortcutActivation::HoldOrToggle, delay(300), false, None);
+            assert_eq!(keys.flush(at + delay(299)), None);
+            assert_eq!(keys.flush(at + delay(300)), Some(Action::Down(SMART, at)));
+            assert_eq!(keys.input(event(opt, shift, false), at + delay(350)), None);
+            assert_eq!(
+                keys.input(event(M::empty(), opt, false), at + delay(450)),
+                Some(Action::Up(SMART))
+            );
+        }
     }
 
     fn letter() -> KeyEvent {

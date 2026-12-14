@@ -42,18 +42,19 @@ use crate::settings::{self, get_settings, ShortcutBinding};
 
 use super::handler::handle_shortcut_event;
 
-/// Keep Shift + Light available alongside an independently assigned Smart
-/// shortcut. Modifier-only bases are handled by the passive gesture listener.
-/// The alias has its own registration lifetime but routes both edges to Smart.
+/// Handle dictation keys on the physical event stream. The regular hotkey
+/// manager reports release when *any* modifier stops matching, even when
+/// the user is still holding the base key. Other commands keep that behavior.
 #[cfg(target_os = "macos")]
 #[derive(Default)]
-struct CleanupAlias {
+struct DictationKeys {
     bindings: HashMap<String, Hotkey>,
-    installed: Option<(HotkeyId, String)>,
+    routes: Vec<(&'static str, Hotkey)>,
+    held: Option<(&'static str, Hotkey)>,
 }
 
 #[cfg(target_os = "macos")]
-impl CleanupAlias {
+impl DictationKeys {
     fn registered(&mut self, id: &str, shortcut: &str) {
         if let Ok(key) = shortcut.parse::<Hotkey>() {
             self.bindings.insert(id.to_owned(), key);
@@ -86,36 +87,56 @@ impl CleanupAlias {
         Some(shortcut)
     }
 
-    fn remove(&mut self, manager: &HotkeyManager) {
-        if let Some((id, _)) = self.installed.as_ref() {
-            if let Err(e) = manager.unregister(*id) {
-                error!("Failed to release the Shift + Light alias: {e}");
-                return;
+    fn update_routes(&mut self, cancel: Option<&str>) {
+        self.routes.clear();
+        for id in ["transcribe", "transcribe_with_post_process"] {
+            if let Some(&key) = self.bindings.get(id).filter(|key| key.key.is_some()) {
+                self.routes.push((id, key));
             }
-            self.installed = None;
+        }
+        if let Some(alias) = self.desired(cancel).and_then(|s| s.parse::<Hotkey>().ok()) {
+            self.routes.push(("transcribe_with_post_process", alias));
         }
     }
 
-    fn reconcile(&mut self, manager: &HotkeyManager, app: &AppHandle) {
+    fn reconcile(&mut self, listener: &KeyboardListener, app: &AppHandle) {
         let settings = get_settings(app);
-        let desired = self.desired(
+        self.update_routes(
             settings
                 .bindings
                 .get("cancel")
                 .map(|b| b.current_binding.as_str()),
         );
-        if self.installed.as_ref().map(|(_, s)| s) == desired.as_ref() {
-            return;
+        // Only registered, nonmodifier dictation combinations are swallowed.
+        // The tap observes Shift and Option themselves without blocking them.
+        if let Some(blocked) = listener.blocking_hotkeys() {
+            let mut blocked = blocked.lock().unwrap_or_else(|poison| poison.into_inner());
+            blocked.clear();
+            blocked.extend(self.routes.iter().map(|(_, key)| *key));
         }
-        self.remove(manager);
-        if let Some(shortcut) = desired {
-            if let Ok(key) = shortcut.parse::<Hotkey>() {
-                match manager.register(key) {
-                    Ok(id) => self.installed = Some((id, shortcut)),
-                    Err(e) => error!("Could not register Shift + Light alias: {e}"),
-                }
+    }
+
+    fn edge(&mut self, event: handy_keys::KeyEvent) -> Option<(&'static str, Hotkey, bool)> {
+        let physical = event.key?;
+        if !event.is_key_down {
+            let (id, hotkey) = self.held?;
+            if hotkey.key != Some(physical) {
+                return None;
             }
+            self.held = None;
+            return Some((id, hotkey, false));
         }
+        // Repeats can arrive with a different modifier mask. Retain only
+        // the matched shortcut that owns this press, never ordinary typing.
+        if self.held.is_some() {
+            return None;
+        }
+        let &(id, hotkey) = self
+            .routes
+            .iter()
+            .find(|(_, h)| h.key == Some(physical) && h.modifiers.matches(event.modifiers))?;
+        self.held = Some((id, hotkey));
+        Some((id, hotkey, true))
     }
 }
 
@@ -175,7 +196,7 @@ impl HandyKeysState {
         let manager = HotkeyManager::new_with_blocking()
             .map_err(|e| format!("Failed to create HotkeyManager: {e}"))?;
         #[cfg(target_os = "macos")]
-        let listener = KeyboardListener::new()
+        let listener = KeyboardListener::new_with_blocking(Default::default())
             .map_err(|e| format!("Failed to observe modifier shortcuts: {e}"))?;
         let thread_handle = thread::spawn(move || {
             Self::manager_thread(
@@ -213,24 +234,9 @@ impl HandyKeysState {
         #[cfg(target_os = "macos")]
         let mut modifiers = super::modifier_shortcuts::ModifierShortcuts::default();
         #[cfg(target_os = "macos")]
-        let mut alias = CleanupAlias::default();
+        let mut alias = DictationKeys::default();
         loop {
-            // A base key and subsequent Shift may be queued in the same poll.
-            // Dispatch the press before applying the passive upgrade.
-            // Check for hotkey events (non-blocking)
             while let Some(event) = manager.try_recv() {
-                #[cfg(target_os = "macos")]
-                if let Some((_, shortcut)) =
-                    alias.installed.as_ref().filter(|(id, _)| *id == event.id)
-                {
-                    handle_shortcut_event(
-                        &app,
-                        "transcribe_with_post_process",
-                        shortcut,
-                        event.state == HotkeyState::Pressed,
-                    );
-                    continue;
-                }
                 if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
                     debug!(
                         "handy-keys event: binding={}, hotkey={}, state={:?}",
@@ -250,6 +256,9 @@ impl HandyKeysState {
                     } else if event.is_key_down && event.key.is_none() {
                         modifiers.arm_new_gesture(&app, now);
                     }
+                    if let Some((binding, hotkey, pressed)) = alias.edge(event) {
+                        handle_shortcut_event(&app, binding, &hotkey.to_handy_string(), pressed);
+                    }
                 }
                 let now = std::time::Instant::now();
                 if let Some(action) = modifiers.flush(now) {
@@ -265,21 +274,19 @@ impl HandyKeysState {
                         response,
                     } => {
                         #[cfg(target_os = "macos")]
-                        {
-                            if modifiers.register(&binding_id, &hotkey_string) {
-                                alias.registered(&binding_id, &hotkey_string);
-                                alias.reconcile(&manager, &app);
-                                let _ = response.send(Ok(()));
+                        if matches!(
+                            binding_id.as_str(),
+                            "transcribe" | "transcribe_with_post_process"
+                        ) {
+                            if let Err(e) = validate_shortcut(&hotkey_string) {
+                                let _ = response.send(Err(e));
                                 continue;
                             }
-                            // Yield to explicit bindings even if their assignment
-                            // arrives before the settings store is updated.
-                            if alias.installed.as_ref().is_some_and(|(_, shortcut)| {
-                                shortcut.parse::<Hotkey>().ok()
-                                    == hotkey_string.parse::<Hotkey>().ok()
-                            }) {
-                                alias.remove(&manager);
-                            }
+                            modifiers.register(&binding_id, &hotkey_string);
+                            alias.registered(&binding_id, &hotkey_string);
+                            alias.reconcile(&listener, &app);
+                            let _ = response.send(Ok(()));
+                            continue;
                         }
                         let result = Self::do_register(
                             &manager,
@@ -293,7 +300,7 @@ impl HandyKeysState {
                             if result.is_ok() {
                                 alias.registered(&binding_id, &hotkey_string);
                             }
-                            alias.reconcile(&manager, &app);
+                            alias.reconcile(&listener, &app);
                         }
                         let _ = response.send(result);
                     }
@@ -312,7 +319,7 @@ impl HandyKeysState {
                         #[cfg(target_os = "macos")]
                         {
                             alias.unregister(&binding_id);
-                            alias.reconcile(&manager, &app);
+                            alias.reconcile(&listener, &app);
                         }
                         let _ = response.send(result);
                     }
@@ -683,8 +690,59 @@ pub fn stop_handy_keys_recording(app: AppHandle) -> Result<(), String> {
 mod cleanup_alias_tests {
     use super::*;
     #[test]
+    fn cleanup_alias_release_tracks_physical_base_for_explicit_alias_and_upgraded_holds() {
+        use handy_keys::{Key, KeyEvent, Modifiers as M};
+        let f13 = |mods, down| KeyEvent {
+            key: Some(Key::F13),
+            modifiers: mods,
+            is_key_down: down,
+            changed_modifier: None,
+        };
+        let shift = |down| KeyEvent {
+            key: None,
+            modifiers: if down { M::SHIFT_LEFT } else { M::empty() },
+            is_key_down: down,
+            changed_modifier: Some(M::SHIFT_LEFT),
+        };
+        for smart in ["shift+f13", "f14"] {
+            for shifted_first in [true, false] {
+                let mut keys = DictationKeys::default();
+                keys.registered("transcribe", "f13");
+                keys.registered("transcribe_with_post_process", smart);
+                keys.update_routes(None);
+                let (owner, mods) = if shifted_first {
+                    assert_eq!(keys.edge(shift(true)), None);
+                    ("transcribe_with_post_process", M::SHIFT_LEFT)
+                } else {
+                    ("transcribe", M::empty())
+                };
+                let (id, shortcut, pressed) = keys.edge(f13(mods, true)).unwrap();
+                assert_eq!((id, pressed), (owner, true));
+                if !shifted_first {
+                    assert_eq!(keys.edge(shift(true)), None);
+                }
+                assert_eq!(keys.edge(shift(false)), None);
+                assert_eq!(
+                    keys.edge(f13(M::empty(), true)),
+                    None,
+                    "repeat after Shift release"
+                );
+                assert_eq!(
+                    keys.edge(f13(M::empty(), false)),
+                    Some((owner, shortcut, false))
+                );
+                assert_eq!(keys.edge(f13(M::empty(), false)), None);
+                assert!(
+                    keys.edge(f13(M::empty(), true)).is_some(),
+                    "next physical press"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn cleanup_alias_keeps_custom_smart_and_yields_to_explicit_shortcuts() {
-        let mut keys = CleanupAlias::default();
+        let mut keys = DictationKeys::default();
         keys.registered("transcribe", "f13");
         assert_eq!(keys.desired(None), None);
         keys.registered("transcribe_with_post_process", "f14");
@@ -706,7 +764,7 @@ mod cleanup_alias_tests {
 
     #[test]
     fn cleanup_alias_only_for_base_with_non_modifier_and_without_shift() {
-        let mut keys = CleanupAlias::default();
+        let mut keys = DictationKeys::default();
         keys.registered("transcribe_with_post_process", "f14");
         for shortcut in ["option", "option+shift", "shift+f13"] {
             keys.registered("transcribe", shortcut);
