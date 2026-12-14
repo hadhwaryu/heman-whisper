@@ -15,7 +15,13 @@
 
 Place the cursor in an editor, browser, or chat app and use a global shortcut to speak. Heman Whisper transcribes your speech locally and checks that the same field still has focus before pasting. After you download the models, you can use the local workflow without a cloud API key.
 
+**Public beta in preparation.** The source is available now. There is no public installer or automatic update channel yet. Choose **Watch → Custom → Releases** on GitHub or check [Releases](https://github.com/hadhwaryu/heman-whisper/releases).
+
+[Build from source](BUILD.md) · [Privacy guide](PRIVACY.md) · [Contribute](CONTRIBUTING.md) · [Beta release checklist](docs/public-beta-release.md) · [Website and launch copy](docs/public-beta-site.md)
+
 ## Dictation preview
+
+![Heman Whisper workspace with sample data](site/assets/workspace.png)
 
 A synthetic recording produced the following result with Whisper and Qwen3 4B on the same Mac.
 
@@ -37,7 +43,7 @@ In other trials, cleanup sometimes removed emphasis or uncertainty. Use Raw when
 
 ## Getting started
 
-This is a development build for Apple Silicon Macs. You’ll need Git, Xcode Command Line Tools, stable Rust with Cargo, Bun, and CMake on your path. Ollama is optional.
+This is a development build for Apple Silicon Macs. You’ll need Git, Xcode Command Line Tools, stable Rust with Cargo, Bun, Node.js 22.12 or later, and CMake on your path. Ollama is optional.
 
 ### Build the macOS app
 
@@ -53,11 +59,11 @@ Open `src-tauri/target/debug/bundle/macos/Heman Whisper.app` in Finder. Keep thi
 ### Try your first dictation
 
 1. Grant **Microphone** and **Accessibility** access in macOS System Settings → Privacy & Security.
-2. Download and select a speech model. Check the shortcut shown in **Dictate**.
-3. Open a blank TextEdit document. With the default push-to-talk setup, hold **Left Option**, say “Meet me at the library at three,” then release the key.
-4. Keep the cursor in the document until the text appears. Check that the sentence appears once.
+2. Download and select a speech model. Check the shortcut shown in **Dictate**. New macOS configurations start with **Option + Space**. For one-key dictation, assign **Left Option** and choose push-to-talk.
+3. Open a blank TextEdit document. With push-to-talk enabled, hold your configured shortcut, say “Meet me at the library at three,” then release the key.
+4. Keep the cursor in the document until the text appears. Check that the sentence appears once. Dictate a second sentence and check the spacing. Repeat in a browser text field.
 
-### Enable local cleanup
+### Optional Smart cleanup
 
 Start Ollama on your Mac and download the model used in the example.
 

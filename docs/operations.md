@@ -24,7 +24,7 @@ Run `bun run check:mac-update "/path/to/Heman Whisper.app"` before replacing the
 
 Quit the previous instance and open the installed bundle from Finder. Directly running Contents/MacOS/heman-whisper in a terminal can change permission attribution. Verify the signature again after startup. Confirm a blank TextEdit document receives the spoken phrase exactly once, repeat in the affected editor, confirm clipboard restoration, and verify switching fields blocks insertion. Repeat after a normal relaunch. Never count a clipboard read alone as a pass.
 
-For a repeatable live check with speakers and the default Left Option push-to-talk shortcut, run `swift scripts/verify-mac-paste.swift` while the desktop is idle. This opens an empty TextEdit test document and plays synthetic speech. Use a test profile because dictation follows the configured history and retention policy. Confirm the result in the document, then close the test document. The test reads only the test field and does not print its contents.
+For a repeatable live check with speakers and Left Option configured as the push-to-talk shortcut, run `swift scripts/verify-mac-paste.swift` while the desktop is idle. This opens an empty TextEdit test document and plays synthetic speech. Use a test profile because dictation follows the configured history and retention policy. Confirm the result in the document, then close the test document. The test reads only the test field and does not print its contents.
 
 ### Local development on the migrated Mac
 

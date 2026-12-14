@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+import { pathToFileURL } from "node:url";
+
+for (const width of [320, 768, 1024, 1440]) {
+  test(`beta preview at ${width}px`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("request", (request) => {
+      if (/^https?:/.test(request.url())) errors.push(request.url());
+    });
+    await page.setViewportSize({ width, height: 950 });
+    await page.goto(pathToFileURL("site/index.html").href);
+    await expect(page.getByText(/installer is coming/i)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Check releases" }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/hadhwaryu/heman-whisper/releases",
+    );
+    const action = page.getByRole("button", { name: "Next example" });
+    await action.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("output")).toContainText("Friday");
+    await action.click();
+    await action.click();
+    await expect(page.locator("output")).toContainText("tests");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    expect(
+      await page.evaluate(() =>
+        Array.from(document.images).every((img) => img.naturalWidth > 0),
+      ),
+    ).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
