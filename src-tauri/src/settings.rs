@@ -591,8 +591,10 @@ fn default_model() -> String {
     "".to_string()
 }
 
-const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = if cfg!(target_os = "macos") { 7 } else { 5 };
-const MAC_SMART_SHORTCUT: &str = "command";
+const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = if cfg!(target_os = "macos") { 8 } else { 5 };
+const MAC_LIGHT_SHORTCUT: &str = "ctrl";
+const MAC_SMART_SHORTCUT: &str = "option";
+const PREVIOUS_MAC_SMART_SHORTCUT: &str = "command";
 const LEGACY_MAC_SMART_SHORTCUT: &str = "option+command";
 
 fn default_settings_schema_version() -> u32 {
@@ -993,17 +995,18 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
-// A manually assigned Command on older profiles must stay independent of Light.
+// The stored default identifies the automatic pair for this profile. Preserve
+// custom Smart bindings, including Command on older Option+Command profiles.
 pub(crate) fn automatic_smart_shortcut(base: &str, smart_default: &str) -> Option<String> {
-    if cfg!(target_os = "macos")
-        && base.parse::<handy_keys::Hotkey>().ok()? == "option".parse().ok()?
-    {
-        let pair = if smart_default == MAC_SMART_SHORTCUT {
-            MAC_SMART_SHORTCUT
-        } else {
-            LEGACY_MAC_SMART_SHORTCUT
+    if cfg!(target_os = "macos") {
+        let default_base = match smart_default {
+            MAC_SMART_SHORTCUT => MAC_LIGHT_SHORTCUT,
+            PREVIOUS_MAC_SMART_SHORTCUT | LEGACY_MAC_SMART_SHORTCUT => "option",
+            _ => return shifted_shortcut(base),
         };
-        return Some(pair.into());
+        if base.parse::<handy_keys::Hotkey>().ok()? == default_base.parse().ok()? {
+            return Some(smart_default.into());
+        }
     }
     shifted_shortcut(base)
 }
@@ -1031,7 +1034,10 @@ fn settings_defaults(profile: Profile) -> AppSettings {
     #[cfg(target_os = "windows")]
     let default_shortcut = "ctrl+space";
     #[cfg(target_os = "macos")]
-    let default_shortcut = "option";
+    let default_shortcut = match profile {
+        Profile::Fresh => MAC_LIGHT_SHORTCUT,
+        Profile::Existing => "option",
+    };
     #[cfg(target_os = "linux")]
     let default_shortcut = "ctrl+alt+space";
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -1333,6 +1339,14 @@ fn salvage_settings(stored: &serde_json::Value) -> AppSettings {
         if serde_json::from_value::<AppSettings>(merged.clone()).is_err() {
             // Log only the key: values may hold secrets (e.g. API keys).
             warn!("Dropping invalid settings field '{key}', keeping its default");
+            // Replace an unreadable map as a pair. Intact custom bindings
+            // are still loaded by the normal migration path.
+            #[cfg(target_os = "macos")]
+            if key == "bindings" {
+                merged[key] = serde_json::to_value(get_default_settings().bindings)
+                    .expect("default shortcuts serialize");
+                continue;
+            }
             // A malformed pause flag must not resume a paused recording history.
             if key == "history_paused" {
                 merged[key] = serde_json::Value::Bool(true);
@@ -1622,6 +1636,33 @@ fn apply_settings_migrations(
                     smart.current_binding = LEGACY_MAC_SMART_SHORTCUT.into();
                 }
                 smart.default_binding = LEGACY_MAC_SMART_SHORTCUT.into();
+            }
+        }
+        settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
+        updated = true;
+    }
+
+    #[cfg(target_os = "macos")]
+    if stored_schema_version < 8 {
+        const LIGHT: &str = "transcribe";
+        const SMART: &str = "transcribe_with_post_process";
+        let unchanged = |id: &str, key: &str| {
+            settings.bindings.get(id).is_some_and(|binding| {
+                binding.default_binding == key && binding.current_binding == key
+            })
+        };
+        // Option stays in the pair. Check Control in place of Command so
+        // the conflict check does not auto-derive a Shift shortcut for Light.
+        if settings.keyboard_implementation == KeyboardImplementation::NativeKeys
+            && unchanged(LIGHT, "option")
+            && unchanged(SMART, PREVIOUS_MAC_SMART_SHORTCUT)
+            && crate::shortcut::paired_binding(settings, SMART, MAC_LIGHT_SHORTCUT).is_ok()
+        {
+            for (id, key) in [(LIGHT, MAC_LIGHT_SHORTCUT), (SMART, MAC_SMART_SHORTCUT)] {
+                if let Some(binding) = settings.bindings.get_mut(id) {
+                    binding.default_binding = key.into();
+                    binding.current_binding = key.into();
+                }
             }
         }
         settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
@@ -1921,12 +1962,52 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
+    fn mac_default_pair_migrates_together_once_without_claiming_custom_shortcuts() {
+        const LIGHT: &str = "transcribe";
+        const SMART: &str = "transcribe_with_post_process";
+        for (light, smart, cancel, migrate) in [
+            ("option", "command", "escape", true),
+            ("option", "command", "ctrl_right", false),
+            ("option", "f13", "escape", false),
+            ("f14", "command", "escape", false),
+            ("", "command", "escape", false),
+            ("option", "", "escape", false),
+        ] {
+            let mut app = get_default_settings();
+            app.settings_schema_version = 7;
+            app.bindings.get_mut(LIGHT).unwrap().default_binding = "option".into();
+            app.bindings.get_mut(SMART).unwrap().default_binding = "command".into();
+            for (id, key) in [(LIGHT, light), (SMART, smart), ("cancel", cancel)] {
+                app.bindings.get_mut(id).unwrap().current_binding = key.into();
+            }
+            let stored = serde_json::to_value(&app).unwrap();
+            assert!(apply_settings_migrations(&mut app, &stored));
+            let expected = if migrate {
+                ("ctrl", "option")
+            } else {
+                (light, smart)
+            };
+            assert_eq!(app.bindings[LIGHT].current_binding, expected.0);
+            assert_eq!(app.bindings[SMART].current_binding, expected.1);
+            assert_eq!(app.bindings["cancel"].current_binding, cancel);
+            if migrate {
+                assert_eq!(app.bindings[LIGHT].default_binding, "ctrl");
+                assert_eq!(app.bindings[SMART].default_binding, "option");
+            }
+            let stored = serde_json::to_value(&app).unwrap();
+            apply_settings_migrations(&mut app, &stored);
+            assert_eq!(serde_json::to_value(&app).unwrap(), stored);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn cleanup_shortcuts_preserve_custom_roles_and_follow_base() {
         let mut app = get_default_settings();
-        assert_eq!(app.bindings["transcribe"].current_binding, "option");
+        assert_eq!(app.bindings["transcribe"].current_binding, "ctrl");
         assert_eq!(
             app.bindings["transcribe_with_post_process"].current_binding,
-            "command"
+            "option"
         );
         let old = serde_json::json!({"settings_schema_version":4});
         let base = app.bindings.get_mut("transcribe").unwrap();
@@ -2261,6 +2342,7 @@ mod tests {
             expected["history_limit"] = 0.into();
             #[cfg(target_os = "macos")]
             for key in ["current_binding", "default_binding"] {
+                expected["bindings"]["transcribe"][key] = "option".into();
                 expected["bindings"]["transcribe_with_post_process"][key] = "option+command".into();
             }
             assert_eq!(serde_json::to_value(&salvaged).unwrap(), expected);

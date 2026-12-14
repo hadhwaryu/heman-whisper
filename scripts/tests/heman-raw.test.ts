@@ -24,5 +24,10 @@ test("paste does not depend on Accessibility's direct text setters", () => {
   const field = readFileSync("src-tauri/src/paste_tx/focused_field.rs", "utf8");
   expect(field).not.toContain("AXUIElementIsAttributeSettable");
   expect(field).not.toContain("AXSelectedTextRange");
+  const selection = readFileSync("src-tauri/src/paste_tx/selection.rs", "utf8");
+  expect(selection).toContain('attribute(element, "AXSelectedTextRange")');
+  expect(selection).not.toContain("AXUIElementSetAttributeValue");
+  expect(selection).not.toContain("AXUIElementIsAttributeSettable");
+  expect(field).toContain("!can_insert(selection_range(&self.element))");
   expect(field).toContain("AXSecureTextField");
 });

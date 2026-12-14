@@ -8,7 +8,7 @@ The optional Smart setup in the [guide](README.md#optional-smart-cleanup) passes
 
 ## Permissions and insertion
 
-- **Microphone** lets the app capture speech. Check the active input before recording.
+- **Microphone** lets the app capture speech. On Mac, pressing a dictation modifier can start the microphone before you let go. The app keeps the first samples temporarily in memory while checking the shortcut. If you use the key for typing instead, it discards those samples without transcription, History or paste. Check the active input before recording.
 - **Accessibility** lets the app respond to global shortcuts and insert text in other apps. Grant access only to a copy you trust. You can revoke either permission in **System Settings → Privacy & Security**.
 - **Clipboard** insertion temporarily puts text on the system clipboard. The app attempts to restore the previous content if it still owns the clipboard. Clipboard managers and synchronization tools may retain copies. A clipboard change or focus switch can interrupt insertion.
 - **Destination** apps can store, sync or transmit the text you insert. Use a blank local document for testing and avoid dictating secrets.

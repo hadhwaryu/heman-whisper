@@ -221,10 +221,19 @@ const formatKeyPart = (part: string): string => {
  */
 export const formatKeyCombination = (
   combination: string,
-  _osType: OSType,
+  osType: OSType,
 ): string => {
   if (!combination) return "";
-  return combination.split("+").map(formatKeyPart).join(" + ");
+  return combination
+    .split("+")
+    .map((part) =>
+      formatKeyPart(
+        osType === "macos"
+          ? part.trim().replace(/^ctrl(?=_|$)/, "control")
+          : part,
+      ),
+    )
+    .join(" + ");
 };
 
 /**

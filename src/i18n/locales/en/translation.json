@@ -74,7 +74,7 @@
       },
       "titleMac": "Two permissions, then you're set",
       "titleWindows": "One permission, then you're set",
-      "subtitleMac": "macOS asks before any app can listen or type.",
+      "subtitleMac": "Pressing a dictation key can briefly activate the microphone. If you use it for typing instead, the app discards the audio.",
       "subtitleWindows": "Windows asks before any app can listen.",
       "allow": "Allow",
       "openSettings": "Open settings",

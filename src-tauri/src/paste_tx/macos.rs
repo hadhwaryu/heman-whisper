@@ -331,6 +331,7 @@ pub(super) fn run(
         auto_submit,
         auto_submit_key,
         clipboard_handling,
+        || Ok(()),
         |enigo| send_chord(enigo, paste_method),
     )
     .map(|_| ())
@@ -374,6 +375,7 @@ pub(crate) fn paste_into_field(
             false,
             AutoSubmitKey::default(),
             ClipboardHandling::DontModify,
+            || field.check_insertion().map_err(str::to_owned),
             |_| field.send_paste_chord().map_err(str::to_owned),
         )?;
         injection?;
@@ -393,6 +395,7 @@ fn run_with_chord(
     auto_submit: bool,
     auto_submit_key: AutoSubmitKey,
     clipboard_handling: ClipboardHandling,
+    before_publish: impl FnOnce() -> Result<(), String>,
     send: impl FnOnce(&mut enigo::Enigo) -> Result<(), String>,
 ) -> Result<(Result<(), String>, mpsc::Receiver<bool>), String> {
     // Settle any previous transaction first so the snapshot below captures the
@@ -411,6 +414,8 @@ fn run_with_chord(
     }
     let types = NSArray::from_retained_slice(&types);
 
+    // Snapshotting a lazy clipboard provider may have blocked the main queue.
+    before_publish()?;
     if pasteboard.changeCount() != saved_clipboard.change_count {
         return Err("Clipboard changed while preparing dictation".into());
     }

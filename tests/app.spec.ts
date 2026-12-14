@@ -110,11 +110,11 @@ async function mockDesktop(
                     transcribe: {
                       current_binding:
                         mode === "opposite"
-                          ? "option_left"
+                          ? "ctrl_left"
                           : mode === "smart" || mode === "none"
                             ? ""
                             : os === "macos"
-                              ? "option"
+                              ? "ctrl"
                               : "ctrl+shift+space",
                     },
                     transcribe_raw: {
@@ -124,14 +124,14 @@ async function mockDesktop(
                     transcribe_with_post_process: {
                       current_binding:
                         mode === "left-overlap"
-                          ? "option_left"
+                          ? "ctrl_left"
                           : mode === "right-overlap" || mode === "opposite"
-                            ? "option_right"
+                            ? "ctrl_right"
                             : mode === "conflict"
                               ? "shift+ctrl+space"
                               : mode === "smart" || mode === "both"
                                 ? os === "macos"
-                                  ? "command"
+                                  ? "option"
                                   : "ctrl+alt+space"
                                 : "",
                     },
@@ -423,6 +423,9 @@ test("setup identifies Heman Whisper and explains why each permission is needed"
   await expect(
     page.getByRole("banner").getByText("Heman Whisper", { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText(/briefly activate the microphone/i),
+  ).toBeVisible();
   const access = page.getByRole("list", { name: "Required access" });
   await expect(access.getByText("Microphone", { exact: true })).toBeVisible();
   await expect(
@@ -455,8 +458,8 @@ test("Mac setup reviews shortcuts and explains local history before dictation", 
   await page.setViewportSize({ width: 720, height: 600 });
   await page.goto("/");
   await expect(page.locator(".setup-summary kbd")).toHaveText([
+    "Control",
     "Option",
-    "Command",
   ]);
   const notice = page.getByText(/audio and transcripts on this Mac/i);
   await expect(notice).toBeInViewport({ ratio: 1 });
@@ -978,9 +981,9 @@ test("Mac Voice score shows Light before Smart and the bound modifiers", async (
     .getByRole("group", { name: "Dictation shortcuts" })
     .locator(":scope > span");
   await expect(rows.first()).toContainText("Light");
-  await expect(rows.first().locator("kbd")).toHaveText("Option");
+  await expect(rows.first().locator("kbd")).toHaveText("Control");
   await expect(rows.last()).toContainText("Smart");
-  await expect(rows.last().locator("kbd")).toHaveText("Command");
+  await expect(rows.last().locator("kbd")).toHaveText("Option");
   await expect(page.locator(".voice-wave")).toBeVisible();
   await expect(rows.last()).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "History", exact: true }).click();

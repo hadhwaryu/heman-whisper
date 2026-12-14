@@ -45,6 +45,33 @@ const AX_NO_VALUE: i32 = -25212;
 /// Owns a Core Foundation reference returned by an AX Copy or Create call.
 struct OwnedCf(CFTypeRef);
 
+#[test]
+fn escape_during_delayed_clipboard_or_ax_check_prevents_the_next_write() {
+    use std::sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    };
+    for escape_before in [0, 1, 2] {
+        let current = Arc::new(AtomicU64::new(7));
+        let guard = PasteGuard::new(current.clone());
+        let mut writes = 0;
+        for boundary in 0..2 {
+            if boundary == escape_before {
+                current.fetch_add(1, Ordering::AcqRel);
+            }
+            if guard.check().is_err() {
+                break;
+            }
+            writes += 1;
+        }
+        assert_eq!(writes, escape_before);
+    }
+}
+
+#[path = "selection.rs"]
+mod selection;
+use selection::{can_insert, selection_range};
+
 // The reference is immutable. This wrapper owns one retain and only moves
 // across threads, so release happens once after the last AX operation.
 unsafe impl Send for OwnedCf {}
@@ -207,6 +234,28 @@ pub(crate) fn prepare_chrome_accessibility() {
 pub(crate) struct FocusedField {
     element: OwnedCf,
     pid: i32,
+    guard: PasteGuard,
+}
+
+#[derive(Clone)]
+pub(crate) struct PasteGuard {
+    current: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    expected: u64,
+}
+
+impl PasteGuard {
+    pub(crate) fn new(current: std::sync::Arc<std::sync::atomic::AtomicU64>) -> Self {
+        let expected = current.load(std::sync::atomic::Ordering::Acquire);
+        Self { current, expected }
+    }
+
+    fn check(&self) -> Result<(), &'static str> {
+        if self.current.load(std::sync::atomic::Ordering::Acquire) == self.expected {
+            Ok(())
+        } else {
+            Err("Dictation canceled before paste")
+        }
+    }
 }
 
 impl FocusedField {
@@ -215,7 +264,7 @@ impl FocusedField {
         unsafe { AXIsProcessTrusted() != 0 }
     }
 
-    pub(crate) fn capture() -> Option<Self> {
+    pub(crate) fn capture(guard: PasteGuard) -> Option<Self> {
         if crate::secure_input::is_enabled_now() || !Self::accessibility_granted() {
             log::debug!(
                 "Dictation target capture: Secure Input active or Accessibility unavailable"
@@ -279,21 +328,40 @@ impl FocusedField {
                     return None;
                 }
             }
-            Some(Self { element, pid })
+            Some(Self {
+                element,
+                pid,
+                guard: guard.clone(),
+            })
         })
     }
 
     pub(super) fn check_same_focus(&self) -> Result<(), &'static str> {
-        let current = Self::capture().ok_or("No verified editable field is focused")?;
+        self.verified_copy().map(drop)
+    }
+
+    pub(crate) fn verified_copy(&self) -> Result<Self, &'static str> {
+        self.guard.check()?;
+        let current =
+            Self::capture(self.guard.clone()).ok_or("No verified editable field is focused")?;
         // SAFETY: both objects own live AX elements.
         if current.pid != self.pid || unsafe { CFEqual(self.element.0, current.element.0) } == 0 {
             return Err("The focused field changed");
         }
-        Ok(())
+        self.guard.check()?;
+        Ok(current)
     }
 
     pub(crate) fn paste(self, text: String, app: &tauri::AppHandle) -> Result<(), String> {
         super::macos::paste_into_field(self, text, app)
+    }
+
+    pub(super) fn check_insertion(&self) -> Result<(), &'static str> {
+        self.check_same_focus()?;
+        if !can_insert(selection_range(&self.element)) {
+            return Err("Cannot verify an empty selection at the insertion point");
+        }
+        self.guard.check()
     }
 
     pub(super) fn send_paste_chord(&self) -> Result<(), &'static str> {
@@ -307,12 +375,13 @@ impl FocusedField {
         };
         let down = event(true)?;
         let up = event(false)?;
-        self.check_same_focus()?;
+        self.check_insertion()?;
         // SAFETY: both keyboard events are live. Posting only to the verified PID
         // prevents app switches from redirecting the chord to a different process.
         unsafe {
             CGEventSetFlags(down.0, COMMAND_FLAG);
             CGEventSetFlags(up.0, COMMAND_FLAG);
+            self.guard.check()?;
             CGEventPostToPid(self.pid, down.0);
             CGEventPostToPid(self.pid, up.0);
         }

@@ -3,17 +3,22 @@ import { readFileSync } from "node:fs";
 
 test("review guides, diagrams and tour when Mac defaults change", () => {
   const settings = readFileSync("src-tauri/src/settings.rs", "utf8");
-  expect(settings).toMatch(
-    /#\[cfg\(target_os = "macos"\)\]\s*let default_shortcut = "option";/,
-  );
-  expect(settings).toContain('const MAC_SMART_SHORTCUT: &str = "command";');
+  expect(settings).toContain('const MAC_LIGHT_SHORTCUT: &str = "ctrl";');
+  expect(settings).toContain('const MAC_SMART_SHORTCUT: &str = "option";');
+  expect(settings).toContain("Profile::Fresh => MAC_LIGHT_SHORTCUT");
   expect(settings).toContain("Profile::Fresh => MAC_SMART_SHORTCUT");
+});
+
+test("Mac guides teach both new shortcuts and ordered switching", () => {
   for (const path of ["README.md", "site/index.html"]) {
     const text = readFileSync(path, "utf8")
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, " ");
     expect(text).not.toContain("Option + Command");
-    expect(text).toMatch(/Smart Cleanup.{0,100}\bCommand\b/);
+    expect(text).toMatch(/Light Cleanup.{0,100}\bControl\b/);
+    expect(text).toMatch(/Smart Cleanup.{0,100}\bOption\b/);
+    expect(text).toContain("other key");
+    expect(text).not.toMatch(/wait for Listening/i);
     expect(text).toContain("Light Cleanup result");
   }
 });
@@ -41,9 +46,25 @@ test("the inline tour teaches direct taps for both modes", () => {
     "## Getting started",
   )[0];
   const alt = intro.match(/dictation\.gif" alt="([^"]+)"/)?.[1];
-  expect(alt).toMatch(/tap Option.*Light.*tap Command.*Smart/i);
+  expect(alt).toMatch(/tap Control.*Light.*tap Option.*Smart/i);
   expect(alt).toMatch(/same key again/i);
   expect(alt).not.toMatch(/Shift|hold/i);
   expect(intro).toContain("**Light");
   expect(intro).toContain("**Smart");
+});
+
+test("all Mac diagrams match the guide, including accessible labels", () => {
+  for (const name of [
+    "first-dictation",
+    "local-dictation",
+    "dictation-architecture",
+    "developer-architecture",
+  ]) {
+    const svg = readFileSync(`assets/diagrams/${name}.svg`, "utf8");
+    expect(svg).toContain("Control");
+    expect(svg).toContain("Option");
+    expect(svg).not.toMatch(
+      /\bCommand\b|Wait for Listening|Speak after Listening/,
+    );
+  }
 });

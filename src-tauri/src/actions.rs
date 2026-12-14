@@ -135,12 +135,119 @@ impl Drop for FinishGuard {
 
 // Shortcut Action Trait
 pub trait ShortcutAction: Send + Sync {
+    fn start_at(
+        &self,
+        app: &AppHandle,
+        binding_id: &str,
+        shortcut: &str,
+        _pressed: Option<Instant>,
+    ) {
+        self.start(app, binding_id, shortcut);
+    }
     fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
     fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
 }
 
 // Transcribe Action
 struct TranscribeAction;
+
+// Register in coordinator order, before spawning any work. Tokens close
+// even on early returns, so a silent segment cannot stall later speech.
+#[derive(Default)]
+struct SegmentQueue {
+    tail: Option<tokio::sync::oneshot::Receiver<()>>,
+    active: Arc<()>,
+}
+
+impl SegmentQueue {
+    fn full(&self) -> bool {
+        Arc::strong_count(&self.active) > 4
+    }
+
+    fn enqueue(
+        &mut self,
+    ) -> impl Future<Output = (tokio::sync::oneshot::Sender<()>, Arc<()>)> + Send + 'static {
+        let (done, tail) = tokio::sync::oneshot::channel();
+        let previous = self.tail.replace(tail);
+        let active = self.active.clone();
+        async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
+            (done, active)
+        }
+    }
+}
+
+static SEGMENTS: Lazy<std::sync::Mutex<SegmentQueue>> = Lazy::new(Default::default);
+
+#[tokio::test]
+async fn segment_queue_orders_slow_and_empty_results_and_reserves_final_stop() {
+    let mut queue = SegmentQueue::default();
+    let first = queue.enqueue().await;
+    let second = queue.enqueue();
+    let third = queue.enqueue();
+    let fourth = queue.enqueue();
+    assert!(queue.full());
+    let mut last = Box::pin(queue.enqueue());
+    assert!(tokio::time::timeout(Duration::from_millis(5), &mut last)
+        .await
+        .is_err());
+    drop(first);
+    drop(second.await);
+    drop(third.await);
+    drop(fourth.await);
+    drop(last.await);
+    assert!(!queue.full());
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn handoff(
+    app: &AppHandle,
+    previous: &str,
+    next: &str,
+    pressed: Instant,
+    upgraded: bool,
+) -> bool {
+    let rm = app.state::<Arc<AudioRecordingManager>>();
+    // A full queue leaves the current take intact. Stop always has a slot.
+    let generation = rm.cancel_generation();
+    let full = SEGMENTS.lock().unwrap().full();
+    let Some(audio) = (!full).then(|| rm.split_recording(pressed, next)).flatten() else {
+        notices::raise_without_overlay(
+            app,
+            Notice::new(NoticeCode::RecordingFailed, NoticeSource::Dictation).with_detail(
+                "Could not switch modes. Finish with the current shortcut.".to_string(),
+            ),
+        );
+        return false;
+    };
+    if rm.was_cancelled_since(generation) {
+        return false;
+    }
+    // The live decoder belongs to the whole take. After a split, only
+    // the two independent audio buffers have the correct boundaries.
+    app.state::<Arc<TranscriptionManager>>().cancel_stream();
+    show_recording_overlay(app, next == "transcribe_with_post_process");
+    if rm.has_received_audio() {
+        utils::emit_recording_ready(app);
+    }
+    let mode = cleanup_text::for_binding(previous, upgraded);
+    let target = RECORDING_TARGET
+        .lock()
+        .ok()
+        .and_then(|target| target.as_ref()?.verified_copy().ok());
+    let turn = SEGMENTS.lock().unwrap().enqueue();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _turn = turn.await;
+        switched_segment::process(app, generation, mode, audio, target).await;
+    });
+    true
+}
+
+#[cfg(target_os = "macos")]
+mod switched_segment;
 
 #[path = "cleanup_text.rs"]
 mod cleanup_text;
@@ -901,6 +1008,79 @@ struct DictationRoute {
     retain_recording: bool,
 }
 
+#[tokio::test]
+async fn cancellation_never_leaves_unindexed_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    for during_asr in [true, false] {
+        let cancelled = std::cell::Cell::new(false);
+        let route = DictationRoute::new("transcribe", false, true);
+        let outcome = route
+            .recognize(
+                (vec![0.5; 512], None),
+                || cancelled.get(),
+                |samples| PendingWav::save(dir.path(), samples),
+                |_| {
+                    cancelled.set(during_asr);
+                    Err(anyhow::anyhow!("test"))
+                },
+            )
+            .await;
+        assert_eq!(outcome.is_none(), during_asr);
+        // Dropping the result before committing history simulates Escape during cleanup.
+        drop(outcome);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
+
+// A canceled take must never leave a recording outside history retention.
+struct PendingWav {
+    path: std::path::PathBuf,
+    name: String,
+}
+
+impl PendingWav {
+    fn save(dir: &std::path::Path, samples: Vec<f32>) -> impl Future<Output = Option<Self>> {
+        let name = format!(
+            "heman-whisper-{}.wav",
+            chrono::Utc::now().timestamp_micros()
+        );
+        let path = dir.join(&name);
+        let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Self> {
+            // Only remove a file this take actually created.
+            std::fs::File::create_new(&path)?;
+            let pending = Self { path, name };
+            crate::audio_toolkit::save_wav_file(&pending.path, &samples)?;
+            crate::audio_toolkit::verify_wav_file(&pending.path, samples.len())?;
+            Ok(pending)
+        });
+        async move {
+            match task.await {
+                Ok(Ok(pending)) => Some(pending),
+                _ => {
+                    error!("Recording write or verification failed");
+                    None
+                }
+            }
+        }
+    }
+
+    fn index<T>(mut self, insert: impl FnOnce(String) -> anyhow::Result<T>) {
+        if insert(self.name.clone()).is_ok() {
+            self.name.clear();
+        } else {
+            error!("Failed to save history entry");
+        }
+    }
+}
+
+impl Drop for PendingWav {
+    fn drop(&mut self) {
+        if !self.name.is_empty() && std::fs::remove_file(&self.path).is_err() {
+            error!("Could not remove unindexed recording");
+        }
+    }
+}
+
 impl DictationRoute {
     fn new(binding: &str, upgraded: bool, retain_recording: bool) -> Self {
         Self {
@@ -909,13 +1089,16 @@ impl DictationRoute {
         }
     }
 
-    async fn recognize<W: Future<Output = bool>>(
+    async fn recognize<W: Future>(
         &self,
         (samples, enhanced): (Vec<f32>, Option<Vec<f32>>),
         cancelled: impl Fn() -> bool,
         start_save: impl FnOnce(Vec<f32>) -> W,
         recognize: impl FnOnce(Vec<f32>) -> anyhow::Result<Transcription>,
-    ) -> Option<(anyhow::Result<Transcription>, bool)> {
+    ) -> Option<(anyhow::Result<Transcription>, W::Output)>
+    where
+        W::Output: Default,
+    {
         if cancelled() {
             return None;
         }
@@ -925,7 +1108,7 @@ impl DictationRoute {
         let result = recognize(enhanced.unwrap_or(samples));
         let saved = match saving {
             Some(write) => write.await,
-            None => false,
+            None => W::Output::default(),
         };
         (!cancelled()).then_some((result, saved))
     }
@@ -937,7 +1120,17 @@ fn verified_recording_target<T>(target: Option<T>) -> Result<T, String> {
 }
 
 impl ShortcutAction for TranscribeAction {
-    fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut: &str) {
+        self.start_at(app, binding_id, shortcut, None);
+    }
+
+    fn start_at(
+        &self,
+        app: &AppHandle,
+        binding_id: &str,
+        _shortcut: &str,
+        pressed: Option<Instant>,
+    ) {
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
@@ -992,7 +1185,7 @@ impl ShortcutAction for TranscribeAction {
         // Snapshot the destination before showing our own overlay.
         #[cfg(target_os = "macos")]
         if let Ok(mut target) = RECORDING_TARGET.lock() {
-            *target = FocusedField::capture();
+            *target = FocusedField::capture(rm.paste_guard());
         }
         // Get the microphone mode to determine audio feedback timing
         let plan_started = Instant::now();
@@ -1064,7 +1257,7 @@ impl ShortcutAction for TranscribeAction {
 
         let mut recording_error: Option<anyhow::Error> = None;
         let recording_start_time = Instant::now();
-        match rm.try_start_recording(&binding_id, vad_policy, noise_reduction) {
+        match rm.try_start_recording(&binding_id, vad_policy, noise_reduction, pressed) {
             Ok(readiness) => {
                 debug!(
                     "Recording request accepted in {:?}; waiting for first microphone samples",
@@ -1190,6 +1383,8 @@ impl ShortcutAction for TranscribeAction {
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
         let upgraded = crate::transcription_coordinator::upgraded_to_smart(app);
         let cancel_generation = rm.cancel_generation();
+        // Stop capture immediately, then drain earlier checked pastes before recognition.
+        let turn = SEGMENTS.lock().unwrap().enqueue();
 
         tauri::async_runtime::spawn(async move {
             let _guard = FinishGuard(ah.clone(), Arc::clone(&tm));
@@ -1199,7 +1394,9 @@ impl ShortcutAction for TranscribeAction {
             );
 
             let stop_recording_time = Instant::now();
-            if let Some((samples, enhanced)) = rm.stop_recording(&binding_id, cancel_generation) {
+            let stopped = rm.stop_recording(&binding_id, cancel_generation);
+            let _turn = turn.await;
+            if let Some((samples, enhanced)) = stopped {
                 // Read now: by the time transcribing ends, another take may
                 // have replaced it.
                 let input_silent = rm.last_input_silent();
@@ -1226,7 +1423,6 @@ impl ShortcutAction for TranscribeAction {
                 } else {
                     // Persist WAV only when history retention is enabled.
                     let sample_count = samples.len();
-                    let file_name = format!("heman-whisper-{}.wav", chrono::Utc::now().timestamp());
                     let route = DictationRoute::new(
                         &binding_id,
                         upgraded,
@@ -1239,26 +1435,7 @@ impl ShortcutAction for TranscribeAction {
                         .recognize(
                             (samples, enhanced),
                             || rm.was_cancelled_since(cancel_generation),
-                            |samples| {
-                                let wav_path = hm.recordings_dir().join(&file_name);
-                                let handle = tauri::async_runtime::spawn_blocking(move || {
-                                    crate::audio_toolkit::save_wav_file(&wav_path, &samples)?;
-                                    crate::audio_toolkit::verify_wav_file(&wav_path, sample_count)
-                                });
-                                async move {
-                                    match handle.await {
-                                        Ok(Ok(())) => true,
-                                        Ok(Err(e)) => {
-                                            error!("WAV save or verification failed: {e}");
-                                            false
-                                        }
-                                        Err(e) => {
-                                            error!("WAV save task failed: {e}");
-                                            false
-                                        }
-                                    }
-                                }
-                            },
+                            |samples| PendingWav::save(hm.recordings_dir(), samples),
                             |audio| tm.transcribe_recording(audio),
                         )
                         .await
@@ -1314,17 +1491,19 @@ impl ShortcutAction for TranscribeAction {
                             }
 
                             // Save to history if WAV was saved
-                            if wav_saved {
-                                if let Err(err) = hm.save_entry(
-                                    file_name,
-                                    transcription,
-                                    post_process,
-                                    processed.post_processed_text.clone(),
-                                    processed.post_process_prompt.clone(),
-                                    language,
-                                ) {
-                                    error!("Failed to save history entry: {}", err);
-                                }
+                            if let Some(wav) =
+                                wav_saved.filter(|_| get_settings(&ah).retains_recordings())
+                            {
+                                wav.index(|file_name| {
+                                    hm.save_entry(
+                                        file_name,
+                                        transcription,
+                                        post_process,
+                                        processed.post_processed_text.clone(),
+                                        processed.post_process_prompt.clone(),
+                                        language,
+                                    )
+                                });
                             }
 
                             let final_text = processed.final_text;
@@ -1458,17 +1637,19 @@ impl ShortcutAction for TranscribeAction {
                                 .with_detail(err.to_string()),
                             );
                             // Save entry with empty text so user can retry
-                            if wav_saved {
-                                if let Err(save_err) = hm.save_entry(
-                                    file_name,
-                                    String::new(),
-                                    post_process,
-                                    None,
-                                    None,
-                                    None,
-                                ) {
-                                    error!("Failed to save failed history entry: {}", save_err);
-                                }
+                            if let Some(wav) =
+                                wav_saved.filter(|_| get_settings(&ah).retains_recordings())
+                            {
+                                wav.index(|file_name| {
+                                    hm.save_entry(
+                                        file_name,
+                                        String::new(),
+                                        post_process,
+                                        None,
+                                        None,
+                                        None,
+                                    )
+                                });
                             }
                             set_tray_state(&ah, TrayIconState::Idle);
                             emit_transcription_complete(

@@ -18,24 +18,27 @@ for (const width of [320, 768, 1024, 1440]) {
       "https://github.com/hadhwaryu/heman-whisper/releases",
     );
     await expect(page.getByText("Option", { exact: true })).toBeVisible();
-    await expect(page.getByText("Command", { exact: true })).toBeVisible();
+    await expect(page.getByText("Control", { exact: true })).toBeVisible();
     for (const [mode, key] of [
-      ["Light", "Option"],
-      ["Smart", "Command"],
+      ["Light", "Control"],
+      ["Smart", "Option"],
     ]) {
       const step = page
         .locator("#setup li")
         .filter({ hasText: mode + " Cleanup" });
       await expect(step).toContainText(
         new RegExp(
-          `tap\\s+${key}.*Listening.*(?:say|speak).*tap\\s+${key}\\s+again`,
+          `tap\\s+${key}\\s+and\\s+(?:say|speak).*tap\\s+${key}\\s+again`,
           "is",
         ),
       );
     }
     const alternatives = page.locator("#setup details");
     await alternatives.locator("summary").press("Enter");
-    await expect(alternatives.getByText(/release to finish/)).toBeVisible();
+    await expect(alternatives).toContainText(
+      /tap the other key to paste.*keep speaking/is,
+    );
+    await expect(alternatives.getByText(/release to\s+finish/)).toBeVisible();
     await expect(
       alternatives.getByText("Shift", { exact: true }),
     ).toBeVisible();

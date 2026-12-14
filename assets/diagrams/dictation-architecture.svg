@@ -776,7 +776,7 @@ svg[data-theme="dark"] { --bg: #020617; --grid: #1e293b; --canvas-dot: rgba(148,
 rect.c-bg-rect { fill: var(--bg); }
 
 /* Mac mode colors. Keep stored data neutral and reserve purple for Smart. */
-svg [data-node-id="command"], svg [data-node-id="upgrade"], svg [data-node-id="refine"], svg [data-node-id="validate"], svg [data-node-id="smart"] {
+svg [data-node-id="option"], svg [data-node-id="upgrade"], svg [data-node-id="refine"], svg [data-node-id="validate"], svg [data-node-id="smart"] {
  --messagebus-fill:var(--database-fill); --messagebus-stroke:var(--database-stroke);
 }
 svg [data-node-id="history"], svg [data-node-id="store"] {
@@ -1228,7 +1228,7 @@ opened. The complete license is preserved in
 
 
         <!-- Edge paths -->
-        <path data-edge-from="command" data-edge-to="upgrade" data-edge-key="0" data-edge-id="command-upgrade" data-edge-role="" data-composition-points="543.4,145;543.4,217" d="M 543.4 145 L 543.4 217" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="option" data-edge-to="upgrade" data-edge-key="0" data-edge-id="option-upgrade" data-edge-role="" data-composition-points="543.4,145;543.4,217" d="M 543.4 145 L 543.4 217" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="draft" data-edge-to="keep" data-edge-label="Light" data-edge-key="1" data-edge-id="draft-keep" data-edge-role="" data-composition-points="266.20000000000005,491;20,491;20,739;134.20000000000002,739" d="M 266.20000000000005 491 L 28 491 Q 20 491 20 499 L 20 731 Q 20 739 28 739 L 134.20000000000002 739" class="a-default" data-animate="edge" style="--step: 1;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="draft" data-edge-to="refine" data-edge-label="Smart" data-edge-key="2" data-edge-id="draft-refine" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="402.20000000000005,491;543.4,491;543.4,589" d="M 402.20000000000005 491 L 535.4 491 Q 543.4 491 543.4 499 L 543.4 589" class="a-default" data-animate="edge" style="--step: 2;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="guard" data-edge-to="paste" data-edge-label="Yes" data-edge-key="3" data-edge-id="guard-paste" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="266.20000000000005,987;186.20000000000002,987;186.20000000000002,1085" d="M 266.20000000000005 987 L 194.20000000000002 987 Q 186.20000000000002 987 186.20000000000002 995 L 186.20000000000002 1085" class="a-default" data-animate="edge" style="--step: 3;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
@@ -1236,7 +1236,7 @@ opened. The complete license is preserved in
         <path data-edge-from="keep" data-edge-to="result" data-edge-key="5" data-edge-id="keep-result" data-edge-role="" data-composition-points="186.20000000000002,765;186.20000000000002,786;327.20000000000005,786;327.20000000000005,837" d="M 186.20000000000002 765 L 186.20000000000002 778 Q 186.20000000000002 786 194.20000000000002 786 L 319.20000000000005 786 Q 327.20000000000005 786 327.20000000000005 794 L 327.20000000000005 837" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="listen" data-edge-to="speech" data-edge-key="6" data-edge-id="listen-speech" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="234.20000000000002,250;327.20000000000005,250;327.20000000000005,341" d="M 234.20000000000002 250 L 319.20000000000005 250 Q 327.20000000000005 250 327.20000000000005 258 L 327.20000000000005 341" class="a-default" data-animate="edge" style="--step: 6;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="listen" data-edge-to="upgrade" data-edge-label="Shift during Light" data-edge-key="7" data-edge-id="listen-upgrade" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="234.20000000000002,243;495.4,243" d="M 234.20000000000002 243 L 495.4 243" class="a-default" data-animate="edge" style="--step: 7;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="option" data-edge-to="listen" data-edge-key="8" data-edge-id="option-listen" data-edge-role="" data-composition-points="186.20000000000002,145;186.20000000000002,217" d="M 186.20000000000002 145 L 186.20000000000002 217" class="a-default" data-animate="edge" style="--step: 8;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="control" data-edge-to="listen" data-edge-key="8" data-edge-id="control-listen" data-edge-role="" data-composition-points="186.20000000000002,145;186.20000000000002,217" d="M 186.20000000000002 145 L 186.20000000000002 217" class="a-default" data-animate="edge" style="--step: 8;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="refine" data-edge-to="keep" data-edge-label="Skipped, failed or timed out" data-edge-key="9" data-edge-id="refine-keep" data-edge-role="" data-composition-points="471.4,622;186.20000000000002,622;186.20000000000002,713" d="M 471.4 622 L 194.20000000000002 622 Q 186.20000000000002 622 186.20000000000002 630 L 186.20000000000002 713" class="a-default" data-animate="edge" style="--step: 9;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="refine" data-edge-to="validate" data-edge-label="Proposed edit" data-edge-key="10" data-edge-id="refine-validate" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="543.4,641;543.4,713" d="M 543.4 641 L 543.4 713" class="a-default" data-animate="edge" style="--step: 10;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <path data-edge-from="result" data-edge-to="guard" data-edge-label="Nonempty text" data-edge-key="11" data-edge-id="result-guard" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="334.20000000000005,889;334.20000000000005,961" d="M 334.20000000000005 889 L 334.20000000000005 961" class="a-default" data-animate="edge" style="--step: 11;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
@@ -1249,50 +1249,52 @@ opened. The complete license is preserved in
         <path data-edge-from="words" data-edge-to="speech" data-edge-label="Hints" data-edge-key="18" data-edge-id="words-speech" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="232.20000000000002,367;274.20000000000005,367" d="M 232.20000000000002 367 L 274.20000000000005 367" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.4" marker-end="url(#arrowhead)"/>
 
         <!-- Nodes -->
-        <g id="node-option" data-node-id="option" data-node-label="Tap Option" tabindex="0" role="button" aria-label="Focus Tap Option, Start Light, Choose one shortcut" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Start Light" data-node-context="Choose one shortcut">
-          <title>Tap Option · Start Light · Choose one shortcut</title>
+        <g id="node-control" data-node-id="control" data-node-label="Tap Control" tabindex="0" role="button" aria-label="Focus Tap Control, Start Light, Choose one shortcut" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Start Light" data-node-context="Choose one shortcut">
+          <title>Tap Control · Start Light · Choose one shortcut</title>
           <rect x="140.20000000000002" y="93" width="92" height="52" rx="8" class="c-mask"/>
           <rect x="140.20000000000002" y="93" width="92" height="52" rx="8" class="c-backend" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-1;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="start" class="semantic-sigil s-backend" transform="translate(146.20000000000002 99) scale(0.6875)">
             <circle cx="8" cy="8" r="5"/>
             <path d="m7 5.4 3.6 2.6L7 10.6Z" class="sigil-fill"/>
           </g>
-          <text data-node-label="" x="186.20000000000002" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Tap Option</text>
+          <text data-node-label="" x="186.20000000000002" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Tap Control</text>
           <text x="186.20000000000002" y="137.3" class="t-muted" font-size="8" text-anchor="middle">Start Light</text>
         </g>
 
-        <g id="node-command" data-node-id="command" data-node-label="Tap Command" tabindex="0" role="button" aria-label="Focus Tap Command, Start Smart, Choose one shortcut" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="Start Smart" data-node-context="Choose one shortcut">
-          <title>Tap Command · Start Smart · Choose one shortcut</title>
+        <g id="node-option" data-node-id="option" data-node-label="Tap Option" tabindex="0" role="button" aria-label="Focus Tap Option, Start Smart, Choose one shortcut" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="Start Smart" data-node-context="Choose one shortcut">
+          <title>Tap Option · Start Smart · Choose one shortcut</title>
           <rect x="497.4" y="93" width="92" height="52" rx="8" class="c-mask"/>
           <rect x="497.4" y="93" width="92" height="52" rx="8" class="c-messagebus" data-animate="node" style="--step: 1; --flow-node-name: archify-relay-node-0;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="start" class="semantic-sigil s-messagebus" transform="translate(503.4 99) scale(0.6875)">
             <circle cx="8" cy="8" r="5"/>
             <path d="m7 5.4 3.6 2.6L7 10.6Z" class="sigil-fill"/>
           </g>
-          <text data-node-label="" x="543.4" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Tap Command</text>
+          <text data-node-label="" x="543.4" y="125" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Tap Option</text>
           <text x="543.4" y="137.3" class="t-muted" font-size="8" text-anchor="middle">Start Smart</text>
         </g>
 
-        <g id="node-listen" data-node-id="listen" data-node-label="Light recording" tabindex="0" role="button" aria-label="Focus Light recording, Speak after Listening, Recording" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Speak after Listening" data-node-context="Recording">
-          <title>Light recording · Speak after Listening · Recording</title>
+        <text x="364.8" y="118" class="t-muted" font-size="10" text-anchor="middle">Tap the other key to paste</text>
+        <text x="364.8" y="132" class="t-muted" font-size="10" text-anchor="middle">and continue in the new mode.</text>
+        <g id="node-listen" data-node-id="listen" data-node-label="Light recording" tabindex="0" role="button" aria-label="Focus Light recording, Speak as you tap, Recording" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Speak as you tap" data-node-context="Recording">
+          <title>Light recording · Speak as you tap · Recording</title>
           <rect x="138.20000000000002" y="217" width="96" height="52" rx="8" class="c-mask"/>
           <rect x="138.20000000000002" y="217" width="96" height="52" rx="8" class="c-backend" data-animate="node" style="--step: 2; --flow-node-name: archify-relay-node-4;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="active" class="semantic-sigil s-backend" transform="translate(144.20000000000002 223) scale(0.6875)">
             <path d="M2 8h3l1.5-3.5L9 12l1.6-4H14"/>
           </g>
           <text data-node-label="" x="186.20000000000002" y="249.7" class="t-primary" font-size="9.7" font-weight="600" text-anchor="middle">Light recording</text>
-          <text x="186.20000000000002" y="262.9" class="t-muted" font-size="6.9" text-anchor="middle">Speak after Listening</text>
+          <text x="186.20000000000002" y="262.9" class="t-muted" font-size="6.9" text-anchor="middle">Speak as you tap</text>
         </g>
 
-        <g id="node-upgrade" data-node-id="upgrade" data-node-label="Smart recording" tabindex="0" role="button" aria-label="Focus Smart recording, Speak after Listening, Recording" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="Speak after Listening" data-node-context="Recording">
-          <title>Smart recording · Speak after Listening · Recording</title>
+        <g id="node-upgrade" data-node-id="upgrade" data-node-label="Smart recording" tabindex="0" role="button" aria-label="Focus Smart recording, Speak as you tap, Recording" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="Speak as you tap" data-node-context="Recording">
+          <title>Smart recording · Speak as you tap · Recording</title>
           <rect x="495.4" y="217" width="96" height="52" rx="8" class="c-mask"/>
           <rect x="495.4" y="217" width="96" height="52" rx="8" class="c-messagebus" data-animate="node" style="--step: 3; --flow-node-name: archify-relay-node-3;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="active" class="semantic-sigil s-messagebus" transform="translate(501.4 223) scale(0.6875)">
             <path d="M2 8h3l1.5-3.5L9 12l1.6-4H14"/>
           </g>
           <text data-node-label="" x="543.4" y="249.7" class="t-primary" font-size="9.7" font-weight="600" text-anchor="middle">Smart recording</text>
-          <text x="543.4" y="262.9" class="t-muted" font-size="6.9" text-anchor="middle">Speak after Listening</text>
+          <text x="543.4" y="262.9" class="t-muted" font-size="6.9" text-anchor="middle">Speak as you tap</text>
         </g>
 
         <g id="node-words" data-node-id="words" data-node-label="Vocabulary" tabindex="0" role="button" aria-label="Focus Vocabulary, Supported models only, Recognition" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="Supported models only" data-node-context="Recognition">
@@ -1304,13 +1306,13 @@ opened. The complete license is preserved in
           <text x="186.20000000000002" y="388.5" class="t-muted" font-size="6.6" text-anchor="middle">Supported models only</text>
         </g>
 
-        <g id="node-speech" data-node-id="speech" data-node-label="Local speech model" tabindex="0" role="button" aria-label="Focus Local speech model, Tap the starting key to stop, Recognition" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="Tap the starting key to stop" data-node-context="Recognition">
-          <title>Local speech model · Tap the starting key to stop · Recognition</title>
+        <g id="node-speech" data-node-id="speech" data-node-label="Local speech model" tabindex="0" role="button" aria-label="Focus Local speech model, Tap the same key to stop, Recognition" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="Tap the same key to stop" data-node-context="Recognition">
+          <title>Local speech model · Tap the same key to stop · Recognition</title>
           <rect x="274.20000000000005" y="341" width="120" height="52" rx="8" class="c-mask"/>
           <rect x="274.20000000000005" y="341" width="120" height="52" rx="8" class="c-frontend" data-animate="node" style="--step: 5; --flow-node-name: archify-relay-node-5;" stroke-width="1.5"/>
 
           <text data-node-label="" x="334.20000000000005" y="374.4" class="t-primary" font-size="10.3" font-weight="600" text-anchor="middle">Local speech model</text>
-          <text x="334.20000000000005" y="387.5" class="t-muted" font-size="6.6" text-anchor="middle">Tap the starting key to stop</text>
+          <text x="334.20000000000005" y="387.5" class="t-muted" font-size="6.6" text-anchor="middle">Tap the same key to stop</text>
         </g>
 
         <g id="node-retry" data-node-id="retry" data-node-label="History retry" tabindex="0" role="button" aria-label="Focus History retry, Re-transcribe saved audio, Recognition" aria-pressed="false" data-node-kind="external" data-node-sublabel="Re-transcribe saved audio" data-node-context="Recognition">

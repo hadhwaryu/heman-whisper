@@ -198,6 +198,13 @@ impl InputEvent {
 /// production transitions without a Tauri `AppHandle` or real timers.
 #[derive(Debug, PartialEq, Eq)]
 enum Effect {
+    #[cfg(target_os = "macos")]
+    Switch {
+        previous: String,
+        next: String,
+        pressed: Instant,
+        upgraded: bool,
+    },
     Start {
         binding_id: String,
         hotkey_string: String,
@@ -211,10 +218,14 @@ enum Effect {
 
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
+    #[cfg(target_os = "macos")]
+    Provisional(Option<Instant>, Option<Instant>),
     CancelChord(Instant),
     Upgrade,
     Input(InputEvent),
-    Cancel { recording_was_active: bool },
+    Cancel {
+        recording_was_active: bool,
+    },
     ProcessingFinished,
 }
 
@@ -297,6 +308,52 @@ impl CoordinatorState {
     }
 
     fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
+        // A confirmed physical modifier tap can split a locked take. External
+        // controls and Shift aliases retain their original stop semantics.
+        #[cfg(target_os = "macos")]
+        if input.is_pressed
+            && !input.external
+            && input
+                .hotkey_string
+                .parse::<handy_keys::Hotkey>()
+                .is_ok_and(|k| {
+                    k.key.is_none() && !k.modifiers.intersects(handy_keys::Modifiers::SHIFT)
+                })
+        {
+            // A different modifier confirms the first key really came up.
+            // Resolve only a short tap here. Physical holds keep their release.
+            if let (Some(release), Some(hold)) = (&self.pending_release, &self.hold) {
+                if release.binding_id != input.binding_id
+                    && release
+                        .released_at
+                        .saturating_duration_since(hold.pressed_at)
+                        < release.hold_threshold
+                {
+                    self.on_grace_expired();
+                }
+            }
+            if self.is_recording_locked() {
+                if let Stage::Recording(active) = &self.stage {
+                    if matches!(
+                        (active.as_str(), input.binding_id.as_str()),
+                        ("transcribe", "transcribe_with_post_process")
+                            | ("transcribe_with_post_process", "transcribe")
+                    ) {
+                        let previous = active.clone();
+                        let next = input.binding_id;
+                        self.stage = Stage::Recording(next.clone());
+                        self.last_press = Some(now);
+                        let upgraded = self.hold.as_ref().is_some_and(|h| h.upgraded);
+                        return Some(Effect::Switch {
+                            previous,
+                            next,
+                            pressed: now,
+                            upgraded,
+                        });
+                    }
+                }
+            }
+        }
         // Only a locked take or an explicit external stop can use another
         // shortcut to stop. A physical hold must keep its own release, even
         // if the other shortcut is pressed during RELEASE_GRACE.
@@ -706,6 +763,20 @@ impl TranscriptionCoordinator {
 
                     let was_locked = state.is_recording_locked();
                     match cmd {
+                        #[cfg(target_os = "macos")]
+                        Command::Provisional(before, after) => {
+                            let rm = app.state::<Arc<AudioRecordingManager>>();
+                            if let Some(at) = before {
+                                rm.discard_provisional(at);
+                            }
+                            if let Some(at) = after {
+                                if !matches!(state.stage, Stage::Processing)
+                                    && !crate::secure_input::is_enabled_now()
+                                {
+                                    rm.begin_provisional(at);
+                                }
+                            }
+                        }
                         Command::CancelChord(pressed_at) => {
                             if state.cancel_chord(pressed_at) {
                                 crate::utils::cancel_operation_resources(&app);
@@ -759,6 +830,11 @@ impl TranscriptionCoordinator {
             tx,
             upgraded: AtomicBool::new(false),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn provisional(&self, before: Option<Instant>, after: Option<Instant>) {
+        let _ = self.tx.send(Command::Provisional(before, after));
     }
 
     #[cfg(target_os = "macos")]
@@ -852,11 +928,36 @@ impl TranscriptionCoordinator {
 
 fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
     match effect {
+        #[cfg(target_os = "macos")]
+        Effect::Switch {
+            previous,
+            next,
+            pressed,
+            upgraded,
+        } => {
+            if !crate::secure_input::is_enabled_now()
+                && crate::actions::handoff(app, &previous, &next, pressed, upgraded)
+            {
+                state.hold = Some(Hold {
+                    pressed_at: pressed,
+                    owner: pressed,
+                    locked: true,
+                    upgraded: false,
+                });
+            } else {
+                state.stage = Stage::Recording(previous);
+            }
+        }
         Effect::Start {
             binding_id,
             hotkey_string,
         } => {
-            let started = start(app, &binding_id, &hotkey_string);
+            let started = start(
+                app,
+                &binding_id,
+                &hotkey_string,
+                state.hold.as_ref().map(|h| h.owner),
+            );
             state.on_start_result(&binding_id, started);
             if started {
                 emit_recording_phase(app, RecordingPhase::Started);
@@ -878,7 +979,7 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
 
 /// Execute a start effect; returns whether recording actually began, so the
 /// state machine can roll back its optimistic transition on failure.
-fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str) -> bool {
+fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str, pressed: Option<Instant>) -> bool {
     // A remembered start can execute long after the original key events.
     #[cfg(target_os = "macos")]
     if crate::secure_input::is_enabled_now()
@@ -893,7 +994,7 @@ fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str) -> bool {
         warn!("No action in ACTION_MAP for '{binding_id}'");
         return false;
     };
-    action.start(app, binding_id, hotkey_string);
+    action.start_at(app, binding_id, hotkey_string, pressed);
     let recording = app
         .try_state::<Arc<AudioRecordingManager>>()
         .is_some_and(|a| a.is_recording());
@@ -1123,6 +1224,8 @@ mod tests {
             match effect {
                 Some(Effect::Start { .. }) => starts += 1,
                 Some(Effect::Stop { .. }) => stops += 1,
+                #[cfg(target_os = "macos")]
+                Some(Effect::Switch { .. }) => panic!("hold events must never switch modes"),
                 None => {}
             }
         }
@@ -1365,6 +1468,49 @@ mod tests {
                 assert_eq!(state.stage, Stage::Idle);
             }
         }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn modifier_handoff_keeps_recording_in_both_directions() {
+        let mut state = CoordinatorState::new();
+        let at = Instant::now();
+        for (index, (binding, key)) in [
+            (BINDING, "ctrl"),
+            (OTHER_BINDING, "option"),
+            (BINDING, "ctrl"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut event = toggle_input_for(binding, false);
+            event.hotkey_string = key.into();
+            let effect = state.on_input(event, at + ms(index as u64 * 90));
+            assert!(effect.is_some(), "missing action for {key}");
+            assert_eq!(state.stage, Stage::Recording(binding.into()));
+        }
+        assert!(matches!(
+            state.on_input(toggle_input(false), at + ms(400)),
+            Some(Effect::Stop { .. })
+        ));
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn confirmed_tap_switches_during_short_release_grace() {
+        let mut state = CoordinatorState::new();
+        let at = Instant::now();
+        let mode = ShortcutActivation::HoldOrToggle;
+        state.on_input(input(mode, true), at);
+        state.on_input(input(mode, false), at + ms(40));
+        let mut next = input(mode, true);
+        next.binding_id = OTHER_BINDING.into();
+        next.hotkey_string = "option".into();
+        assert!(matches!(
+            state.on_input(next, at + ms(55)),
+            Some(Effect::Switch { .. })
+        ));
+        assert!(state.grace_deadline().is_none());
     }
 
     #[test]

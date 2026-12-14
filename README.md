@@ -9,14 +9,14 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Choose whether 
 
 | Mode and default key | Example text at your cursor |
 | --- | --- |
-| **Light Cleanup** · <kbd>⌥ Option</kbd> | Lunch on Tuesday, actually no, Wednesday at three. |
-| **Smart Cleanup** · <kbd>⌘ Command</kbd> | Lunch on Wednesday at three. |
+| **Light Cleanup** · <kbd>⌃ Control</kbd> | Lunch on Tuesday, actually no, Wednesday at three. |
+| **Smart Cleanup** · <kbd>⌥ Option</kbd> | Lunch on Wednesday at three. |
 
-Tap one key, wait for **Listening**, speak, then tap the same key again. The tour simulates both recordings on a new Mac profile.
+Speak as you tap either key. Tap the same key again to finish, or tap the other key to paste what you’ve said and keep speaking in the new mode. The tour simulates both recordings on a new Mac profile.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/tour/comparison.png">
-  <img src="docs/images/tour/dictation.gif" alt="Two simulated recordings. Tap Option for Light or tap Command for Smart. Wait for Listening, speak, then tap the same key again to finish.">
+  <img src="docs/images/tour/dictation.gif" alt="Two simulated recordings. Tap Control for Light or tap Option for Smart. Speak, then tap the same key again to finish.">
 </picture>
 
 [Static comparison](docs/images/tour/comparison.png) · [Captioned video](docs/images/tour/dictation.mp4) · [Dictate window](docs/images/dictate-light.png)
@@ -48,15 +48,15 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 ### Try your first dictation
 
-<p align="center"><img src="assets/diagrams/first-dictation.svg" width="500" alt="Click in TextEdit. Tap Option for Light or Command for Smart. Wait for Listening, speak, then tap the same key again without changing focus."></p>
+<p align="center"><img src="assets/diagrams/first-dictation.svg" width="500" alt="Click in TextEdit. Tap Control for Light or Option for Smart. Speak, then tap the same key again without changing focus."></p>
 
 > [!IMPORTANT]
 > New Mac profiles save audio, original transcripts and cleaned text locally for the latest 50 unstarred dictations. To skip saving your first recording, turn off **History → Save new dictation** before you speak.
 
 1. In **System Settings → Privacy & Security**, allow **Microphone** for recording and **Accessibility** for shortcuts and paste.
 2. Download and select a speech model in Heman Whisper. If you’ve used the app before, check **Dictate** for your saved shortcuts.
-3. Click in a blank TextEdit document. Tap **Option** once and let go. Wait for **Listening**, then say “Meet me at the library at three.”
-4. Tap **Option** again. Keep TextEdit focused. You should see the sentence at your cursor.
+3. Click in a blank TextEdit document. Tap **Control** and say “Meet me at the library at three.”
+4. Tap **Control** again. Keep TextEdit focused. You should see the sentence at your cursor.
 
 [If the sentence doesn’t appear](#troubleshooting)
 
@@ -68,18 +68,18 @@ For the default Smart setup, start [Ollama](https://ollama.com/) on your Mac and
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
-The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Command**, wait for **Listening**, repeat the lunch example above, then tap **Command** again. Check that Wednesday is the only day left. Model output varies. Review names, dates, numbers and changes in meaning before sending.
+The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Option**, repeat the lunch example above, then tap **Option** again. Check that Wednesday is the only day left. Model output varies. Review names, dates, numbers and changes in meaning before sending.
 
 ## Recording controls
 
-Look for the green **LIGHT** or purple **SMART** badge. Wait for **Listening** before speaking. After you finish, **Cleaning up…** means Light is applying its rules. **Refining…** means Smart is working on the Light draft.
+Look for the green **LIGHT** or purple **SMART** badge. The app requests audio as soon as you press the key. **Listening** confirms that samples are arriving. A microphone waking from idle can still take a moment. After you finish, **Cleaning up…** means Light is applying its rules. **Refining…** means Smart is working on the Light draft.
 
 <details>
 <summary>Other ways to dictate</summary>
 
-**Hold to talk.** Hold either shortcut, wait for **Listening**, speak and release to finish.
+**Hold to talk.** Hold either shortcut, speak and release to finish.
 
-**Switch while speaking.** During Light, press **Shift** to switch just this recording to Smart. Releasing Shift keeps Smart active. Finish with the key you started with.
+**Upgrade without splitting.** Press **Shift** during Light to apply Smart to the whole current segment. Releasing Shift keeps Smart active. Tap the Light shortcut to finish.
 
 </details>
 
@@ -117,7 +117,7 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 ![Listening in Light mode](docs/images/tour/listening.png)
 
-![Listening in Smart mode after tapping Command](docs/images/tour/smart-listening.png)
+![Listening in Smart mode after tapping Option](docs/images/tour/smart-listening.png)
 
 ![Smart refining the dictation](docs/images/tour/processing.png)
 
@@ -125,6 +125,7 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 ## Privacy and permissions
 
+- Pressing a dictation key can briefly activate the microphone while the app checks for a shortcut. If you’re typing a key combination instead, the app discards the temporary audio without transcribing or saving it.
 - Speech recognition runs on your Mac. Download models before going offline. The optional setup above sends text to Ollama on your Mac, which has its own logging and network settings.
 - **History** can retain a recording even if paste fails. Starred entries and imports don’t count toward the limit in **Entries to keep**. Turning saving off leaves earlier entries in place.
 - Pasting temporarily changes the clipboard. The app tries to restore it, but clipboard managers may keep a copy. The receiving app may also sync your text.
@@ -133,13 +134,15 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 ## How dictation works
 
-Tap **Option** for Light or **Command** for Smart on a new Mac profile. To switch from Light to Smart mid-sentence, press **Shift** once. Tap **Option** again to finish that recording. The next one starts with whichever shortcut you choose.
+Use **Control** for Light and **Option** for Smart on either side of the keyboard. The previous default pair updates together. Check **Dictate** for custom shortcuts.
+
+For example, tap **Control** and dictate a name. Tap **Option** and keep speaking. The app finishes the name in Light while it records the next part in Smart. Tap **Option** again to finish, or **Control** to return to Light. The app checks the original field before pasting each part in order.
 
 Both modes use the same on-device speech model. Supported models use names and terms from **Vocabulary** as hints. Local rules then produce a **Light draft**, correcting punctuation and common English grammar while leaving explicitly detected non-English text unchanged.
 
 <p align="center"><picture>
   <source media="(max-width: 640px)" srcset="assets/diagrams/local-dictation.svg">
-  <img src="assets/diagrams/dictation-architecture.svg" width="800" alt="Option starts Light. Command starts Smart. Shift upgrades Light during recording. Smart checks its proposed edit and falls back to Light if needed. Both paths check the original field before paste. Failed recognition can be retried from saved audio.">
+  <img src="assets/diagrams/dictation-architecture.svg" width="800" alt="Control starts Light. Option starts Smart. Tap the other key to paste and continue. Shift upgrades Light during recording. Smart checks its proposed edit and falls back to Light if needed. Both paths check the original field before paste. Failed recognition can be retried from saved audio.">
 </picture></p>
 
 <p align="center"><a href="assets/diagrams/dictation-architecture.svg">Open the full workflow</a> · <a href="assets/diagrams/local-dictation.svg">Phone-friendly view</a></p>
