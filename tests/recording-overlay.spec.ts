@@ -94,7 +94,7 @@ for (const state of ["recording", "streaming"] as const) {
     await emit(page, "recording-ready");
     await expect(page.getByRole("status")).toHaveText("Listening with AI");
     await expect(page.locator(".scard")).toHaveCSS("opacity", "1");
-    await expect(page.locator(".stimer")).toHaveText("00:00");
+    await expect(page.locator(".stimer")).toHaveText(/^00:00\.\d$/);
     const cancel = page.getByRole("button", { name: "Cancel" });
     await expect(cancel).toBeEnabled();
     await cancel.click();
@@ -123,5 +123,102 @@ for (const state of ["recording", "streaming"] as const) {
       aiBackground,
     );
     await expect(page.locator(".ov-stage")).toHaveClass(/\bbottom\b/);
+  });
+}
+
+for (const state of ["recording", "streaming"]) {
+  test(`${state} measures silence from readiness and catches up after a delay`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await openOverlay(page);
+    await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+    const show = () =>
+      emit(page, "show-overlay", { state, withAi: false, position: "bottom" });
+    const timer = page.locator(".stimer");
+    await show();
+    await page.clock.runFor(1200);
+    await expect(timer).toHaveCount(0);
+    await emit(page, "recording-ready");
+    await expect(timer).toHaveText("00:00.0", { timeout: 1000 });
+    await page.clock.runFor(99);
+    await expect(timer).toHaveText("00:00.0");
+    await page.clock.runFor(1);
+    await expect(timer).toHaveText("00:00.1");
+    await page.clock.runFor(900);
+    await expect(timer).toHaveText("00:01.0");
+    await page.clock.fastForward(10240);
+    await expect(timer).toHaveText("00:11.2");
+    await page.clock.runFor(48760);
+    await expect(timer).toHaveText("01:00.0");
+  });
+}
+
+for (const state of ["recording", "streaming"]) {
+  test(`${state} retires the timer on finish and dismissal`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await openOverlay(page);
+    await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+    // A hidden DOM alone cannot tell us if the refresh loop is still running.
+    const pending = await page.evaluateHandle(() => {
+      const timers = new Set<number>();
+      const browser: Window = window;
+      const schedule = browser.setTimeout.bind(window);
+      const cancel = browser.clearTimeout.bind(window);
+      browser.setTimeout = (callback, delay, ...args) => {
+        if (typeof callback !== "function" || delay !== 100)
+          return schedule(callback, delay, ...args);
+        const id = schedule(() => {
+          timers.delete(id);
+          callback(...args);
+        }, delay);
+        timers.add(id);
+        return id;
+      };
+      browser.clearTimeout = (id) => {
+        if (id !== undefined) timers.delete(id);
+        cancel(id);
+      };
+      return timers;
+    });
+    const activeTimers = () => pending.evaluate((timers) => timers.size);
+    const timer = page.locator(".stimer");
+    const start = async () => {
+      await emit(page, "show-overlay", {
+        state,
+        withAi: false,
+        position: "bottom",
+      });
+      await expect(timer).toHaveCount(0);
+      await emit(page, "recording-ready");
+      await expect(timer).toHaveText("00:00.0");
+      await page.clock.fastForward(1200);
+      await expect(timer).toHaveText("00:01.2");
+      await expect.poll(activeTimers).toBe(1);
+    };
+    await start();
+    if (state === "streaming") {
+      await emit(page, "stream-phase-event", {
+        phase: "working",
+        kind: "polishing",
+      });
+    } else {
+      await emit(page, "show-overlay", {
+        state: "transcribing",
+        position: "bottom",
+      });
+    }
+    await expect(timer).toHaveCount(0);
+    await expect.poll(activeTimers).toBe(0);
+    await start();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await emit(page, "hide-overlay");
+    await emit(page, "recording-ready");
+    await page.clock.fastForward(500);
+    await expect(timer).toHaveCount(0);
+    await expect.poll(activeTimers).toBe(0);
+    await start();
   });
 }
