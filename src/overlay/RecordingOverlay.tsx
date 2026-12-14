@@ -49,6 +49,31 @@ const OVERLAY_FADE_MS = 300;
 // 13px padding on each side, the 16px badge and its 7px gap.
 const NOTICE_PILL_CHROME = 49;
 
+function ListeningTimer({ startedAt }: { startedAt: number }) {
+  const [tenths, setTenths] = useState(0);
+  useEffect(() => {
+    // Realign after a delayed frame instead of accumulating clock drift.
+    let id: number;
+    const refresh = () => {
+      const elapsed = performance.now() - startedAt;
+      setTenths(Math.floor(elapsed / 100));
+      id = window.setTimeout(refresh, Math.ceil(100 - (elapsed % 100)));
+    };
+    refresh();
+    return () => window.clearTimeout(id);
+  }, [startedAt]);
+
+  const minutes = String(Math.floor(tenths / 600)).padStart(2, "0");
+  const seconds = String(Math.floor(tenths / 10) % 60).padStart(2, "0");
+  return (
+    <span className="stimer" role="timer" aria-live="off" dir="ltr">
+      <span>{minutes}:</span>
+      <strong>{seconds}</strong>
+      <span className="stimer-fraction">.{tenths % 10}</span>
+    </span>
+  );
+}
+
 const RecordingOverlay: React.FC = () => {
   const { t } = useTranslation();
   const [isVisible, setIsVisible] = useState(false);
@@ -56,7 +81,8 @@ const RecordingOverlay: React.FC = () => {
   // `Stream::play()` returning does not mean hardware callbacks are flowing.
   // Stay visually in an arming state until the backend processes the first
   // actual microphone sample chunk.
-  const [captureReady, setCaptureReady] = useState(false);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const captureReady = startedAt !== null;
   // Recording starts while the model loads in the background. Say so, otherwise
   // a cold start looks like an empty Live preview that ignores speech, then a
   // hung "Transcribing..." spinner. Once recording stops, any in-flight load is
@@ -76,7 +102,6 @@ const RecordingOverlay: React.FC = () => {
   const [withAi, setWithAi] = useState(false);
   const [phase, setPhase] = useState<StreamPhase>("listening");
   const [workKind, setWorkKind] = useState<StreamWorkKind>("transcribing");
-  const [elapsed, setElapsed] = useState(0);
   // Bumped on each new streaming session so the Live card remounts fresh (replays
   // the pop-in, and never animates in from the previous panel's open size).
   const [session, setSession] = useState(0);
@@ -114,7 +139,7 @@ const RecordingOverlay: React.FC = () => {
           if (!isNoticeState(overlayState)) setNotice(null);
 
           if (overlayState === "recording" || overlayState === "streaming") {
-            setCaptureReady(false);
+            setStartedAt(null);
             smoothedLevelsRef.current = Array(16).fill(0);
             setLevels(Array(WAVE_BARS).fill(0));
             setStreamText({ committed: "", tentative: "" });
@@ -126,7 +151,6 @@ const RecordingOverlay: React.FC = () => {
           if (overlayState === "streaming") {
             setPhase("listening");
             setWorkKind("transcribing");
-            setElapsed(0);
             setLoadNoticeShown(false);
             setSession((s) => s + 1); // remount the card fresh for this session
           }
@@ -137,7 +161,7 @@ const RecordingOverlay: React.FC = () => {
 
       const unlistenHide = await listen("hide-overlay", () => {
         setIsVisible(false);
-        setCaptureReady(false);
+        setStartedAt(null);
         // A notice keeps rendering while it fades. Dropping the transcript here
         // stops a later notice from showing an old session's text.
         clearTimeout(fadeTimerRef.current);
@@ -148,8 +172,8 @@ const RecordingOverlay: React.FC = () => {
       });
 
       const unlistenReady = await listen("recording-ready", () => {
-        setElapsed(0);
-        setCaptureReady(true);
+        const now = performance.now();
+        setStartedAt((previous) => previous ?? now);
       });
 
       const unlistenLevel = await listen<number[]>("mic-level", (event) => {
@@ -221,19 +245,6 @@ const RecordingOverlay: React.FC = () => {
     };
   }, []);
 
-  // Elapsed capture timer starts only once microphone samples are flowing.
-  useEffect(() => {
-    if (
-      (state !== "streaming" && state !== "recording") ||
-      (state === "streaming" && phase !== "listening") ||
-      !isVisible ||
-      !captureReady
-    )
-      return;
-    const id = setInterval(() => setElapsed((e) => e + 1), 1000);
-    return () => clearInterval(id);
-  }, [state, phase, isVisible, captureReady]);
-
   // Stick to the bottom as text streams in — but only while pinned, so a user who
   // has scrolled up to read history isn't yanked back down by the next chunk.
   useLayoutEffect(() => {
@@ -278,9 +289,6 @@ const RecordingOverlay: React.FC = () => {
     if (!el) return;
     pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
   };
-
-  const fmtTime = (s: number) =>
-    `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
   const transcribingLabel = modelLoading
     ? t("overlay.loadingModel")
@@ -334,7 +342,9 @@ const RecordingOverlay: React.FC = () => {
       </span>
       {waveform}
       <div className="sbase-r">
-        {captureReady && <span className="stimer">{fmtTime(elapsed)}</span>}
+        {captureReady && (
+          <ListeningTimer key={startedAt} startedAt={startedAt} />
+        )}
         {cancelButton(!captureReady)}
       </div>
     </div>

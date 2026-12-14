@@ -103,7 +103,7 @@ test("compact overlay reflects microphone, processing, and error phases", async 
   await showOverlay(page, "transcribing");
   await expect(page.getByRole("status")).toHaveText("Transcribing...");
   await showOverlay(page, "processing");
-  await expect(page.getByRole("status")).toHaveText("Processing...");
+  await expect(page.getByRole("status")).toHaveText("AI cleanup...");
 
   await emit(page, "overlay-notice", {
     code: "MicPermissionDenied",
@@ -131,7 +131,7 @@ test("live overlay retains the transcript when finishing", async ({ page }) => {
     phase: "working",
     kind: "polishing",
   });
-  await expect(page.getByRole("status")).toHaveText("Processing...");
+  await expect(page.getByRole("status")).toHaveText("AI cleanup...");
   await expect(page.locator(".stext")).toContainText(
     "The Kafka timeout is fifteen seconds.",
   );
@@ -155,7 +155,7 @@ test("the overlay responds before settings resolve and identifies AI listening",
   const aiBackground = await page
     .locator(".scard")
     .evaluate((card) => getComputedStyle(card).backgroundColor);
-  await expect(page.locator(".stimer")).toHaveText("00:00");
+  await expect(page.locator(".stimer")).toHaveText(/^00:00\.\d$/);
 
   await showOverlay(page, "recording", false);
   await emit(page, "recording-ready");
@@ -165,3 +165,49 @@ test("the overlay responds before settings resolve and identifies AI listening",
     aiBackground,
   );
 });
+
+for (const state of ["recording", "streaming"]) {
+  test(`${state} keeps the timer quiet and controls steady across rollovers`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({
+      width: state === "recording" ? 266 : 400,
+      height: 120,
+    });
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await openOverlay(page);
+    await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+    await showOverlay(page, state, true);
+    await emit(page, "recording-ready");
+    const timer = page.getByRole("timer");
+    await expect(timer).toHaveAttribute("aria-live", "off", { timeout: 1000 });
+    const styles = await timer.evaluate((el) =>
+      Array.from(el.children, (child) => {
+        const style = getComputedStyle(child);
+        return {
+          weight: Number(style.fontWeight),
+          size: parseFloat(style.fontSize),
+        };
+      }),
+    );
+    expect(styles[1].weight).toBeGreaterThan(styles[0].weight);
+    expect(styles[2].size).toBeLessThan(styles[1].size);
+    const positions = () =>
+      page
+        .locator(".swave, .sx")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => (node as HTMLElement).offsetLeft),
+        );
+    const initial = await positions();
+    for (const [ms, display] of [
+      [9900, "00:09.9"],
+      [100, "00:10.0"],
+      [49900, "00:59.9"],
+      [100, "01:00.0"],
+    ] as const) {
+      await page.clock.fastForward(ms);
+      await expect(timer).toHaveText(display);
+      expect(await positions()).toEqual(initial);
+    }
+  });
+}

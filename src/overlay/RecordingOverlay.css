@@ -276,7 +276,7 @@
 }
 .sbase.slistening {
   grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 8px;
+  gap: 6px;
 }
 .slistening .swork-label {
   text-align: start;
@@ -284,9 +284,20 @@
 }
 .stimer {
   font-size: 11px;
-  color: var(--s-faint);
+  color: var(--s-muted);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.stimer strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--s-text);
+}
+.stimer-fraction {
+  font-size: 10px;
+  font-weight: 600;
 }
 
 /* Waveform — reactive only after the first microphone callback. While arming,
@@ -295,7 +306,7 @@
 .swave {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   height: 18px;
   flex: none;
 }
