@@ -1457,8 +1457,13 @@ fn apply_settings_migrations(
             let defaults = get_default_settings().bindings;
             let mut light = defaults[LIGHT].clone();
             let mut smart = defaults[SMART].clone();
-            if !raw.current_binding.is_empty() {
-                light.current_binding = raw.current_binding;
+            // An empty HandyKeys shortcut explicitly disables Light.
+            light.current_binding = raw.current_binding;
+            if settings.keyboard_implementation == KeyboardImplementation::Tauri {
+                if light.current_binding.is_empty() {
+                    light.current_binding = "option+space".into();
+                }
+                smart.current_binding = "option+shift+space".into();
             }
             let primary = settings.bindings.get(LIGHT);
             let alternate = settings
@@ -1712,6 +1717,7 @@ mod tests {
                 "option",
                 "option+command",
             ),
+            (Some(""), "option+command", "", "", "option+command"),
             (Some("f13"), "f14", "", "f13", "f14"),
             (Some("f13"), "option+command", "f15", "f13", "f15"),
         ] {
@@ -1743,6 +1749,7 @@ mod tests {
             app.bindings.get_mut(smart).unwrap().current_binding = "option+shift".into();
             let stored = serde_json::to_value(&app).unwrap();
             apply_settings_migrations(&mut app, &stored);
+            assert_eq!(app.bindings[light].current_binding, expected_light);
             assert_eq!(app.bindings[smart].current_binding, "option+shift");
         }
     }

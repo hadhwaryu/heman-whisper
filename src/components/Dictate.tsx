@@ -1,5 +1,5 @@
 import { bindingKeys } from "@/lib/utils/keyboard";
-import { DictationStatus } from "./DictationStatus";
+import { DictationStatus, type useDictationPhase } from "./DictationStatus";
 import { type } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "@/hooks/useSettings";
@@ -10,12 +10,14 @@ import { ShortcutActivationSetting } from "./settings/ShortcutActivation";
 import { SettingsGroup } from "./ui/SettingsGroup";
 
 export function Dictate({
+  phase,
   onSetShortcut,
   onSetUpModel,
   onReviewAccess,
   inputPending,
   accessUnverified,
 }: {
+  phase: ReturnType<typeof useDictationPhase>;
   onSetShortcut: () => void;
   onSetUpModel: () => void;
   onReviewAccess: () => void;
@@ -54,6 +56,7 @@ export function Dictate({
     <div className="workspace-page dictate-workspace">
       <h1 className="sr-only">{t("workspace:dictate")}</h1>
       <DictationStatus
+        phase={phase}
         status={status}
         shortcuts={
           status === "ready" || status === "missingModel" ? active : []

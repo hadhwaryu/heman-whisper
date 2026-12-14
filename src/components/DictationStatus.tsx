@@ -5,15 +5,7 @@ import { events } from "@/bindings";
 import { formatKeyCombination } from "@/lib/utils/keyboard";
 import { useOsType } from "@/hooks/useOsType";
 
-export function DictationStatus({
-  status,
-  shortcuts,
-}: {
-  status: string;
-  shortcuts: { mode: "light" | "smart"; keys: string }[];
-}) {
-  const { t } = useTranslation();
-  const os = useOsType();
+export function useDictationPhase() {
   const [phase, setPhase] = useState<
     "idle" | "listening" | "processing" | "cancelled" | "failed"
   >("idle");
@@ -49,6 +41,20 @@ export function DictationStatus({
     );
     return () => window.clearTimeout(timer);
   }, [phase]);
+  return phase;
+}
+
+export function DictationStatus({
+  phase,
+  status,
+  shortcuts,
+}: {
+  phase: ReturnType<typeof useDictationPhase>;
+  status: string;
+  shortcuts: { mode: "light" | "smart"; keys: string }[];
+}) {
+  const { t } = useTranslation();
+  const os = useOsType();
   const statusText =
     phase === "failed"
       ? t("workspace:dictationFailed")

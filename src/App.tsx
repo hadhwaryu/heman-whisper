@@ -36,6 +36,7 @@ import {
   SidebarSection,
   SECTIONS_CONFIG,
 } from "./components/Sidebar";
+import { useDictationPhase } from "./components/DictationStatus";
 import { Dictate, Vocabulary } from "./components/Dictate";
 import { WhatsNewGate } from "./components/whats-new";
 import { useSettings } from "./hooks/useSettings";
@@ -111,6 +112,7 @@ function App() {
   // Set when a returning user's selected model is a retired (ONNX) model that
   // is still on disk: they must update it before the app can transcribe.
   const [migrationModelId, setMigrationModelId] = useState<string | null>(null);
+  const phase = useDictationPhase();
   const [currentSection, setCurrentSection] =
     useState<SidebarSection>("dictate");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
@@ -386,6 +388,7 @@ function App() {
                 <SecureInputWarning />
                 {currentSection === "dictate" ? (
                   <Dictate
+                    phase={phase}
                     inputPending={inputPending}
                     accessUnverified={accessUnverified}
                     onReviewAccess={() => setOnboardingStep("permissions")}

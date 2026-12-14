@@ -997,7 +997,9 @@ test("Voice score follows live levels and reports cancellation and failure", asy
         (window as any).sendVoice("recording-state-event", { phase: value }),
       phase,
     );
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
   await phase("started");
+  await page.getByRole("button", { name: "Dictate", exact: true }).click();
   await expect(status).toHaveText("Listening");
   await expect
     .poll(async () =>
