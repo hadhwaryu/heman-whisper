@@ -15,9 +15,8 @@ Apple silicon · Open-source beta · No account required</p>
 **Smart writes** “Lunch on Wednesday at three.”
 
 The GIF and video simulate recording and text insertion.
-[Still image](docs/images/dictate-light.png) · [Captioned MP4](docs/images/tour/dictation.mp4) · [Compare modes](#dictation-preview)
 
-The demo uses simulated speech and a custom Smart shortcut (**Command**). The default is **Option + Command**.
+[Still image](docs/images/dictate-light.png) · [Captioned MP4](docs/images/tour/dictation.mp4) · [Compare modes](#dictation-preview)
 
 ## Getting started
 
@@ -45,8 +44,9 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 ![Hold Option while speaking in TextEdit, then release](assets/diagrams/first-dictation.svg)
 
-By default, start with **Option** for Light Cleanup or **Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
-Prefer hands-free dictation? Tap **Option** once to start and again to finish. Check **Dictate** for your current shortcuts.
+Prefer hands-free dictation? Tap **Option** once to start and again to finish.
+
+On a new Mac profile, **Option** starts Light Cleanup and **Command** starts Smart Cleanup. If you’ve used Heman Whisper before, check **Dictate** for your saved shortcuts.
 
 <details>
 <summary>Upgrading from a version with Raw mode</summary>

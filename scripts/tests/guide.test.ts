@@ -6,15 +6,15 @@ test("review guides, diagrams and tour when Mac defaults change", () => {
   expect(settings).toMatch(
     /#\[cfg\(target_os = "macos"\)\]\s*let default_shortcut = "option";/,
   );
-  expect(settings).toContain(
-    'const MAC_SMART_SHORTCUT: &str = "option+command";',
-  );
+  expect(settings).toContain('const MAC_SMART_SHORTCUT: &str = "command";');
+  expect(settings).toContain("Profile::Fresh => MAC_SMART_SHORTCUT");
   for (const path of ["README.md", "site/index.html"]) {
     const text = readFileSync(path, "utf8")
       .replace(/<[^>]+>/g, "")
       .replace(/\s+/g, " ");
-    expect(text).toContain("Option + Command");
-    expect(text).toMatch(/custom.{0,80}Command|Command.{0,80}custom/i);
+    expect(text).not.toContain("Option + Command");
+    expect(text).toMatch(/Smart Cleanup.{0,100}\bCommand\b/);
+    expect(text).toContain("Light Cleanup result");
   }
 });
 
