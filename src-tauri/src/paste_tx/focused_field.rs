@@ -45,6 +45,10 @@ const AX_NO_VALUE: i32 = -25212;
 /// Owns a Core Foundation reference returned by an AX Copy or Create call.
 struct OwnedCf(CFTypeRef);
 
+#[path = "selection.rs"]
+mod selection;
+use selection::{can_insert, selection_range};
+
 // The reference is immutable. This wrapper owns one retain and only moves
 // across threads, so release happens once after the last AX operation.
 unsafe impl Send for OwnedCf {}
@@ -312,6 +316,9 @@ impl FocusedField {
         let down = event(true)?;
         let up = event(false)?;
         self.check_same_focus()?;
+        if !can_insert(selection_range(&self.element)) {
+            return Err("Cannot verify an empty selection at the insertion point");
+        }
         // SAFETY: both keyboard events are live. Posting only to the verified PID
         // prevents app switches from redirecting the chord to a different process.
         unsafe {

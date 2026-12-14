@@ -16,7 +16,7 @@ use handy_recorder::{
     AudioChunk, Channels, EndReason, ErrorKind, Recorder, RecorderConfig, Sink, StartError,
 };
 use log::{debug, error, info, trace, warn};
-use segments::{FrameTarget, Segments};
+use segments::{Boundaries, FrameTarget, Segments};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -624,6 +624,7 @@ pub struct AudioRecordingManager {
     app_handle: tauri::AppHandle,
 
     recorder: Arc<Mutex<Option<OpenMicrophone>>>,
+    boundaries: Boundaries,
     vad: Arc<Mutex<VadSlot>>,
     /// Zero-based input channel to record, or `None` to average them all.
     /// Held here rather than read from settings, which are persisted only
@@ -689,6 +690,7 @@ impl AudioRecordingManager {
             app_handle: app.clone(),
 
             recorder: Arc::new(Mutex::new(None)),
+            boundaries: Boundaries::default(),
             vad: Arc::new(Mutex::new(VadSlot::Unloaded)),
             selected_channel: Arc::new(Mutex::new(settings.selected_channel)),
             airpods_mode: Arc::new(AtomicBool::new(settings.airpods_mode)),
@@ -1179,6 +1181,11 @@ impl AudioRecordingManager {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn mark_boundary(&self, pressed_at: Instant) {
+        self.boundaries.note(pressed_at);
+    }
+
     /// A modifier may be ordinary typing. Buffer locally without routing any
     /// frames to recognition, history, the overlay or speech detection.
     #[cfg(target_os = "macos")]
@@ -1217,7 +1224,9 @@ impl AudioRecordingManager {
             let Some(mic) = recorder.as_mut() else {
                 return;
             };
-            let delivery = Delivery(Arc::new(Mutex::new(Segments::pending(pressed_at))));
+            let delivery = Delivery(Arc::new(Mutex::new(
+                Segments::pending(pressed_at).listen(self.boundaries.clone(), pressed_at),
+            )));
             mic.delivery = Arc::downgrade(&delivery.0);
             mic.recorder.start(delivery).is_ok()
         };
@@ -1410,7 +1419,10 @@ impl AudioRecordingManager {
                 self.return_vad(sink.into_vad());
                 return Err(anyhow::anyhow!("Recorder not available"));
             };
-            let delivery = Delivery(Arc::new(Mutex::new(Segments::active(sink))));
+            let delivery = Delivery(Arc::new(Mutex::new(Segments::active(sink).listen(
+                self.boundaries.clone(),
+                pressed_at.unwrap_or_else(Instant::now),
+            ))));
             microphone.delivery = Arc::downgrade(&delivery.0);
             match microphone.recorder.start(delivery) {
                 Ok(()) => {

@@ -37,22 +37,11 @@ pub(super) async fn process(
         mode,
         retain_recording: settings.retains_recordings(),
     };
-    let file = format!(
-        "heman-whisper-{}-segment.wav",
-        chrono::Utc::now().timestamp_micros()
-    );
     let Some((result, saved)) = route
         .recognize(
             audio,
             cancelled,
-            |samples| {
-                let path = hm.recordings_dir().join(&file);
-                let write = tauri::async_runtime::spawn_blocking(move || {
-                    crate::audio_toolkit::save_wav_file(&path, &samples)?;
-                    crate::audio_toolkit::verify_wav_file(&path, samples.len())
-                });
-                async move { matches!(write.await, Ok(Ok(()))) }
-            },
+            |samples| PendingWav::save(hm.recordings_dir(), samples),
             |samples| tm.transcribe_recording(samples),
         )
         .await
@@ -62,8 +51,9 @@ pub(super) async fn process(
 
     let smart = mode == Cleanup::Smart;
     let Ok(Transcription { text, language }) = result else {
-        if saved {
-            let _ = hm.save_entry(file, String::new(), smart, None, None, None);
+        if let Some(wav) = saved.filter(|_| !cancelled() && get_settings(&app).retains_recordings())
+        {
+            wav.index(|file| hm.save_entry(file, String::new(), smart, None, None, None));
         }
         report(NoticeCode::TranscriptionFailed);
         return;
@@ -84,9 +74,9 @@ pub(super) async fn process(
     if cancelled() {
         return;
     }
-    if saved
-        && hm
-            .save_entry(
+    if let Some(wav) = saved.filter(|_| get_settings(&app).retains_recordings()) {
+        wav.index(|file| {
+            hm.save_entry(
                 file,
                 text,
                 smart,
@@ -94,9 +84,7 @@ pub(super) async fn process(
                 output.post_process_prompt,
                 language,
             )
-            .is_err()
-    {
-        error!("Unable to save switched dictation history");
+        });
     }
     if output.final_text.is_empty() {
         return;

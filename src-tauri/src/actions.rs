@@ -1008,6 +1008,79 @@ struct DictationRoute {
     retain_recording: bool,
 }
 
+#[tokio::test]
+async fn cancellation_never_leaves_unindexed_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    for during_asr in [true, false] {
+        let cancelled = std::cell::Cell::new(false);
+        let route = DictationRoute::new("transcribe", false, true);
+        let outcome = route
+            .recognize(
+                (vec![0.5; 512], None),
+                || cancelled.get(),
+                |samples| PendingWav::save(dir.path(), samples),
+                |_| {
+                    cancelled.set(during_asr);
+                    Err(anyhow::anyhow!("test"))
+                },
+            )
+            .await;
+        assert_eq!(outcome.is_none(), during_asr);
+        // Dropping the result before committing history simulates Escape during cleanup.
+        drop(outcome);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
+
+// A canceled take must never leave a recording outside history retention.
+struct PendingWav {
+    path: std::path::PathBuf,
+    name: String,
+}
+
+impl PendingWav {
+    fn save(dir: &std::path::Path, samples: Vec<f32>) -> impl Future<Output = Option<Self>> {
+        let name = format!(
+            "heman-whisper-{}.wav",
+            chrono::Utc::now().timestamp_micros()
+        );
+        let path = dir.join(&name);
+        let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Self> {
+            // Only remove a file this take actually created.
+            std::fs::File::create_new(&path)?;
+            let pending = Self { path, name };
+            crate::audio_toolkit::save_wav_file(&pending.path, &samples)?;
+            crate::audio_toolkit::verify_wav_file(&pending.path, samples.len())?;
+            Ok(pending)
+        });
+        async move {
+            match task.await {
+                Ok(Ok(pending)) => Some(pending),
+                _ => {
+                    error!("Recording write or verification failed");
+                    None
+                }
+            }
+        }
+    }
+
+    fn index<T>(mut self, insert: impl FnOnce(String) -> anyhow::Result<T>) {
+        if insert(self.name.clone()).is_ok() {
+            self.name.clear();
+        } else {
+            error!("Failed to save history entry");
+        }
+    }
+}
+
+impl Drop for PendingWav {
+    fn drop(&mut self) {
+        if !self.name.is_empty() && std::fs::remove_file(&self.path).is_err() {
+            error!("Could not remove unindexed recording");
+        }
+    }
+}
+
 impl DictationRoute {
     fn new(binding: &str, upgraded: bool, retain_recording: bool) -> Self {
         Self {
@@ -1016,13 +1089,16 @@ impl DictationRoute {
         }
     }
 
-    async fn recognize<W: Future<Output = bool>>(
+    async fn recognize<W: Future>(
         &self,
         (samples, enhanced): (Vec<f32>, Option<Vec<f32>>),
         cancelled: impl Fn() -> bool,
         start_save: impl FnOnce(Vec<f32>) -> W,
         recognize: impl FnOnce(Vec<f32>) -> anyhow::Result<Transcription>,
-    ) -> Option<(anyhow::Result<Transcription>, bool)> {
+    ) -> Option<(anyhow::Result<Transcription>, W::Output)>
+    where
+        W::Output: Default,
+    {
         if cancelled() {
             return None;
         }
@@ -1032,7 +1108,7 @@ impl DictationRoute {
         let result = recognize(enhanced.unwrap_or(samples));
         let saved = match saving {
             Some(write) => write.await,
-            None => false,
+            None => W::Output::default(),
         };
         (!cancelled()).then_some((result, saved))
     }
@@ -1347,7 +1423,6 @@ impl ShortcutAction for TranscribeAction {
                 } else {
                     // Persist WAV only when history retention is enabled.
                     let sample_count = samples.len();
-                    let file_name = format!("heman-whisper-{}.wav", chrono::Utc::now().timestamp());
                     let route = DictationRoute::new(
                         &binding_id,
                         upgraded,
@@ -1360,26 +1435,7 @@ impl ShortcutAction for TranscribeAction {
                         .recognize(
                             (samples, enhanced),
                             || rm.was_cancelled_since(cancel_generation),
-                            |samples| {
-                                let wav_path = hm.recordings_dir().join(&file_name);
-                                let handle = tauri::async_runtime::spawn_blocking(move || {
-                                    crate::audio_toolkit::save_wav_file(&wav_path, &samples)?;
-                                    crate::audio_toolkit::verify_wav_file(&wav_path, sample_count)
-                                });
-                                async move {
-                                    match handle.await {
-                                        Ok(Ok(())) => true,
-                                        Ok(Err(e)) => {
-                                            error!("WAV save or verification failed: {e}");
-                                            false
-                                        }
-                                        Err(e) => {
-                                            error!("WAV save task failed: {e}");
-                                            false
-                                        }
-                                    }
-                                }
-                            },
+                            |samples| PendingWav::save(hm.recordings_dir(), samples),
                             |audio| tm.transcribe_recording(audio),
                         )
                         .await
@@ -1435,17 +1491,19 @@ impl ShortcutAction for TranscribeAction {
                             }
 
                             // Save to history if WAV was saved
-                            if wav_saved {
-                                if let Err(err) = hm.save_entry(
-                                    file_name,
-                                    transcription,
-                                    post_process,
-                                    processed.post_processed_text.clone(),
-                                    processed.post_process_prompt.clone(),
-                                    language,
-                                ) {
-                                    error!("Failed to save history entry: {}", err);
-                                }
+                            if let Some(wav) =
+                                wav_saved.filter(|_| get_settings(&ah).retains_recordings())
+                            {
+                                wav.index(|file_name| {
+                                    hm.save_entry(
+                                        file_name,
+                                        transcription,
+                                        post_process,
+                                        processed.post_processed_text.clone(),
+                                        processed.post_process_prompt.clone(),
+                                        language,
+                                    )
+                                });
                             }
 
                             let final_text = processed.final_text;
@@ -1579,17 +1637,19 @@ impl ShortcutAction for TranscribeAction {
                                 .with_detail(err.to_string()),
                             );
                             // Save entry with empty text so user can retry
-                            if wav_saved {
-                                if let Err(save_err) = hm.save_entry(
-                                    file_name,
-                                    String::new(),
-                                    post_process,
-                                    None,
-                                    None,
-                                    None,
-                                ) {
-                                    error!("Failed to save failed history entry: {}", save_err);
-                                }
+                            if let Some(wav) =
+                                wav_saved.filter(|_| get_settings(&ah).retains_recordings())
+                            {
+                                wav.index(|file_name| {
+                                    hm.save_entry(
+                                        file_name,
+                                        String::new(),
+                                        post_process,
+                                        None,
+                                        None,
+                                        None,
+                                    )
+                                });
                             }
                             set_tray_state(&ah, TrayIconState::Idle);
                             emit_transcription_complete(

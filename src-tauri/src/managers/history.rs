@@ -306,7 +306,11 @@ impl HistoryManager {
             language_source,
         })?;
 
-        self.cleanup_old_entries()?;
+        // The insert committed. Reporting an insert failure here would cause
+        // the caller to discard audio already referenced by the database.
+        if let Err(err) = self.cleanup_old_entries() {
+            error!("History retention cleanup failed after insertion: {err}");
+        }
 
         Ok(entry)
     }

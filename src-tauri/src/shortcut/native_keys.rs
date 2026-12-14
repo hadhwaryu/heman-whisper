@@ -263,9 +263,14 @@ impl NativeKeysState {
 
             #[cfg(target_os = "macos")]
             {
-                let sync_capture = |before, after| {
+                let sync_capture = |before, after: Option<std::time::Instant>| {
                     if before != after {
                         if let Some(c) = app.try_state::<crate::TranscriptionCoordinator>() {
+                            if let Some(at) = after {
+                                if let Some(rm) = app.try_state::<Arc<crate::managers::audio::AudioRecordingManager>>() {
+                                    rm.mark_boundary(at);
+                                }
+                            }
                             c.provisional(before, after);
                         }
                     }

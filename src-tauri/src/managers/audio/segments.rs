@@ -1,9 +1,26 @@
 //! Hold frames while macOS distinguishes a dictation key from a typing chord.
 //! The recorder stays on the same stream across confirmed segment boundaries.
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 // At most three seconds of provisional 16 kHz mono audio.
 const LIMIT: usize = 3 * 16_000;
+const MAX_MARKS: usize = 16;
+
+// The native listener publishes timestamps only. It never waits for VAD,
+// device startup, accessibility queries, or the coordinator to finish.
+#[derive(Clone, Default)]
+pub(super) struct Boundaries(Arc<Mutex<VecDeque<Instant>>>);
+
+impl Boundaries {
+    pub fn note(&self, at: Instant) {
+        let mut marks = self.0.lock().unwrap();
+        if marks.len() < MAX_MARKS {
+            marks.push_back(at);
+        }
+    }
+}
 
 pub(super) trait FrameTarget {
     fn receive(&mut self, frame: &[f32], valid: usize);
@@ -29,7 +46,9 @@ impl Pending {
 pub(super) struct Segments<T> {
     current: Option<T>,
     received: bool,
-    pending: Option<Pending>,
+    pending: VecDeque<Pending>,
+    latest: Option<Instant>,
+    boundaries: Option<Boundaries>,
 }
 
 impl<T: FrameTarget> Segments<T> {
@@ -37,7 +56,9 @@ impl<T: FrameTarget> Segments<T> {
         Self {
             current: Some(current),
             received: false,
-            pending: None,
+            pending: VecDeque::new(),
+            latest: None,
+            boundaries: None,
         }
     }
 
@@ -45,13 +66,44 @@ impl<T: FrameTarget> Segments<T> {
         Self {
             current: None,
             received: false,
-            pending: Some(Pending::new(at)),
+            pending: VecDeque::from([Pending::new(at)]),
+            latest: Some(at),
+            boundaries: None,
+        }
+    }
+
+    pub fn listen(mut self, boundaries: Boundaries, start: Instant) -> Self {
+        self.latest = Some(start);
+        self.boundaries = Some(boundaries);
+        // Drain idle events immediately so only later presses can occupy slots.
+        self.receive_marks();
+        self
+    }
+
+    fn receive_marks(&mut self) {
+        if let Some(boundaries) = &self.boundaries {
+            let mut marks = boundaries.0.lock().unwrap();
+            if marks.is_empty() {
+                return;
+            }
+            let incoming = std::mem::take(&mut *marks);
+            drop(marks);
+            for at in incoming {
+                self.mark(at);
+            }
         }
     }
 
     pub fn mark(&mut self, at: Instant) {
-        self.flush();
-        self.pending = Some(Pending::new(at));
+        // The coordinator repeats the listener's timestamp. A delayed
+        // command must never reset a boundary already seen by delivery.
+        if self.latest.is_some_and(|latest| at <= latest) {
+            return;
+        }
+        self.latest = Some(at);
+        if self.pending.len() < MAX_MARKS {
+            self.pending.push_back(Pending::new(at));
+        }
     }
 
     pub fn has_received_audio(&self) -> bool {
@@ -60,8 +112,10 @@ impl<T: FrameTarget> Segments<T> {
 
     pub fn push(&mut self, frame: &[f32], valid: usize) {
         self.received |= valid > 0;
-        if let Some(pending) = &mut self.pending {
-            if pending.samples + frame.len() <= LIMIT {
+        self.receive_marks();
+        let buffered: usize = self.pending.iter().map(|p| p.samples).sum();
+        if let Some(pending) = self.pending.back_mut() {
+            if buffered + frame.len() <= LIMIT {
                 pending.frames.push((frame.to_vec(), valid));
                 pending.samples += frame.len();
                 return;
@@ -71,7 +125,7 @@ impl<T: FrameTarget> Segments<T> {
             if self.current.is_none() {
                 return;
             }
-            self.flush();
+            self.flush_all();
         }
         if let Some(current) = &mut self.current {
             current.receive(frame, valid);
@@ -79,10 +133,11 @@ impl<T: FrameTarget> Segments<T> {
     }
 
     fn matches(&self, at: Instant) -> bool {
-        self.pending.as_ref().is_some_and(|p| p.at == at)
+        self.pending.front().is_some_and(|p| p.at == at)
     }
 
     pub fn replace(&mut self, at: Instant, mut next: T) -> Result<Option<T>, T> {
+        self.receive_marks();
         if !self.matches(at) {
             return Err(next);
         }
@@ -95,21 +150,28 @@ impl<T: FrameTarget> Segments<T> {
     }
 
     pub fn discard(&mut self, at: Instant) {
+        self.receive_marks();
         if self.matches(at) {
             self.flush();
         }
     }
 
     fn flush(&mut self) {
-        if let (Some(pending), Some(current)) = (self.pending.take(), &mut self.current) {
+        if let (Some(pending), Some(current)) = (self.pending.pop_front(), &mut self.current) {
             for (frame, valid) in pending.frames {
                 current.receive(&frame, valid);
             }
         }
     }
 
+    fn flush_all(&mut self) {
+        while !self.pending.is_empty() {
+            self.flush();
+        }
+    }
+
     pub fn finish(mut self) -> Option<T> {
-        self.flush();
+        self.flush_all();
         self.current
     }
 }
@@ -204,5 +266,60 @@ mod tests {
         assert!(ready.try_recv().is_err());
         assert!(audio.replace(at, Target(None)).is_ok());
         assert!(ready.try_recv().is_ok());
+    }
+
+    #[test]
+    fn consecutive_switches_preserve_boundaries_while_coordinator_is_busy() {
+        let start = Instant::now();
+        let one = start + std::time::Duration::from_millis(20);
+        let two = one + std::time::Duration::from_millis(100);
+        let marks = Boundaries::default();
+        let mut audio = Segments::pending(start).listen(marks.clone(), start);
+        audio.push(&[1.], 1);
+        // The native listener sees both switches while the coordinator
+        // is still resolving the first press's destination.
+        marks.note(one);
+        audio.push(&[2.], 1);
+        marks.note(two);
+        audio.push(&[3.], 1);
+        audio.replace(start, Vec::new()).unwrap();
+        audio.mark(one);
+        assert_eq!(audio.replace(one, Vec::new()).unwrap().unwrap(), [1.]);
+        audio.discard(one);
+        audio.mark(two);
+        assert_eq!(audio.replace(two, Vec::new()).unwrap().unwrap(), [2.]);
+        assert_eq!(audio.finish().unwrap(), [3.]);
+    }
+
+    #[test]
+    fn rejected_chord_does_not_erase_following_switch() {
+        let start = Instant::now();
+        let one = start + std::time::Duration::from_millis(20);
+        let two = one + std::time::Duration::from_millis(100);
+        let marks = Boundaries::default();
+        marks.note(start);
+        let mut audio = Segments::active(vec![1.]).listen(marks.clone(), start);
+        marks.note(one);
+        audio.push(&[2.], 1);
+        marks.note(two);
+        audio.push(&[3.], 1);
+        audio.discard(one);
+        assert_eq!(audio.replace(two, Vec::new()).unwrap().unwrap(), [1., 2.]);
+        assert_eq!(audio.finish().unwrap(), [3.]);
+    }
+
+    #[test]
+    fn stale_idle_events_cannot_crowd_out_first_switch() {
+        let start = Instant::now();
+        let marks = Boundaries::default();
+        for _ in 0..MAX_MARKS {
+            marks.note(start);
+        }
+        let mut audio = Segments::active(vec![1.]).listen(marks.clone(), start);
+        let switch = start + std::time::Duration::from_millis(20);
+        marks.note(switch);
+        audio.push(&[2.], 1);
+        assert_eq!(audio.replace(switch, Vec::new()).unwrap().unwrap(), [1.]);
+        assert_eq!(audio.finish().unwrap(), [2.]);
     }
 }
