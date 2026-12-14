@@ -11,3 +11,7 @@ Grant Microphone and Accessibility permissions when testing an installed build. 
 The local debug bundle passed signature and architecture checks. The source worktree passed 359 Rust tests, with 20 ignored, and six focused Bun checks. A synthetic speech recording was transcribed and its transcript was evaluated against the local model. Live TextEdit insertion and release-to-insertion timing for this build are pending.
 
 Review remaining model readiness, CLI and shortcut interaction, and question preservation before release. See the [Smart cleanup plan](plans/smart-cleanup.md).
+
+### Recording overlay smoke test
+
+Try the standard Smart shortcut and the one-recording Raw shortcut with both Minimal and Live overlays. The overlay acknowledges the shortcut with “Opening microphone…” and starts the timer when audio arrives. Smart shows “Listening with AI” on a darker background. Raw shows “Listening.” Check both top and bottom placement and cancel once the timer starts.
