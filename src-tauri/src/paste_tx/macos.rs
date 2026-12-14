@@ -96,7 +96,10 @@ impl HandyPasteProvider {
 }
 
 // Keep representations and item boundaries, including formatted text and file URLs.
-struct ClipboardSnapshot(Vec<Vec<(String, Vec<u8>)>>);
+struct ClipboardSnapshot {
+    items: Vec<Vec<(String, Vec<u8>)>>,
+    change_count: NSInteger,
+}
 
 impl ClipboardSnapshot {
     fn capture(pasteboard: &NSPasteboard) -> Result<Self, String> {
@@ -125,12 +128,15 @@ impl ClipboardSnapshot {
         if pasteboard.changeCount() != before {
             return Err("Clipboard changed while preparing dictation".into());
         }
-        Ok(Self(items))
+        Ok(Self {
+            items,
+            change_count: before,
+        })
     }
 
     fn restore(&self, pasteboard: &NSPasteboard, expected_change_count: NSInteger) -> bool {
         let mut items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = Vec::new();
-        for representations in &self.0 {
+        for representations in &self.items {
             let item = NSPasteboardItem::new();
             for (kind, data) in representations {
                 if !item.setData_forType(&NSData::with_bytes(data), &NSString::from_str(kind)) {
@@ -142,7 +148,10 @@ impl ClipboardSnapshot {
         if pasteboard.changeCount() != expected_change_count {
             return false;
         }
-        pasteboard.clearContents();
+        let cleared = pasteboard.clearContents();
+        if pasteboard.changeCount() != cleared {
+            return false;
+        }
         items.is_empty() || pasteboard.writeObjects(&NSArray::from_retained_slice(&items))
     }
 }
@@ -379,6 +388,9 @@ fn run_with_chord(
     }
     let types = NSArray::from_retained_slice(&types);
 
+    if pasteboard.changeCount() != saved_clipboard.change_count {
+        return Err("Clipboard changed while preparing dictation".into());
+    }
     // declareTypes:owner: clears the pasteboard and puts our promise on it;
     // the return value is the new changeCount.
     let change_count: NSInteger =
