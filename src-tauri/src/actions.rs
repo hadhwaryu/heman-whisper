@@ -1185,7 +1185,7 @@ impl ShortcutAction for TranscribeAction {
         // Snapshot the destination before showing our own overlay.
         #[cfg(target_os = "macos")]
         if let Ok(mut target) = RECORDING_TARGET.lock() {
-            *target = FocusedField::capture();
+            *target = FocusedField::capture(rm.paste_guard());
         }
         // Get the microphone mode to determine audio feedback timing
         let plan_started = Instant::now();

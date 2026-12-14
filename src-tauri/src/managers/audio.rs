@@ -1579,6 +1579,11 @@ impl AudioRecordingManager {
         self.capture_generation.load(Ordering::Acquire) == generation
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn paste_guard(&self) -> crate::paste_tx::focused_field::PasteGuard {
+        crate::paste_tx::focused_field::PasteGuard::new(self.cancel_generation.clone())
+    }
+
     pub fn cancel_generation(&self) -> u64 {
         self.cancel_generation.load(Ordering::Acquire)
     }
