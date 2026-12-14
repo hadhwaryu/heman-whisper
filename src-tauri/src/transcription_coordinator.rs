@@ -289,7 +289,18 @@ impl CoordinatorState {
         matches!(self.stage, Stage::Recording(_)) && self.hold.as_ref().is_some_and(|h| h.locked)
     }
 
-    fn on_input(&mut self, input: InputEvent, now: Instant) -> Option<Effect> {
+    fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
+        if input.is_pressed {
+            if let Stage::Recording(active) = &self.stage {
+                if matches!(
+                    (active.as_str(), input.binding_id.as_str()),
+                    ("transcribe", "transcribe_raw_external")
+                        | ("transcribe_raw_external", "transcribe")
+                ) {
+                    input.binding_id.clone_from(active);
+                }
+            }
+        }
         let pending_release_binding = self
             .pending_release
             .as_ref()
@@ -579,7 +590,10 @@ pub struct TranscriptionCoordinator {
 pub fn is_transcribe_binding(id: &str) -> bool {
     matches!(
         id,
-        "transcribe" | "transcribe_raw" | "transcribe_with_post_process"
+        "transcribe"
+            | "transcribe_raw"
+            | "transcribe_raw_external"
+            | "transcribe_with_post_process"
     )
 }
 
@@ -1182,6 +1196,32 @@ mod tests {
         let effect = state.on_input(toggle_input(true), now + Duration::from_millis(100));
         assert!(matches!(effect, Some(Effect::Stop { .. })));
         assert_eq!(state.stage, Stage::Processing);
+    }
+
+    #[test]
+    fn cli_raw_toggle_and_regular_shortcut_can_stop_each_others_recordings() {
+        for (first, second) in [
+            (
+                toggle_input_for("transcribe", false),
+                toggle_input_for("transcribe_raw_external", true),
+            ),
+            (
+                toggle_input_for("transcribe_raw_external", true),
+                toggle_input_for("transcribe", false),
+            ),
+        ] {
+            let now = Instant::now();
+            let mut state = CoordinatorState::new();
+            let started_by = first.binding_id.clone();
+            assert!(matches!(
+                state.on_input(first, now),
+                Some(Effect::Start { .. })
+            ));
+            assert!(matches!(
+                state.on_input(second, now + Duration::from_millis(500)),
+                Some(Effect::Stop { binding_id, .. }) if binding_id == started_by
+            ));
+        }
     }
 
     const OTHER_BINDING: &str = "transcribe_with_post_process";
