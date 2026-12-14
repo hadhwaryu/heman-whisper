@@ -17,7 +17,7 @@ The optional Smart setup in the [guide](README.md#optional-smart-cleanup) passes
 
 New configurations start with dictation history off. Check **History → Save new dictation** if you have used an earlier build. Enabling it can save audio, the original transcript and cleaned text in the local app data directory. A recording may be saved even when insertion fails.
 
-Turn saving off to stop adding new dictations. Existing entries and imports remain. **Entries to keep** limits unstarred dictations. Starred entries and imports are excluded from that count. Delete an entry in History to remove its transcript and local recording. Other copies, including backups, original imported files and text already pasted elsewhere, can remain.
+Turn saving off to stop adding new dictations. Existing entries and imports remain. **Entries to keep** limits unstarred dictations. Starred entries and imports are excluded from that count. Deleting an entry removes it from History. The app also tries to delete the local recording. If macOS blocks deletion, the audio file can remain after the entry disappears. To verify removal, check the `recordings` folder in the app data directory. Other copies, including backups, original imported files and text already pasted elsewhere, can remain.
 
 ## Reporting problems
 
