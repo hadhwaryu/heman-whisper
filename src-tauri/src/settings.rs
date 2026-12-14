@@ -591,7 +591,7 @@ fn default_model() -> String {
     "".to_string()
 }
 
-const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = if cfg!(target_os = "macos") { 6 } else { 5 };
+const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = if cfg!(target_os = "macos") { 7 } else { 5 };
 const MAC_SMART_SHORTCUT: &str = "command";
 const LEGACY_MAC_SMART_SHORTCUT: &str = "option+command";
 
@@ -632,7 +632,12 @@ fn default_whats_new_last_seen_version() -> String {
 }
 
 fn default_selected_language() -> String {
-    "auto".to_string()
+    if cfg!(target_os = "macos") {
+        "en"
+    } else {
+        "auto"
+    }
+    .to_string()
 }
 
 fn default_overlay_position() -> OverlayPosition {
@@ -1098,7 +1103,7 @@ fn settings_defaults(profile: Profile) -> AppSettings {
         clamshell_microphone: None,
         selected_output_device: None,
         translate_to_english: false,
-        selected_language: "auto".to_string(),
+        selected_language: default_selected_language(),
         overlay_position: default_overlay_position(),
         debug_mode: false,
         log_level: default_log_level(),
@@ -1388,6 +1393,9 @@ fn apply_settings_migrations(
         }
     }
 
+    #[cfg(target_os = "macos")]
+    let no_saved_languages = settings.spoken_languages.is_empty();
+
     // One-time spoken languages backfill for users onboarded before it was asked.
     // The guess always includes English, so it never decides a transcription
     // (`effective_language` only uses a lone language). Must run before the
@@ -1444,6 +1452,21 @@ fn apply_settings_migrations(
         .get("settings_schema_version")
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
+    #[cfg(target_os = "macos")]
+    if stored_schema_version < 7 {
+        if settings.selected_language == "auto"
+            && (no_saved_languages
+                || settings
+                    .spoken_languages
+                    .iter()
+                    .all(|code| crate::managers::model::canonical_language_code(code) == "en"))
+        {
+            settings.selected_language = "en".into();
+        }
+        settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
+        updated = true;
+    }
+
     if stored_schema_version < 1 {
         // Before schema 1 this was a UI ordinal. Preserve the original safety
         // migration: a positive selection was ambiguous even in 0.1.
@@ -2313,7 +2336,7 @@ mod tests {
             let mut settings = get_default_settings();
             settings.selected_language = intent.to_string();
             settings.chinese_script = ChineseScript::TraditionalTw;
-            let raw = serde_json::json!({ "selected_language": intent });
+            let raw = serde_json::json!({ "selected_language": intent, "settings_schema_version": CURRENT_SETTINGS_SCHEMA_VERSION });
 
             assert!(apply_settings_migrations(&mut settings, &raw));
             assert_eq!(settings.selected_language, language);
@@ -2677,5 +2700,36 @@ mod tests {
         ));
         assert!(!linux_self_update_possible(Some(BundleKind::Other), all));
         assert!(!linux_self_update_possible(None, all));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn english_default_for_new_profiles() {
+    assert_eq!(get_default_settings().selected_language, "en");
+    assert_eq!(default_selected_language(), "en");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn english_default_migrates_auto_once() {
+    for (language, spoken, expected) in [
+        ("auto", vec!["en"], "en"),
+        ("auto", vec![], "en"),
+        ("auto", vec!["en", "fr"], "auto"),
+        ("auto", vec!["fr"], "auto"),
+        ("de", vec!["en"], "de"),
+    ] {
+        let mut settings = get_default_settings();
+        settings.settings_schema_version = 6;
+        settings.selected_language = language.into();
+        settings.spoken_languages = spoken.into_iter().map(String::from).collect();
+        let raw = serde_json::to_value(&settings).unwrap();
+        apply_settings_migrations(&mut settings, &raw);
+        assert_eq!(settings.selected_language, expected);
+        settings.selected_language = "auto".into();
+        let stored = serde_json::to_value(&settings).unwrap();
+        apply_settings_migrations(&mut settings, &stored);
+        assert_eq!(settings.selected_language, "auto");
     }
 }

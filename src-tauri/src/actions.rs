@@ -755,12 +755,42 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     PostProcessOutcome::Done(text)
 }
 
+// A fixed decoder hint is not a guarantee. Check scripts independently so
+// a short foreign phrase cannot hide inside a longer English result.
+fn reject_english_output(text: &str) -> bool {
+    static OTHER_SCRIPT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"[\p{L}&&[^\p{Latin}\p{Common}\p{Inherited}]]").unwrap()
+    });
+    static ONLY_FILLERS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^[\s\p{P}]*((?:mm+|hm+|um+|uh+(?:-huh)?|ah+|erm+)\b[\s\p{P}]*)+$")
+            .unwrap()
+    });
+    text.trim().is_empty()
+        || ONLY_FILLERS.is_match(text)
+        || OTHER_SCRIPT.is_match(text)
+        || whatlang::detect(text).is_some_and(|info| {
+            // The stricter filler-removal threshold misses ordinary Spanish
+            // sentences. Leave ambiguous names and short commands alone.
+            info.lang() != whatlang::Lang::Eng && info.confidence() >= 0.6
+        })
+}
+
 async fn process_live_output(
     settings: &AppSettings,
     transcription: &str,
     mode: Cleanup,
     language: Option<&str>,
 ) -> ProcessedTranscription {
+    let english =
+        crate::managers::model::canonical_language_code(&settings.selected_language) == "en";
+    if english && reject_english_output(transcription) {
+        return ProcessedTranscription {
+            final_text: String::new(),
+            post_processed_text: None,
+            post_process_prompt: None,
+            post_process_failed: false,
+        };
+    }
     if mode == Cleanup::Original {
         return process_output(settings, transcription, mode, LIVE_CLEANUP_TIMEOUT).await;
     }
@@ -778,6 +808,10 @@ async fn process_live_output(
             let refined =
                 process_output(settings, &result.final_text, mode, LIVE_CLEANUP_TIMEOUT).await;
             if refined.post_processed_text.is_some() {
+                if english && reject_english_output(&refined.final_text) {
+                    result.post_process_failed = true;
+                    return result;
+                }
                 return refined;
             }
             // A skipped question is intentional. A failed edit needs a notice.
@@ -1821,6 +1855,23 @@ mod tests {
     }
 
     #[test]
+    fn english_default_rejects_smart_language_switch() {
+        let mut settings = post_process_settings(&serve_responses(vec![
+            r#"{"data":[{"id":"model"}]}"#,
+            r#"{"choices":[{"message":{"content":"Send the report today. 你好。"}}]}"#,
+        ]));
+        settings.selected_language = "en".into();
+        let result = tauri::async_runtime::block_on(super::process_live_output(
+            &settings,
+            "Send the report today.",
+            super::Cleanup::Smart,
+            Some("en"),
+        ));
+        assert_eq!(result.final_text, "Send the report today.");
+        assert!(result.post_process_failed);
+    }
+
+    #[test]
     fn grammar_live_smart() {
         let mut offline = get_default_settings();
         offline.post_process_models.clear();
@@ -2030,6 +2081,43 @@ mod tests {
         assert!(!should_use_streaming_overlay(OverlayStyle::Live, false));
         assert!(!should_use_streaming_overlay(OverlayStyle::Minimal, true));
         assert!(!should_use_streaming_overlay(OverlayStyle::None, true));
+    }
+}
+
+#[test]
+fn english_default_blocks_wrong_language_before_cleanup() {
+    let mut settings = crate::settings::get_default_settings();
+    settings.selected_language = "en".into();
+    settings.post_process_models.clear();
+    let run = |settings: &AppSettings, text, mode| {
+        tauri::async_runtime::block_on(process_live_output(settings, text, mode, Some("en")))
+            .final_text
+    };
+    for mode in [Cleanup::Original, Cleanup::Light, Cleanup::Smart] {
+        for text in ["你好。今天怎么样？", "Please check this. 你好世界。", "Esta es una prueba para comprobar que el idioma de la transcripción es el español y no el inglés.", "  "] {
+            assert!(run(&settings, text, mode).is_empty(), "{text}");
+        }
+        for text in [
+            "Yes",
+            "Send José the API key name tomorrow.",
+            "/tmp/foo.rs",
+            "42",
+            "Run cargo test --lib.",
+        ] {
+            assert!(!run(&settings, text, mode).is_empty(), "{text}");
+        }
+    }
+    settings.selected_language = "zh".into();
+    assert_eq!(run(&settings, "你好", Cleanup::Original), "你好");
+}
+
+#[test]
+fn speech_check_ignores_only_vocal_fillers() {
+    for text in ["Mmm, uh... hmm.", "Um. Ah.", "Uh-huh, mmm."] {
+        assert!(reject_english_output(text), "{text}");
+    }
+    for text in ["No", "Yes", "OK", "Um, send it.", "API", "42"] {
+        assert!(!reject_english_output(text), "{text}");
     }
 }
 

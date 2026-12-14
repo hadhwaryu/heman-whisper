@@ -268,6 +268,14 @@ pub fn status(
     labels: &[String],
     detector_ready: bool,
 ) -> LanguageStatus {
+    // English stays selected even on incompatible models. Recognition
+    // reports the incompatibility instead of falling back to Auto.
+    if canonical_language_code(intent) == "en" && supported_code(intent, model.languages).is_none()
+    {
+        return LanguageStatus::Selected {
+            language: intent.to_owned(),
+        };
+    }
     let explicit = intent != "auto"
         && (model.languages.is_empty() || supported_code(intent, model.languages).is_some());
     match plan(intent, preferred, model, mode, labels) {
@@ -397,6 +405,18 @@ mod tests {
         let streaming = model(&languages, true, true);
         assert_eq!(plan_on(&streaming, "auto", "en de", Always), Plan::Native);
         assert_eq!(plan_on(&streaming, "auto", "en", Always), Plan::Native);
+    }
+
+    #[test]
+    fn english_default_picker_does_not_claim_auto_after_model_switch() {
+        let languages = codes("fr de");
+        let other = model(&languages, true, false);
+        assert_eq!(
+            status("en", &codes("en"), &other, WhenNeeded, &codes(LABELS), true),
+            LanguageStatus::Selected {
+                language: "en".into()
+            }
+        );
     }
 
     #[test]

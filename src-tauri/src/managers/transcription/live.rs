@@ -48,7 +48,8 @@ impl<'a> LiveSession<'a> {
         // The same run setup as the batch path: task + language gated
         // against what the model actually advertises.
         let settings = get_settings(&tm.app_handle);
-        let plan = tm.language_plan(&settings, model_id, info);
+        // Unsupported languages are reported by the batch path on stop.
+        let plan = tm.language_plan(&settings, model_id, info).ok()?;
         let decoder = match mode {
             LiveDecode::None => unreachable!("returned above"),
             LiveDecode::Stream => {
