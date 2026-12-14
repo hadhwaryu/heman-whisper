@@ -411,11 +411,13 @@ export const useSettingsStore = create<SettingsStore>()(
         if (!result.data.success) {
           throw new Error(result.data.error || "Failed to update binding");
         }
+        // The backend can derive a new Smart shortcut from a changed Light binding.
+        if (id === "transcribe") await get().refreshSettings();
       } catch (error) {
         console.error(`Failed to update binding ${id}:`, error);
 
         // Rollback on error
-        if (originalBinding && get().settings) {
+        if (originalBinding !== undefined && get().settings) {
           set((state) => ({
             settings: state.settings
               ? {

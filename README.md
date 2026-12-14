@@ -1,12 +1,12 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
 <div align="center">
-  <p><strong>Dictate into Mac apps with local speech recognition and optional grammar cleanup.</strong></p>
+  <p><strong>Dictate on your Mac with Light or Smart Cleanup.</strong></p>
   <p><kbd>macOS · Apple silicon</kbd> <kbd>Source build</kbd> <a href="LICENSE"><kbd>MIT license</kbd></a></p>
   <p>
     <a href="#getting-started"><strong>Build for Mac</strong></a> ·
     <a href="https://hadhwaryu.github.io/heman-whisper/">Interactive demo</a> ·
-    <a href="#dictation-preview">Raw vs. Smart</a> ·
+    <a href="#dictation-preview">Light vs. Smart</a> ·
     <a href="#privacy-and-permissions">Privacy</a> ·
     <a href="#troubleshooting">Troubleshooting</a>
   </p>
@@ -17,9 +17,9 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dictate-dark.png">
-    <img src="docs/images/dictate-light.png" width="900" alt="Ready to dictate on macOS with Option + Space for Smart and Option + Shift + Space for Raw">
+    <img src="docs/images/dictate-light.png" width="900" alt="Dictate on macOS with Light Cleanup and Smart Cleanup shortcuts">
   </picture>
-  <p><em>Example setup with Whisper Small and a custom Raw shortcut.</em></p>
+  <p><em>Check Dictate for the shortcuts configured on your Mac.</em></p>
 </div>
 
 ## Getting started
@@ -43,42 +43,46 @@ Open `src-tauri/target/debug/bundle/macos/Heman Whisper.app` in Finder. Keep thi
 2. Download a speech model and select it in the app. Check your shortcut in **Dictate**.
 3. Place the cursor in a blank TextEdit document. Say “Meet me at the library at three” using either gesture below. Keep the document focused until the sentence appears.
 
-| With the default Option + Space shortcut | Start | Finish |
+| With the default Option shortcut | Start | Finish |
 | --- | --- | --- |
 | Tap to toggle | Tap once | Tap again |
 | Hold to talk | Hold while speaking | Release |
 
-Prefer one key? Assign **Left Option** and choose **Push-to-talk**. Try a second sentence and check the spacing. Repeat in a browser text field.
+Start with **Option** for Light Cleanup or **Shift + Option** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
+
+Existing installations may have custom bindings. A saved Smart shortcut takes priority over a former Raw shortcut. If only a Raw shortcut was customized, it now starts Smart Cleanup.
+
+The default macOS shortcut handler watches modifier changes locally. Press Shift during a Light recording to upgrade it. The fallback shortcut handler uses **Option + Space** and **Option + Shift + Space** and requires choosing the mode at the start.
 
 ### Optional Smart cleanup
 
-Start [Ollama](https://ollama.com/) on your Mac and download the model used in the [example](#dictation-preview).
+Start [Ollama](https://ollama.com/) on your Mac and download the local cleanup model.
 
 ```sh
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
-The default endpoint is `http://127.0.0.1:11434/v1`. Use **Auto Dictation** for everyday writing. Set a **Raw Dictation Shortcut** to skip cleanup for a single recording without changing your usual mode.
+The default endpoint is `http://127.0.0.1:11434/v1`. Light Cleanup works without Ollama. Its grammar rules target English prose. It leaves explicitly detected non-English text unchanged.
 
 ## Dictation preview
 
-**Raw** keeps the speech recognizer’s wording. **Smart** can remove false starts and correct grammar. Both work without a cloud API key after local setup. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
+The green **Listening · Light** indicator means the app will tidy your wording locally without a language model. Purple **Listening · Smart** means the local model can also resolve spoken corrections and reorganize the draft. During cleanup you’ll see **Cleaning up…** or **Refining…** respectively. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
 
-Here’s how Whisper and Qwen3 4B handled one synthetic recording on the same Mac.
+For example, say “Schedule the meeting for Tuesday, actually no, Wednesday at three.”
 
-| Stage | Text |
+| Mode | Example output |
 | --- | --- |
-| **Raw transcript** | Can you, can you explain how temporal handles retries? I think the timeout is 15 seconds, not 50. |
-| **Smart cleanup** | Can you explain how Temporal handles retries? I think the timeout is 15 seconds, not 50. |
+| **Light Cleanup** | Schedule the meeting for Tuesday, actually no, Wednesday at three. |
+| **Smart Cleanup** | Schedule the meeting for Wednesday at three. |
 
-Smart removed the repeated opening and capitalized “Temporal.” It kept the question, both numbers, and the word “not.”
+Light keeps the spoken correction. Smart can act on it. Review dates, names and numbers before sending.
 
 <details>
 <summary>Timing and limitations</summary>
 
-Cleanup took 2.50 seconds on a cold request. The median across ten warm requests was 264 ms. These measurements cover only the cleanup step. End-to-end timing from shortcut release to insertion still needs verification.
+In a previous synthetic benchmark using Whisper and Qwen3 4B, cleanup took 2.50 seconds on a cold request. The median across ten warm requests was 264 ms. These measurements cover only the cleanup step.
 
-In other trials, cleanup sometimes removed emphasis or uncertainty. Use Raw when those details matter. See the [cleanup plan](docs/plans/smart-cleanup.md).
+In other trials, Smart sometimes removed emphasis or uncertainty. Choose Light when those details matter. See the [cleanup evaluation](docs/plans/smart-cleanup.md).
 
 </details>
 
@@ -102,11 +106,11 @@ Read the [privacy guide](PRIVACY.md) for retention, deletion and local model set
 | Offline dictation fails | Finish downloading the speech model and any optional cleanup model before disconnecting. |
 
 <details>
-<summary>How the app chooses between Smart and Raw</summary>
+<summary>What happens if Smart Cleanup is unavailable?</summary>
 
-Auto checks for the local cleanup model. If the check takes longer than 400 ms or the model is unavailable, the app uses Raw for that recording. If cleanup fails or exceeds two seconds, the original transcript goes through the same destination check.
+Smart checks for the local cleanup model. If it is unavailable, times out or fails, the original transcript goes through the same destination check. The raw transcript is an internal fallback.
 
-![Dictation flow from microphone through local speech recognition, optional Smart cleanup and Raw fallback to the destination check](assets/diagrams/dictation-architecture.svg)
+![Local recognition followed by Light or Smart Cleanup and a destination check before insertion](assets/diagrams/dictation-architecture.svg)
 
 [Architecture notes](docs/architecture.md) · [Mac paste checks](docs/plans/reliable-paste.md) · [Operations](docs/operations.md)
 
@@ -127,7 +131,7 @@ For code changes, read the [contribution guide](CONTRIBUTING.md) and [project ov
 
 ## Acknowledgments
 
-Heman Whisper builds on [Handy](https://github.com/cjpais/Handy) v0.10.3 by CJ Pais and contributors. The preview uses Whisper for speech recognition and Qwen3 4B through Ollama for cleanup. The architecture diagram was rendered with Archify.
+Heman Whisper builds on [Handy](https://github.com/cjpais/Handy) v0.10.3 by CJ Pais and contributors. The earlier benchmark used Whisper for speech recognition and Qwen3 4B through Ollama for cleanup. The architecture diagram was rendered with Archify.
 
 ## License
 

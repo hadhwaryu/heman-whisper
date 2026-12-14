@@ -75,7 +75,7 @@ export const SECTIONS_CONFIG = {
   postprocessing: {
     labelKey: "workspace:smart",
     component: PostProcessingSettings,
-    enabled: (settings) => settings?.post_process_enabled ?? false,
+    enabled: () => true,
   },
   debug: {
     labelKey: "sidebar.debug",

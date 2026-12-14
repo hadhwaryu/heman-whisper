@@ -4,6 +4,7 @@ use crate::settings::ShortcutActivation;
 use log::{debug, error, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread;
@@ -101,6 +102,7 @@ enum Remembered {
 
 /// Bookkeeping for the key press that started the current recording.
 struct Hold {
+    upgraded: bool,
     pressed_at: Instant,
     /// Recording outlives the key: the next press stops it, releases are
     /// ignored. Always set for toggle; set for hold-or-toggle once a release
@@ -199,6 +201,7 @@ enum Effect {
         hotkey_string: String,
     },
     Stop {
+        upgraded: bool,
         binding_id: String,
         hotkey_string: String,
     },
@@ -206,6 +209,7 @@ enum Effect {
 
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
+    Upgrade,
     Input(InputEvent),
     Cancel { recording_was_active: bool },
     ProcessingFinished,
@@ -294,7 +298,8 @@ impl CoordinatorState {
             if let Stage::Recording(active) = &self.stage {
                 if matches!(
                     (active.as_str(), input.binding_id.as_str()),
-                    ("transcribe", "transcribe_raw_external")
+                    ("transcribe_with_post_process", "transcribe")
+                        | ("transcribe", "transcribe_raw_external")
                         | ("transcribe_raw_external", "transcribe")
                 ) {
                     input.binding_id.clone_from(active);
@@ -561,17 +566,30 @@ impl CoordinatorState {
         locked: bool,
     ) -> Effect {
         self.stage = Stage::Recording(binding_id.clone());
-        self.hold = Some(Hold { pressed_at, locked });
+        self.hold = Some(Hold {
+            pressed_at,
+            locked,
+            upgraded: false,
+        });
         Effect::Start {
             binding_id,
             hotkey_string,
         }
     }
 
+    fn upgrade(&mut self) -> bool {
+        if !matches!(&self.stage, Stage::Recording(id) if id == "transcribe") {
+            return false;
+        }
+        self.hold
+            .as_mut()
+            .is_some_and(|hold| !std::mem::replace(&mut hold.upgraded, true))
+    }
+
     fn begin_processing(&mut self, binding_id: String, hotkey_string: String) -> Effect {
         self.stage = Stage::Processing;
-        self.hold = None;
         Effect::Stop {
+            upgraded: self.hold.take().is_some_and(|hold| hold.upgraded),
             binding_id,
             hotkey_string,
         }
@@ -585,6 +603,13 @@ impl CoordinatorState {
 /// returned [`Effect`]s.
 pub struct TranscriptionCoordinator {
     tx: Sender<Command>,
+    // Expose the stop decision only during the synchronous action dispatch.
+    upgraded: AtomicBool,
+}
+
+pub fn upgraded_to_smart(app: &AppHandle) -> bool {
+    app.try_state::<TranscriptionCoordinator>()
+        .is_some_and(|c| c.upgraded.load(Ordering::Acquire))
 }
 
 pub fn is_transcribe_binding(id: &str) -> bool {
@@ -630,6 +655,11 @@ impl TranscriptionCoordinator {
 
                     let was_locked = state.is_recording_locked();
                     match cmd {
+                        Command::Upgrade => {
+                            if state.upgrade() {
+                                let _ = tauri::Emitter::emit(&app, "upgrade-cleanup", true);
+                            }
+                        }
                         Command::Input(input) => {
                             // Hold durations are measured edge-to-edge via the
                             // sender's stamp, so time spent blocked in a prior
@@ -668,7 +698,15 @@ impl TranscriptionCoordinator {
             }
         });
 
-        Self { tx }
+        Self {
+            tx,
+            upgraded: AtomicBool::new(false),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn upgrade(&self) {
+        let _ = self.tx.send(Command::Upgrade);
     }
 
     /// Send a keyboard input event for a transcribe binding. `hold_threshold`
@@ -681,51 +719,52 @@ impl TranscriptionCoordinator {
         mode: ShortcutActivation,
         hold_threshold: Duration,
     ) {
-        self.send(
+        self.send_input_at(
             binding_id,
             hotkey_string,
             is_pressed,
             mode,
             hold_threshold,
-            false,
+            Instant::now(),
         );
     }
 
-    /// Send an external trigger (SIGUSR2, CLI flag). Always a toggle press,
-    /// always exempt from debounce — see [`InputEvent::external`].
-    pub fn send_external_input(&self, binding_id: &str, source: &str) {
-        self.send(
-            binding_id,
-            source,
-            true,
-            ShortcutActivation::Toggle,
-            Duration::ZERO,
-            true,
-        );
-    }
-
-    fn send(
+    pub fn send_input_at(
         &self,
         binding_id: &str,
         hotkey_string: &str,
         is_pressed: bool,
         mode: ShortcutActivation,
         hold_threshold: Duration,
-        external: bool,
+        received_at: Instant,
     ) {
-        if self
-            .tx
-            .send(Command::Input(InputEvent {
-                binding_id: binding_id.to_string(),
-                hotkey_string: hotkey_string.to_string(),
-                is_pressed,
-                mode,
-                hold_threshold,
-                external,
-                received_at: Instant::now(),
-            }))
-            .is_err()
-        {
+        self.send(InputEvent {
+            binding_id: binding_id.to_owned(),
+            hotkey_string: hotkey_string.to_owned(),
+            is_pressed,
+            mode,
+            hold_threshold,
+            external: false,
+            received_at,
+        });
+    }
+
+    /// Send an external trigger (SIGUSR2, CLI flag). Always a toggle press,
+    /// always exempt from debounce — see [`InputEvent::external`].
+    pub fn send_external_input(&self, binding_id: &str, source: &str) {
+        self.send(InputEvent {
+            binding_id: binding_id.to_owned(),
+            hotkey_string: source.to_owned(),
+            is_pressed: true,
+            mode: ShortcutActivation::Toggle,
+            hold_threshold: Duration::ZERO,
+            external: true,
+            received_at: Instant::now(),
+        });
+    }
+
+    fn send(&self, input: InputEvent) {
+        if self.tx.send(Command::Input(input)).is_err() {
             warn!("Transcription coordinator channel closed");
         }
     }
@@ -764,8 +803,12 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
         Effect::Stop {
             binding_id,
             hotkey_string,
+            upgraded,
         } => {
+            let coordinator = app.state::<TranscriptionCoordinator>();
+            coordinator.upgraded.store(upgraded, Ordering::Release);
             stop(app, &binding_id, &hotkey_string);
+            coordinator.upgraded.store(false, Ordering::Release);
             emit_recording_phase(app, RecordingPhase::Stopped);
         }
     }
@@ -1224,6 +1267,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn base_shortcut_can_stop_smart_without_changing_the_audio_owner() {
+        let mut state = CoordinatorState::new();
+        let now = Instant::now();
+        state.on_input(toggle_input_for(OTHER_BINDING, false), now);
+        assert!(matches!(
+            state.on_input(toggle_input(false), now + Duration::from_millis(150)),
+            Some(Effect::Stop { binding_id, .. }) if binding_id == OTHER_BINDING
+        ));
+    }
+
+    #[test]
+    fn upgrade_is_one_way_and_scoped_to_the_current_light_take() {
+        let mut state = CoordinatorState::new();
+        let now = Instant::now();
+        assert!(!state.upgrade());
+        state.on_input(ptt_input(true), now);
+        assert!(state.upgrade());
+        assert!(!state.upgrade());
+        state.on_input(ptt_input(false), now + Duration::from_millis(150));
+        assert!(matches!(
+            state.on_grace_expired(),
+            Some(Effect::Stop { upgraded: true, .. })
+        ));
+        assert!(!state.upgrade());
+        state.on_processing_finished();
+        state.on_input(ptt_input(true), now + Duration::from_secs(1));
+        assert!(state.upgrade());
+        state.on_cancel(true);
+        assert!(!state.upgrade());
+        state.on_input(ptt_input(true), now + Duration::from_secs(2));
+        state.on_input(ptt_input(false), now + Duration::from_secs(3));
+        assert!(matches!(
+            state.on_grace_expired(),
+            Some(Effect::Stop {
+                upgraded: false,
+                ..
+            })
+        ));
+    }
     const OTHER_BINDING: &str = "transcribe_with_post_process";
 
     /// Only one press can be pending. Once a binding has claimed it, a toggle

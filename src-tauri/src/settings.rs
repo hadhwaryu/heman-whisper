@@ -580,7 +580,7 @@ fn default_model() -> String {
     "".to_string()
 }
 
-const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 4;
+const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 5;
 
 fn default_settings_schema_version() -> u32 {
     CURRENT_SETTINGS_SCHEMA_VERSION
@@ -972,11 +972,20 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
+pub(crate) fn shifted_shortcut(base: &str) -> Option<String> {
+    let mut shortcut = base.parse::<handy_keys::Hotkey>().ok()?;
+    if shortcut.modifiers.intersects(handy_keys::Modifiers::SHIFT) {
+        return None;
+    }
+    shortcut.modifiers |= handy_keys::Modifiers::SHIFT;
+    Some(shortcut.to_handy_string())
+}
+
 pub fn get_default_settings() -> AppSettings {
     #[cfg(target_os = "windows")]
     let default_shortcut = "ctrl+space";
     #[cfg(target_os = "macos")]
-    let default_shortcut = "option+space";
+    let default_shortcut = "option";
     #[cfg(target_os = "linux")]
     let default_shortcut = "ctrl+alt+space";
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -987,26 +996,16 @@ pub fn get_default_settings() -> AppSettings {
         "transcribe".to_string(),
         ShortcutBinding {
             id: "transcribe".to_string(),
-            name: "Transcribe".to_string(),
-            description: "Converts your speech into text.".to_string(),
+            name: "Light Cleanup".to_string(),
+            description: "Preserve wording with light cleanup.".to_string(),
             default_binding: default_shortcut.to_string(),
             current_binding: default_shortcut.to_string(),
-        },
-    );
-    bindings.insert(
-        "transcribe_raw".to_string(),
-        ShortcutBinding {
-            id: "transcribe_raw".to_string(),
-            name: "Raw Dictation Shortcut".to_string(),
-            description: "Dictate once without Smart cleanup.".to_string(),
-            default_binding: String::new(),
-            current_binding: String::new(),
         },
     );
     #[cfg(target_os = "windows")]
     let default_post_process_shortcut = "ctrl+shift+space";
     #[cfg(target_os = "macos")]
-    let default_post_process_shortcut = "option+shift+space";
+    let default_post_process_shortcut = "option+shift";
     #[cfg(target_os = "linux")]
     let default_post_process_shortcut = "ctrl+alt+shift+space";
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -1016,9 +1015,8 @@ pub fn get_default_settings() -> AppSettings {
         "transcribe_with_post_process".to_string(),
         ShortcutBinding {
             id: "transcribe_with_post_process".to_string(),
-            name: "Transcribe with Post-Processing".to_string(),
-            description: "Converts your speech into text and applies AI post-processing."
-                .to_string(),
+            name: "Smart Cleanup".to_string(),
+            description: "Refine the recording with the local model.".to_string(),
             default_binding: default_post_process_shortcut.to_string(),
             current_binding: default_post_process_shortcut.to_string(),
         },
@@ -1402,6 +1400,43 @@ fn apply_settings_migrations(
         updated = true;
     }
 
+    if stored_schema_version < 5 {
+        let legacy_secondary = settings
+            .bindings
+            .remove("transcribe_raw")
+            .map(|b| b.current_binding)
+            .filter(|key| !key.trim().is_empty());
+        let defaults = get_default_settings().bindings;
+        let mut light = defaults["transcribe"].clone();
+        let mut smart = defaults["transcribe_with_post_process"].clone();
+        // The Tauri backend only accepts shortcuts with a non-modifier key.
+        #[cfg(target_os = "macos")]
+        if settings.keyboard_implementation == KeyboardImplementation::Tauri {
+            light.current_binding = "option+space".into();
+            smart.current_binding = "option+shift+space".into();
+        }
+        let custom = |id: &str| {
+            settings
+                .bindings
+                .get(id)
+                .filter(|b| !b.current_binding.is_empty() && b.current_binding != b.default_binding)
+                .map(|b| b.current_binding.clone())
+        };
+        if let Some(key) = custom("transcribe") {
+            light.current_binding = key;
+        }
+        if let Some(key) = custom("transcribe_with_post_process")
+            .or(legacy_secondary)
+            .or_else(|| shifted_shortcut(&light.current_binding))
+        {
+            smart.current_binding = key;
+        }
+        settings.bindings.insert(light.id.clone(), light);
+        settings.bindings.insert(smart.id.clone(), smart);
+        settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
+        updated = true;
+    }
+
     // The generic GPU choice was removed in favor of Auto or an exact device.
     // Normalize settings created by builds that exposed that short-lived option.
     if settings.transcribe_accelerator == TranscribeAcceleratorSetting::Gpu
@@ -1579,6 +1614,64 @@ pub fn get_recording_retention_period(app: &AppHandle) -> RecordingRetentionPeri
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn cleanup_shortcuts_migrate_legacy_secondary_without_overriding_explicit_smart() {
+        let mut app = get_default_settings();
+        let old = serde_json::json!({"settings_schema_version":4});
+        let smart = "transcribe_with_post_process";
+        let mut raw = app.bindings[smart].clone();
+        raw.id = "transcribe_raw".into();
+        raw.current_binding = "f15".into();
+        app.bindings.insert(raw.id.clone(), raw.clone());
+        apply_settings_migrations(&mut app, &old);
+        assert_eq!(app.bindings[smart].current_binding, "f15");
+        assert!(!app.bindings.contains_key("transcribe_raw"));
+        app.bindings.insert(raw.id.clone(), raw);
+        app.bindings.get_mut(smart).unwrap().current_binding = "f14".into();
+        apply_settings_migrations(&mut app, &old);
+        assert_eq!(app.bindings[smart].current_binding, "f14");
+        let stored = serde_json::to_value(&app).unwrap();
+        apply_settings_migrations(&mut app, &stored);
+        assert_eq!(app.bindings[smart].current_binding, "f14");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn cleanup_shortcuts_preserve_custom_roles_and_follow_base() {
+        let mut app = get_default_settings();
+        assert_eq!(app.bindings["transcribe"].current_binding, "option");
+        assert_eq!(
+            app.bindings["transcribe_with_post_process"].current_binding,
+            "option+shift"
+        );
+        let old = serde_json::json!({"settings_schema_version":4});
+        let base = app.bindings.get_mut("transcribe").unwrap();
+        base.current_binding = "f13".into();
+        base.default_binding = "option+space".into();
+        let smart = app
+            .bindings
+            .get_mut("transcribe_with_post_process")
+            .unwrap();
+        smart.current_binding = "option+shift+space".into();
+        smart.default_binding = smart.current_binding.clone();
+        apply_settings_migrations(&mut app, &old);
+        assert_eq!(app.bindings["transcribe"].current_binding, "f13");
+        assert_eq!(
+            app.bindings["transcribe_with_post_process"].current_binding,
+            "shift+f13"
+        );
+        app.bindings
+            .get_mut("transcribe_with_post_process")
+            .unwrap()
+            .current_binding = "f14".into();
+        apply_settings_migrations(&mut app, &old);
+        assert_eq!(
+            app.bindings["transcribe_with_post_process"].current_binding,
+            "f14"
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -1647,7 +1740,7 @@ mod tests {
                 "transcribe_with_post_process": {
                     "id": "transcribe_with_post_process",
                     "name": "Transcribe with Post-Processing",
-                    "description": "Converts your speech into text and applies AI post-processing.",
+                    "description": "Refine the recording with the local model.",
                     "default_binding": "option+shift+space",
                     "current_binding": "option+shift+space"
                 },

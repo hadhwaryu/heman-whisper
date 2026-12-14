@@ -504,6 +504,12 @@ body:has(.instrument-workspace),
   grid-template-columns: subgrid;
   align-items: center;
 }
+.dictate-keybar [data-mode="light"] {
+  color: var(--instrument-accent);
+}
+.dictate-keybar [data-mode="smart"] {
+  color: var(--instrument-smart);
+}
 .dictate-keybar kbd {
   justify-self: start;
   max-width: 100%;

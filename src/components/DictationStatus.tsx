@@ -10,7 +10,7 @@ export function DictationStatus({
   shortcuts,
 }: {
   status: string;
-  shortcuts: { mode: "raw" | "smart"; keys: string }[];
+  shortcuts: { mode: "light" | "smart"; keys: string }[];
 }) {
   const { t } = useTranslation();
   const os = useOsType();
@@ -73,8 +73,8 @@ export function DictationStatus({
         hidden={!shortcuts.length}
       >
         {shortcuts.map(({ mode, keys }) => (
-          <span key={mode + keys}>
-            {mode === "raw" ? t("workspace:raw") : t("workspace:smart")}{" "}
+          <span key={mode} data-mode={mode}>
+            {t(`workspace:${mode}`)}{" "}
             {status === "ready" && <kbd>{formatKeyCombination(keys, os)}</kbd>}
           </span>
         ))}

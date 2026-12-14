@@ -337,21 +337,9 @@
         "notFound": "Shortcut not found",
         "pressKeys": "Press keys...",
         "bindings": {
-          "transcribe": {
-            "name": "Auto Dictation Shortcut",
-            "description": "Record, transcribe, and insert your dictation. Applies AI cleanup when enabled."
-          },
           "cancel": {
             "name": "Cancel Shortcut",
             "description": "The keyboard shortcut to cancel the current recording."
-          },
-          "transcribe_raw": {
-            "name": "Raw Dictation Shortcut",
-            "description": "Dictate once without Smart cleanup. Your saved mode stays selected."
-          },
-          "transcribe_with_post_process": {
-            "name": "Post-Processing Hotkey",
-            "description": "Optional: A dedicated hotkey that always applies AI post-processing to your transcription."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "Clamshell Microphone",
         "description": "Microphone to use when laptop lid is closed"
       },
-      "postProcessingToggle": {
-        "label": "Post Processing",
-        "description": "Enable AI-powered text refinement after transcription"
-      },
       "muteWhileRecording": {
         "label": "Mute While Recording",
         "description": "Mute system audio during recording"
@@ -960,8 +944,8 @@
     "pasteFailed": "Text was not inserted. Keep the same supported editable field focused throughout dictation.",
     "pasteBlockedElevatedTitle": "Can't Paste into Admin Apps",
     "pasteBlockedElevated": "The active application is running as administrator, so Heman Whisper can't paste into it. You can copy the transcript from History.",
-    "postProcessFailedTitle": "Pasted Without Post-Processing",
-    "postProcessFailed": "Post Process didn't finish, so the transcript was pasted as is.",
+    "postProcessFailedTitle": "Used original transcript",
+    "postProcessFailed": "Cleanup was unavailable, so Heman Whisper used the original transcript.",
     "filePostProcessFailedTitle": "Transcribed Without Post-Processing",
     "filePostProcessFailed": "Post Process didn't finish, so the transcript was saved as is.",
     "fileTranscriptionFailedTitle": "File Transcription Failed",
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "Transcribing...",
-    "processing": "AI cleanup...",
     "loadingModel": "Loading model..."
   },
   "secureInput": {

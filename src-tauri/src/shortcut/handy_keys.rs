@@ -97,8 +97,17 @@ impl HandyKeysState {
         // which can then fall back to the Tauri implementation.
         let manager = HotkeyManager::new_with_blocking()
             .map_err(|e| format!("Failed to create HotkeyManager: {e}"))?;
+        #[cfg(target_os = "macos")]
+        let listener = KeyboardListener::new()
+            .map_err(|e| format!("Failed to observe modifier shortcuts: {e}"))?;
         let thread_handle = thread::spawn(move || {
-            Self::manager_thread(cmd_rx, app_clone, manager);
+            Self::manager_thread(
+                cmd_rx,
+                app_clone,
+                manager,
+                #[cfg(target_os = "macos")]
+                listener,
+            );
         });
 
         Ok(Self {
@@ -112,14 +121,34 @@ impl HandyKeysState {
     }
 
     /// The main manager thread - owns the HotkeyManager and processes commands
-    fn manager_thread(cmd_rx: Receiver<ManagerCommand>, app: AppHandle, manager: HotkeyManager) {
+    fn manager_thread(
+        cmd_rx: Receiver<ManagerCommand>,
+        app: AppHandle,
+        manager: HotkeyManager,
+        #[cfg(target_os = "macos")] listener: KeyboardListener,
+    ) {
         info!("handy-keys manager thread started");
 
         // Maps binding IDs to HotkeyIds and hotkey strings
         let mut binding_to_hotkey: HashMap<String, HotkeyId> = HashMap::new();
         let mut hotkey_to_binding: HashMap<HotkeyId, (String, String)> = HashMap::new(); // (binding_id, hotkey_string)
 
+        #[cfg(target_os = "macos")]
+        let mut modifiers = super::modifier_shortcuts::ModifierShortcuts::default();
         loop {
+            #[cfg(target_os = "macos")]
+            {
+                while let Some(event) = listener.try_recv() {
+                    let now = std::time::Instant::now();
+                    if let Some(action) = modifiers.input(event, now) {
+                        modifiers.dispatch(&app, action, now);
+                    }
+                }
+                let now = std::time::Instant::now();
+                if let Some(action) = modifiers.flush(now) {
+                    modifiers.dispatch(&app, action, now);
+                }
+            }
             // Check for hotkey events (non-blocking)
             while let Some(event) = manager.try_recv() {
                 if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
@@ -140,6 +169,11 @@ impl HandyKeysState {
                         hotkey_string,
                         response,
                     } => {
+                        #[cfg(target_os = "macos")]
+                        if modifiers.register(&binding_id, &hotkey_string) {
+                            let _ = response.send(Ok(()));
+                            continue;
+                        }
                         let result = Self::do_register(
                             &manager,
                             &mut binding_to_hotkey,
@@ -153,6 +187,8 @@ impl HandyKeysState {
                         binding_id,
                         response,
                     } => {
+                        #[cfg(target_os = "macos")]
+                        modifiers.unregister(&binding_id);
                         let result = Self::do_unregister(
                             &manager,
                             &mut binding_to_hotkey,
@@ -427,10 +463,6 @@ pub fn init_shortcuts(app: &AppHandle) -> Result<(), String> {
     // Register all bindings except cancel (which is dynamic)
     for (id, default_binding) in default_bindings {
         if id == "cancel" {
-            continue;
-        }
-        // Skip post-processing shortcut when the feature is disabled
-        if id == "transcribe_with_post_process" && !user_settings.post_process_enabled {
             continue;
         }
 

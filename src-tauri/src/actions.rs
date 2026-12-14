@@ -142,13 +142,9 @@ pub trait ShortcutAction: Send + Sync {
 // Transcribe Action
 struct TranscribeAction;
 
-fn uses_smart_cleanup(binding_id: &str, settings: &crate::settings::AppSettings) -> bool {
-    match binding_id {
-        "transcribe" => settings.post_process_enabled,
-        "transcribe_with_post_process" => true,
-        _ => false,
-    }
-}
+#[path = "cleanup_text.rs"]
+mod cleanup_text;
+use cleanup_text::Cleanup;
 
 /// Field name for structured output JSON schema
 const TRANSCRIPTION_FIELD: &str = "transcription";
@@ -664,7 +660,8 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    if fragments(transcription) != fragments(&text)
+    if !cleanup_text::preserves_details(transcription, &text)
+        || fragments(transcription) != fragments(&text)
         || negative_count(transcription) != negative_count(&text)
         || negative_subjects(transcription) != negative_subjects(&text)
         || agreement_subjects(transcription) != agreement_subjects(&text)
@@ -682,27 +679,68 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     PostProcessOutcome::Done(text)
 }
 
+async fn process_live_output(
+    settings: &AppSettings,
+    transcription: &str,
+    mode: Cleanup,
+    language: Option<&str>,
+) -> ProcessedTranscription {
+    if mode == Cleanup::Light {
+        let final_text = cleanup_text::light_for_language(transcription, language);
+        return ProcessedTranscription {
+            post_processed_text: (final_text != transcription).then(|| final_text.clone()),
+            final_text,
+            post_process_prompt: None,
+            post_process_failed: false,
+        };
+    }
+    if mode == Cleanup::Smart && !automatic_cleanup_ready(settings).await {
+        return ProcessedTranscription {
+            final_text: transcription.to_owned(),
+            post_processed_text: None,
+            post_process_prompt: None,
+            post_process_failed: true,
+        };
+    }
+    process_output(settings, transcription, mode, LIVE_CLEANUP_TIMEOUT).await
+}
+
+// File transcription and retries keep their existing explicit bypass option.
 pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
     post_process: bool,
     cleanup_timeout: Duration,
 ) -> ProcessedTranscription {
-    let settings = get_settings(app);
+    let mode = if post_process {
+        Cleanup::Smart
+    } else {
+        Cleanup::Original
+    };
+    process_output(&get_settings(app), transcription, mode, cleanup_timeout).await
+}
+
+async fn process_output(
+    settings: &AppSettings,
+    transcription: &str,
+    mode: Cleanup,
+    cleanup_timeout: Duration,
+) -> ProcessedTranscription {
     let mut final_text = transcription.to_string();
     let mut post_processed_text: Option<String> = None;
     let mut post_process_prompt: Option<String> = None;
     let mut post_process_failed = false;
 
-    if post_process {
+    if mode == Cleanup::Smart {
+        let draft = cleanup_text::resolve_correction(transcription);
         // A reply that's blank once cleaned is no better than none.
         let outcome = match tokio::time::timeout(
             cleanup_timeout,
-            cleanup_preserving_fragments(&settings, &final_text),
+            cleanup_preserving_fragments(settings, &draft),
         )
         .await
         {
-            Ok(PostProcessOutcome::Done(text)) => validated_cleanup(transcription, text),
+            Ok(PostProcessOutcome::Done(text)) => validated_cleanup(&draft, text),
             Ok(outcome) => outcome,
             Err(_) => {
                 warn!(
@@ -818,7 +856,7 @@ impl ShortcutAction for TranscribeAction {
         // doesn't stream (or whose capability is not known yet) gets the compact
         // pill instead of an oversized transparent live window.
         let overlay_started = Instant::now();
-        let with_ai = uses_smart_cleanup(&binding_id, &settings);
+        let with_ai = cleanup_text::for_binding(&binding_id, false) == Cleanup::Smart;
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => {
                 utils::show_streaming_overlay(app, with_ai)
@@ -987,7 +1025,11 @@ impl ShortcutAction for TranscribeAction {
         play_feedback_sound(app, SoundType::Stop);
 
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
-        let post_process = uses_smart_cleanup(&binding_id, &settings);
+        let mode = cleanup_text::for_binding(
+            &binding_id,
+            crate::transcription_coordinator::upgraded_to_smart(app),
+        );
+        let post_process = mode == Cleanup::Smart;
         let cancel_generation = rm.cancel_generation();
 
         tauri::async_runtime::spawn(async move {
@@ -1076,22 +1118,7 @@ impl ShortcutAction for TranscribeAction {
                                 utils::redact_text(&transcription)
                             );
 
-                            let post_process = if post_process && binding_id == "transcribe" {
-                                let Some(ready) = complete_unless_cancelled(
-                                    automatic_cleanup_ready(&settings),
-                                    || rm.was_cancelled_since(cancel_generation),
-                                )
-                                .await
-                                else {
-                                    utils::hide_recording_overlay(&ah);
-                                    set_tray_state(&ah, TrayIconState::Idle);
-                                    return;
-                                };
-                                ready
-                            } else {
-                                post_process
-                            };
-                            if post_process {
+                            if mode != Cleanup::Original {
                                 if use_streaming_overlay {
                                     tm.emit_stream_working(StreamWorkKind::Polishing);
                                 } else {
@@ -1099,11 +1126,13 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(
-                                    &ah,
+                                process_live_output(
+                                    &settings,
                                     &transcription,
-                                    post_process,
-                                    LIVE_CLEANUP_TIMEOUT,
+                                    mode,
+                                    language
+                                        .as_ref()
+                                        .and_then(|decision| decision.language.as_deref()),
                                 ),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
@@ -1592,18 +1621,62 @@ mod tests {
     }
 
     #[test]
-    fn raw_override_does_not_change_saved_mode() {
+    fn legacy_settings_cannot_override_a_recordings_mode() {
         let mut settings = get_default_settings();
         settings.post_process_enabled = true;
-        assert!(super::uses_smart_cleanup("transcribe", &settings));
-        assert!(!super::uses_smart_cleanup("transcribe_raw", &settings));
-        assert!(super::uses_smart_cleanup("transcribe", &settings));
+        let run = |binding| {
+            tauri::async_runtime::block_on(super::process_live_output(
+                &settings,
+                "we was late",
+                super::cleanup_text::for_binding(binding, false),
+                None,
+            ))
+        };
+        assert_eq!(run("transcribe").final_text, "We were late.");
+        assert_eq!(run("transcribe_raw").final_text, "we was late");
+        assert_eq!(run("transcribe").final_text, "We were late.");
+        assert!(settings.post_process_enabled);
         settings.post_process_enabled = false;
-        assert!(!super::uses_smart_cleanup("transcribe", &settings));
-        assert!(super::uses_smart_cleanup(
-            "transcribe_with_post_process",
-            &settings
+        settings.post_process_models.clear();
+        let smart = tauri::async_runtime::block_on(super::process_live_output(
+            &settings,
+            "we was late",
+            super::cleanup_text::for_binding("transcribe_with_post_process", false),
+            None,
         ));
+        assert!(smart.post_process_failed);
+        assert_eq!(smart.final_text, "we was late");
+        assert!(!settings.post_process_enabled);
+    }
+
+    #[test]
+    fn smart_failure_restores_the_original_before_spoken_corrections() {
+        let original = "Schedule the meeting for Tuesday, actually no, Wednesday at three.";
+        for (body, expected, failed) in [
+            (
+                r#"{"choices":[{"message":{"content":"Schedule the meeting for Wednesday at three."}}]}"#,
+                "Schedule the meeting for Wednesday at three.",
+                false,
+            ),
+            (
+                r#"{"choices":[{"message":{"content":"Schedule the meeting for Friday at three."}}]}"#,
+                original,
+                true,
+            ),
+        ] {
+            let settings = post_process_settings(&serve_once(body));
+            let result = tauri::async_runtime::block_on(super::process_output(
+                &settings,
+                original,
+                super::Cleanup::Smart,
+                Duration::from_secs(2),
+            ));
+            assert_eq!(result.post_process_failed, failed);
+            assert_eq!(result.final_text, expected);
+            if failed {
+                assert!(result.post_processed_text.is_none());
+            }
+        }
     }
 
     #[test]

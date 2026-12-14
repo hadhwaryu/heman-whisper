@@ -76,7 +76,7 @@ async function emit(page: Page, name: string, payload?: unknown) {
 }
 
 for (const state of ["recording", "streaming"] as const) {
-  test(`${state} acknowledges the shortcut immediately and identifies AI mode`, async ({
+  test(`${state} acknowledges the shortcut immediately and identifies Smart Cleanup`, async ({
     page,
   }) => {
     await page.setViewportSize({
@@ -92,7 +92,7 @@ for (const state of ["recording", "streaming"] as const) {
     await expect(page.getByRole("button", { name: "Cancel" })).toBeDisabled();
 
     await emit(page, "recording-ready");
-    await expect(page.getByRole("status")).toHaveText("Listening with AI");
+    await expect(page.getByRole("status")).toHaveText("Listening · Smart");
     await expect(page.locator(".scard")).toHaveCSS("opacity", "1");
     await expect(page.locator(".stimer")).toHaveText(/^00:00\.\d$/);
     const cancel = page.getByRole("button", { name: "Cancel" });
@@ -117,7 +117,7 @@ for (const state of ["recording", "streaming"] as const) {
       position: "bottom",
     });
     await emit(page, "recording-ready");
-    await expect(page.getByRole("status")).toHaveText("Listening");
+    await expect(page.getByRole("status")).toHaveText("Listening · Light");
     await expect(page.locator(".scard")).not.toHaveCSS(
       "background-image",
       aiBackground,

@@ -1,0 +1,16 @@
+# Cleanup modes
+
+Authorized for hadhwaryu/heman-whisper main cfa215b, isolated as codex/cleanup-base-cfa215b. Scope covers implementation, fixes, review, publication and eligible merge of the approved cleanup modes only. Application changes require human review and merge under heman-dev 3.2.
+
+Start each behavior with a failing test at the indicated boundary.
+
+1. R1–2. Rust settings, shortcuts and coordinator. Test bindings, upgrades, reset, conflicts and stop behavior at settings and input event boundaries.
+2. R3–4, R7. Rust actions and cleanup. Test transcript output, preservation and fallback at the processing boundary.
+3. R5–6. Recording overlay, settings and onboarding. Exercise rendered state and shortcuts with Playwright, including live transitions and themes.
+4. R6. Update README, diagrams and product docs. Compare with actual labels and shortcuts. Run Rust and frontend suites, lint, build, security checks and independent review before publication.
+
+## Verification notes
+
+Use synthetic fixtures for both cleanup paths. Light uses local English rules. Smart keeps the existing prompt and local model configuration. Paired cases cover spoken corrections, numbers, uncertainty, technical terms and model failure. Check the original text on fallback. No live model benchmark is claimed.
+
+The default macOS handler supports the Shift upgrade. The fallback Tauri handler requires a non-modifier key and a mode choice at start. Test physical keys and insertion in a separate macOS account before release. The macOS CLI toolchain uses Apple Intelligence stubs.

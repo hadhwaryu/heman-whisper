@@ -1,3 +1,4 @@
+import { bindingKeys } from "@/lib/utils/keyboard";
 import { DictationStatus } from "./DictationStatus";
 import { type } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
@@ -26,16 +27,11 @@ export function Dictate({
   const { models, currentModel, loading, error, loadModels } = useModelStore();
   const model = models.find((entry) => entry.id === currentModel);
   const bindings = settings?.bindings;
-  const primary = bindings?.transcribe?.current_binding;
-  const smartEnabled = settings?.post_process_enabled;
   const shortcuts = [
-    { mode: smartEnabled ? "smart" : "raw", keys: primary },
-    { mode: "raw", keys: bindings?.transcribe_raw?.current_binding },
+    { mode: "light", keys: bindings?.transcribe?.current_binding },
     {
       mode: "smart",
-      keys: smartEnabled
-        ? bindings?.transcribe_with_post_process?.current_binding
-        : undefined,
+      keys: bindings?.transcribe_with_post_process?.current_binding,
     },
   ] as const;
   const active = shortcuts.flatMap(({ mode, keys }) =>
@@ -107,19 +103,38 @@ export function Dictate({
 
 export function ShortcutSettings() {
   const { t } = useTranslation();
+  const os = type();
   const { settings } = useSettings();
-  const isLinux = type() === "linux";
+  const shortcuts = Object.values(settings?.bindings ?? {})
+    .map((binding) =>
+      bindingKeys(binding?.current_binding?.toLowerCase()).sort().join("+"),
+    )
+    .filter(Boolean);
+  const hasConflict = new Set(shortcuts).size !== shortcuts.length;
+  const supportsUpgrade =
+    os === "macos" && settings?.keyboard_implementation === "handy_keys";
   return (
     <div className="workspace-page preference-page">
       <h1>{t("workspace:shortcuts")}</h1>
+      <p className="text-sm text-ink-3">
+        {t("workspace:shortcutRoles")}{" "}
+        {supportsUpgrade && t("workspace:upgradeHint")}
+      </p>
+      {hasConflict && <p role="alert">{t("workspace:shortcutConflict")}</p>}
       <SettingsGroup>
-        <ShortcutInput shortcutId="transcribe" grouped={true} />
-        {settings?.post_process_enabled && (
-          <ShortcutInput shortcutId="transcribe_with_post_process" grouped />
-        )}
+        <ShortcutInput
+          shortcutId="transcribe"
+          descriptionMode="inline"
+          grouped
+        />
+        <ShortcutInput
+          shortcutId="transcribe_with_post_process"
+          descriptionMode="inline"
+          grouped
+        />
         <ShortcutActivationSetting descriptionMode="tooltip" grouped={true} />
         {/* Cancel shortcut remains hidden on Linux because of dynamic shortcut instability. */}
-        {!isLinux && <ShortcutInput shortcutId="cancel" grouped={true} />}
+        {os !== "linux" && <ShortcutInput shortcutId="cancel" grouped={true} />}
       </SettingsGroup>
     </div>
   );
