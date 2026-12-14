@@ -1,136 +1,143 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
-<div align="center">
-  <p><strong>Dictate into Mac apps with local speech recognition and optional grammar cleanup.</strong></p>
-  <p><kbd>macOS · Apple silicon</kbd> <kbd>Source build</kbd> <a href="LICENSE"><kbd>MIT license</kbd></a></p>
-  <p>
-    <a href="#getting-started"><strong>Build for Mac</strong></a> ·
-    <a href="https://hadhwaryu.github.io/heman-whisper/">Interactive demo</a> ·
-    <a href="#dictation-preview">Raw vs. Smart</a> ·
-    <a href="#privacy-and-permissions">Privacy</a> ·
-    <a href="#troubleshooting">Troubleshooting</a>
-  </p>
-</div>
+<p align="center"><strong>Speak into the app where you’re already typing.</strong><br>
+Hold <kbd>Option</kbd> + <kbd>Space</kbd>, speak, then release. Your Mac turns your words into text.</p>
 
-**Beta status** — You can build from source now. The public installer is still in preparation. To follow [releases](https://github.com/hadhwaryu/heman-whisper/releases), choose **Watch → Custom → Releases** on GitHub. Updates are manual.
+<p align="center"><a href="#getting-started">Get started</a> · <a href="#dictation-preview">Compare Raw and Smart</a> · <a href="BUILD.md">Develop on macOS</a> · <a href="#troubleshooting">Get help</a></p>
 
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dictate-dark.png">
-    <img src="docs/images/dictate-light.png" width="900" alt="Ready to dictate on macOS with Option + Space for Smart and Option + Shift + Space for Raw">
-  </picture>
-  <p><em>Example setup with Whisper Small and a custom Raw shortcut.</em></p>
-</div>
+[![Watch a captioned walkthrough of dictation into a sample document](docs/images/tour/poster.png)](docs/images/tour/dictation.mp4)
+
+[Watch the 24-second demo](docs/images/tour/dictation.mp4) · [Follow along in text](#try-your-first-dictation) · [Try the interactive demo](https://hadhwaryu.github.io/heman-whisper/)
+
+The tour shows the app’s interface with simulated recording and insertion. The example uses a made-up sentence.
 
 ## Getting started
 
-This is a development build for Apple Silicon Macs. You’ll need Git, Xcode Command Line Tools, stable Rust with Cargo, Bun, Node.js 22.12 or later, and CMake on your path. See the [build guide](BUILD.md) for prerequisites and development commands. Ollama is optional.
+**Apple silicon Macs · Source beta.** There’s no public installer yet. If you’d prefer an installer, follow [Releases](https://github.com/hadhwaryu/heman-whisper/releases). You can try dictation without an account or Ollama.
 
 ### Build the macOS app
+
+1. [Install the build tools](BUILD.md#prerequisites) once. If you already have Git, Xcode Command Line Tools, Rust, Bun, Node.js 22.12+ and CMake, skip ahead.
+2. Open Terminal and run the following commands. The first build can take several minutes.
 
 ```sh
 git clone https://github.com/hadhwaryu/heman-whisper.git
 cd heman-whisper
 bun install --frozen-lockfile
 bun run tauri build --debug --bundles app
+open "src-tauri/target/debug/bundle/macos/Heman Whisper.app"
 ```
 
-Open `src-tauri/target/debug/bundle/macos/Heman Whisper.app` in Finder. Keep this local debug build separate from any installed release. See [macOS signing and updates](docs/operations.md#macos-update-verification) before replacing an installation.
+This opens a local debug copy. Keep it separate from any installed version. [Updating an existing installation](docs/operations.md#macos-update-verification) takes additional steps.
 
 ### Try your first dictation
 
-1. Grant **Microphone** and **Accessibility** access in System Settings → Privacy & Security.
-2. Download a speech model and select it in the app. Check your shortcut in **Dictate**.
-3. Place the cursor in a blank TextEdit document. Say “Meet me at the library at three” using either gesture below. Keep the document focused until the sentence appears.
+1. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting. You can review both in **System Settings → Privacy & Security**.
+2. Choose a speech model for your language and download it. Wait for the download to finish. In **Dictate**, check your shortcut.
+3. Open a blank TextEdit document. Hold **Option + Space**, say “Meet me at the library at three,” then release. Keep the cursor in the document until the sentence appears.
 
-| With the default Option + Space shortcut | Start | Finish |
-| --- | --- | --- |
-| Tap to toggle | Tap once | Tap again |
-| Hold to talk | Hold while speaking | Release |
+<p align="center"><img src="assets/diagrams/first-dictation.svg" width="480" alt="Click in TextEdit, hold Option and Space while speaking, then release to insert the sentence."></p>
 
-Prefer one key? Assign **Left Option** and choose **Push-to-talk**. Try a second sentence and check the spacing. Repeat in a browser text field.
+Prefer tapping? With the default settings, tap the shortcut once to start and again to stop.
+
+<details>
+<summary>See setup, recording and the result</summary>
+
+**First launch** · Follow the setup prompts to enable dictation.
+
+![Setup on a new profile](docs/images/tour/setup.png)
+
+**Ready** · Check your model and keys here. Your shortcuts may differ.
+
+![Dictate screen](docs/images/tour/ready.png)
+
+**While you speak** · The timer shows how long you’ve been recording.
+
+![Listening overlay](docs/images/tour/listening.png)
+
+**After you release** · Keep the document in focus while the app processes your speech.
+
+![Processing overlay](docs/images/tour/processing.png)
+
+**Result** · Review the sentence before sharing it.
+
+![Illustrated document with the sample sentence inserted](docs/images/tour/result.png)
+
+</details>
+
+## Dictation preview
+
+**Raw** keeps the speech recognizer’s wording. **Smart** can remove repeated words and fix grammar. Here’s an example from synthetic speech.
+
+| Mode | Result |
+| --- | --- |
+| Raw | Can you, can you explain how temporal handles retries? I think the timeout is 15 seconds, not 50. |
+| Smart | Can you explain how Temporal handles retries? I think the timeout is 15 seconds, not 50. |
+
+<details>
+<summary>See the Raw and Smart comparison</summary>
+
+![Illustrated comparison of Raw and Smart wording](docs/images/tour/comparison.png)
+
+</details>
+
+Check names, numbers and words like “not.” Cleanup can change emphasis or remove uncertainty. Use Raw when the exact wording matters.
 
 ### Optional Smart cleanup
 
-Start [Ollama](https://ollama.com/) on your Mac and download the model used in the [example](#dictation-preview).
+1. Install and start [Ollama](https://ollama.com/) on your Mac.
+2. Download the cleanup model in Terminal.
 
 ```sh
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
-The default endpoint is `http://127.0.0.1:11434/v1`. Use **Auto Dictation** for everyday writing. Set a **Raw Dictation Shortcut** to skip cleanup for a single recording without changing your usual mode.
+Use **Auto Dictation** again. Try repeating the opening of a sentence. If the local model is ready, the app can clean up the repetition. Otherwise you’ll get the original transcript.
 
-## Dictation preview
-
-**Raw** keeps the speech recognizer’s wording. **Smart** can remove false starts and correct grammar. Both work without a cloud API key after local setup. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
-
-Here’s how Whisper and Qwen3 4B handled one synthetic recording on the same Mac.
-
-| Stage | Text |
-| --- | --- |
-| **Raw transcript** | Can you, can you explain how temporal handles retries? I think the timeout is 15 seconds, not 50. |
-| **Smart cleanup** | Can you explain how Temporal handles retries? I think the timeout is 15 seconds, not 50. |
-
-Smart removed the repeated opening and capitalized “Temporal.” It kept the question, both numbers, and the word “not.”
+To skip cleanup for one recording, assign a **Raw Dictation Shortcut** in settings. For names the recognizer often misses, add entries in **Vocabulary**. Supported speech models can use those hints in either mode.
 
 <details>
-<summary>Timing and limitations</summary>
+<summary>See Vocabulary and Preferences</summary>
 
-Cleanup took 2.50 seconds on a cold request. The median across ten warm requests was 264 ms. These measurements cover only the cleanup step. End-to-end timing from shortcut release to insertion still needs verification.
+![Vocabulary screen for adding custom terms](docs/images/tour/vocabulary.png)
 
-In other trials, cleanup sometimes removed emphasis or uncertainty. Use Raw when those details matter. See the [cleanup plan](docs/plans/smart-cleanup.md).
+![Preferences in the Mac interface](docs/images/tour/preferences.png)
 
 </details>
 
 ## Privacy and permissions
 
-- **Microphone** captures your speech. Recognition runs on your Mac. Model downloads require an internet connection.
-- **Accessibility** lets the app handle shortcuts and paste into the original field. A focus change, a secure field or a recognized terminal can block insertion.
-- **Clipboard** contents are temporarily replaced during paste. Heman Whisper tries to restore them, but clipboard managers may retain copies.
-- **History** starts off. If you enable it, the app can save recordings and transcripts locally.
+- Speech recognition runs on your Mac. Download models before going offline. The optional setup above sends text to Ollama on your Mac, which has its own logging and network settings.
+- History starts off. Enabling it can save audio and transcripts locally.
+- Pasting temporarily changes the clipboard. The app tries to restore it, but clipboard managers may keep a copy. The receiving app may also sync your text.
 
-Read the [privacy guide](PRIVACY.md) for retention, deletion and local model settings. Review text before sending, especially names, numbers and negations.
+[Review permissions, retention and deletion](PRIVACY.md)
 
 ## Troubleshooting
 
-| Symptom | First check |
+| What happened | What to try |
 | --- | --- |
-| The shortcut does nothing | Check the assigned keys and look for a conflicting macOS shortcut. |
-| Recording starts but there’s no speech | Check Microphone access and the selected input device. |
-| Text doesn’t appear | Check Accessibility access for the build you launched. Retry in a blank TextEdit document without switching fields. |
-| Smart returns the original words | A clean question may pass through unchanged. Check that Ollama is running and the configured model is available. |
-| Offline dictation fails | Finish downloading the speech model and any optional cleanup model before disconnecting. |
+| The build stops with “command not found” | [Check the tools](BUILD.md#prerequisites), reopen Terminal and return to the project folder. |
+| Nothing happens when I press the keys | Check the shortcut in Dictate. Try a different combination if another app uses it. |
+| The app hears silence | Check **System Settings → Sound → Input** for a moving level meter and confirm Microphone access. |
+| The sentence never appears | Check Accessibility for the copy you opened. Try a blank TextEdit document and keep it focused. Secure fields, terminals and focus changes can block insertion. |
+| Smart leaves my words unchanged | Check that Ollama is running and `ollama list` shows the downloaded model. Clean sentences may need no changes. |
+| Dictation fails offline | Reconnect and finish downloading the speech model. Only Smart needs the extra cleanup model. |
 
-<details>
-<summary>How the app chooses between Smart and Raw</summary>
+## How dictation works
 
-Auto checks for the local cleanup model. If the check takes longer than 400 ms or the model is unavailable, the app uses Raw for that recording. If cleanup fails or exceeds two seconds, the original transcript goes through the same destination check.
+<p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Local recognition feeds Raw or optional Smart cleanup. Both paths check the destination before pasting."></p>
 
-![Dictation flow from microphone through local speech recognition, optional Smart cleanup and Raw fallback to the destination check](assets/diagrams/dictation-architecture.svg)
+Auto waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the original transcript goes through the same destination check.
 
-[Architecture notes](docs/architecture.md) · [Mac paste checks](docs/plans/reliable-paste.md) · [Operations](docs/operations.md)
-
-</details>
-
-<details>
-<summary>Release plans and technical documentation</summary>
-
-The [beta checklist](docs/public-beta-release.md) covers distribution signing, offline use and clean Mac testing. See the [requirements](docs/features/mvp.md), [backlog](docs/backlog.md) and [security notes](docs/security.md) for planned work.
-
-</details>
+[Architecture](docs/architecture.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
 
 ## Contributing
 
-[Report a problem](https://github.com/hadhwaryu/heman-whisper/issues/new/choose) with your macOS version, chip, model, mode and steps to reproduce. Use a made-up phrase and compare what you said with what appeared. Leave private recordings, transcripts and clipboard contents out of public reports.
+[Run the app and tests](BUILD.md#build-and-run) · [Contribution guide](CONTRIBUTING.md) · [Project overview](START_HERE.md)
 
-For code changes, read the [contribution guide](CONTRIBUTING.md) and [project overview](START_HERE.md). Include the checks you ran and distinguish automated tests from live Mac dictation.
+[Report a problem](https://github.com/hadhwaryu/heman-whisper/issues/new/choose) with your macOS version, chip, model, shortcut and destination app. Use a made-up phrase. Leave private audio, transcripts and clipboard contents out of public reports.
 
-## Acknowledgments
+## License and credits
 
-Heman Whisper builds on [Handy](https://github.com/cjpais/Handy) v0.10.3 by CJ Pais and contributors. The preview uses Whisper for speech recognition and Qwen3 4B through Ollama for cleanup. The architecture diagram was rendered with Archify.
-
-## License
-
-[MIT License](LICENSE) · Copyright © 2025 CJ Pais
-
-Downloaded models have their own license terms. Check those terms before redistributing model files.
+Heman Whisper builds on [Handy v0.10.3](https://github.com/cjpais/Handy) by CJ Pais and contributors. The [MIT license](LICENSE) retains Handy’s original 2025 copyright notice. Heman Whisper’s Mac beta includes the dictation workflow, local cleanup and destination checks described above. Downloaded models have their own licenses.
