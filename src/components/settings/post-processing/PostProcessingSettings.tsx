@@ -90,12 +90,13 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
             <SettingContainer
               title={t("settings.postProcessing.api.baseUrl.title")}
               description={t("settings.postProcessing.api.baseUrl.description")}
-              descriptionMode="tooltip"
-              layout="horizontal"
+              descriptionMode="inline"
+              layout="stacked"
               grouped={true}
             >
               <div className="flex items-center gap-2">
                 <BaseUrlField
+                  label={t("settings.postProcessing.api.baseUrl.title")}
                   value={state.baseUrl}
                   onBlur={state.handleBaseUrlChange}
                   placeholder={
@@ -106,7 +107,7 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
                       : t("settings.postProcessing.api.baseUrl.placeholder")
                   }
                   disabled={state.isBaseUrlUpdating}
-                  className="min-w-[380px]"
+                  className="min-w-0 w-full"
                 />
               </div>
             </SettingContainer>
@@ -115,19 +116,20 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
           <SettingContainer
             title={t("settings.postProcessing.api.apiKey.title")}
             description={t("settings.postProcessing.api.apiKey.description")}
-            descriptionMode="tooltip"
-            layout="horizontal"
+            descriptionMode="inline"
+            layout="stacked"
             grouped={true}
           >
             <div className="flex items-center gap-2">
               <ApiKeyField
+                label={t("settings.postProcessing.api.apiKey.title")}
                 value={state.apiKey}
                 onBlur={state.handleApiKeyChange}
                 placeholder={t(
                   "settings.postProcessing.api.apiKey.placeholder",
                 )}
                 disabled={state.isApiKeyUpdating}
-                className="min-w-[320px]"
+                className="min-w-0 w-full"
               />
             </div>
           </SettingContainer>
@@ -148,6 +150,7 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
         >
           <div className="flex items-center gap-2">
             <ModelSelect
+              label={t("settings.postProcessing.api.model.title")}
               value={state.model}
               options={state.modelOptions}
               disabled={state.isModelUpdating}
@@ -162,7 +165,7 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
               onSelect={state.handleModelSelect}
               onCreate={state.handleModelCreate}
               onBlur={() => {}}
-              className="flex-1 min-w-[380px]"
+              className="flex-1 min-w-0"
             />
             <ResetButton
               onClick={state.handleRefreshModels}

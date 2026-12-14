@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/branding/heman-whisper-purple.png" width="124" height="124" alt="Heman Whisper logo">
+  <img src="public/heman-whisper-green.png" width="124" height="124" alt="Heman Whisper logo">
   <h1>Heman Whisper</h1>
   <p><strong>Local-first, system-wide voice dictation for Apple Silicon Macs</strong></p>
   <p>Speak into your editor, browser, or chat app with a global shortcut.<br>
@@ -29,9 +29,9 @@ The warm median for local cleanup was 264 ms over ten requests, with a 2.50 s co
 ## How dictation works
 
 1. **Set up once.** Install the macOS app when a build is available, grant the required permissions, download a speech model, and configure a global shortcut. The MVP targets Apple Silicon, with the M4 Max as the initial validation machine.
-2. **Choose where to type.** Place the cursor in a supported text field. The first smoke-test targets are a browser, editor, chat app, and terminal.
+2. **Choose where to type.** Place the cursor in a supported text field. The initial smoke-test targets are supported fields in editors, browsers, and chat apps.
 3. **Start and stop recording.** Use the configured shortcut to open and close a recording. For example, dictate a code review comment in your editor or draft a message in chat.
-4. **Read the inserted text.** Raw mode inserts the speech engine’s output. Smart mode cleans up filler, repetitions, false starts, grammar, and punctuation. If refinement fails or times out, the planned fallback uses the raw transcript. In a terminal, insertion stops at the prompt so you control execution.
+4. **Read the inserted text.** Raw mode inserts the speech engine’s output. Smart mode cleans up filler, repetitions, false starts, grammar, and punctuation. If refinement fails or times out, the app uses the raw transcript. Known terminal apps, secure fields, and changed destinations are blocked.
 
 ### Raw and Smart modes
 
@@ -68,7 +68,7 @@ The MVP design keeps speech and text processing on-device by default, with no ma
 | --- | --- |
 | Microphone | Record dictation. Test permission denial and verify normal capture after permission is granted. |
 | Accessibility and app focus | Support insertion into other apps as required by the selected implementation. Verify pending text cannot land in a different app or a sensitive field. |
-| Clipboard | If the upstream insertion mechanism uses it, verify restoration and failure handling. |
+| Clipboard | On macOS, insertion temporarily uses the system clipboard and attempts to restore it while the app still owns it. A concurrent clipboard change can cause insertion to be skipped. |
 
 [Security and privacy design](docs/security.md)
 
@@ -90,7 +90,7 @@ Release validation covers offline dictation, safe insertion into supported apps,
 
 | Release check | Evidence to collect |
 | --- | --- |
-| Recording and insertion | Shortcut conflict and permission tests. Smoke-test supported apps, focus changes, sensitive fields, clipboard restoration, and terminal insertion. |
+| Recording and insertion | Shortcut conflict and permission tests. Smoke-test supported apps, focus changes, sensitive fields, clipboard restoration, and rejection of terminal destinations. |
 | Offline behavior | Dictate with networking disabled after model setup. Review outbound traffic and retention. |
 | Raw and Smart quality | Compare Raw output to the engine transcript. Score Smart on factual preservation, negation, terminology, filler removal, and whether it leaves questions intact. |
 | Failure recovery | Force refinement errors and timeouts, then verify the raw fallback. |

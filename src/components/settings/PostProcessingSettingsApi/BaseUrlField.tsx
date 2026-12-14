@@ -6,11 +6,12 @@ interface BaseUrlFieldProps {
   onBlur: (value: string) => void;
   disabled: boolean;
   placeholder?: string;
+  label: string;
   className?: string;
 }
 
 export const BaseUrlField: React.FC<BaseUrlFieldProps> = React.memo(
-  ({ value, onBlur, disabled, placeholder, className = "" }) => {
+  ({ value, onBlur, disabled, placeholder, label, className = "" }) => {
     const [localValue, setLocalValue] = useState(value);
 
     // Sync with prop changes
@@ -25,13 +26,14 @@ export const BaseUrlField: React.FC<BaseUrlFieldProps> = React.memo(
     return (
       <Input
         type="text"
+        aria-label={label}
         value={localValue}
         onChange={(event) => setLocalValue(event.target.value)}
         onBlur={() => onBlur(localValue)}
         placeholder={placeholder}
         variant="compact"
         disabled={disabled}
-        className={`flex-1 min-w-[360px] ${className}`}
+        className={`flex-1 min-w-0 ${className}`}
         title={disabledMessage}
       />
     );

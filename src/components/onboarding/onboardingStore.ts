@@ -60,7 +60,7 @@ interface OnboardingState extends Persisted {
 const STORAGE_KEY = "handy.onboarding";
 
 const fresh = (): Persisted => ({
-  step: "welcome",
+  step: "permissions",
   languages: suggestedLanguages(),
   script: suggestedScript(),
   modelId: null,

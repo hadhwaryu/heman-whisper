@@ -433,7 +433,11 @@ impl HistoryManager {
     }
 
     pub fn cleanup_old_entries(&self) -> Result<()> {
-        let retention_period = crate::settings::get_recording_retention_period(&self.app_handle);
+        let settings = crate::settings::get_settings(&self.app_handle);
+        if settings.history_paused {
+            return Ok(());
+        }
+        let retention_period = settings.recording_retention_period;
 
         match retention_period {
             crate::settings::RecordingRetentionPeriod::Never => {

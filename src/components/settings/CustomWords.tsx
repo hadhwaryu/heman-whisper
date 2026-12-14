@@ -1,16 +1,11 @@
-import React, { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { notify } from "@/stores/noticeStore";
 import { useSettings } from "../../hooks/useSettings";
 import { isComposingKeyEvent } from "../../lib/utils/keyboard";
-import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
-import { SettingContainer } from "../ui/SettingContainer";
-
-interface CustomWordsProps {
-  descriptionMode?: "inline" | "tooltip";
-  grouped?: boolean;
-}
+import "./CustomWords.css";
 
 const normalizeCustomWord = (word: string) =>
   word
@@ -18,110 +13,107 @@ const normalizeCustomWord = (word: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-export const CustomWords: React.FC<CustomWordsProps> = React.memo(
-  ({ descriptionMode = "tooltip", grouped = false }) => {
-    const { t } = useTranslation();
-    const { getSetting, updateSetting, isUpdating } = useSettings();
-    const [newWord, setNewWord] = useState("");
-    const customWords = getSetting("custom_words") || [];
-    const normalizedWord = normalizeCustomWord(newWord);
+export function CustomWords() {
+  const { t } = useTranslation();
+  const { getSetting, updateSetting, isUpdating } = useSettings();
+  const field = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const [newWord, setNewWord] = useState("");
+  const customWords = getSetting("custom_words") ?? [];
+  const normalizedWord = normalizeCustomWord(newWord);
+  const tooLong = normalizedWord.length > 50;
+  const saving = isUpdating("custom_words");
 
-    const handleAddWord = () => {
-      if (normalizedWord && normalizedWord.length <= 50) {
-        if (customWords.includes(normalizedWord)) {
-          notify({
-            title: t("settings.advanced.customWords.duplicate", {
-              word: normalizedWord,
-            }),
-          });
-          return;
-        }
-        updateSetting("custom_words", [...customWords, normalizedWord]);
-        setNewWord("");
-      }
-    };
+  const handleAddWord = () => {
+    if (!normalizedWord || tooLong || saving) return;
+    if (customWords.includes(normalizedWord)) {
+      notify({
+        title: t("settings.advanced.customWords.duplicate", {
+          word: normalizedWord,
+        }),
+      });
+      return;
+    }
+    void updateSetting("custom_words", [...customWords, normalizedWord]);
+    setNewWord("");
+    field.current?.focus();
+  };
 
-    const handleRemoveWord = (wordToRemove: string) => {
-      updateSetting(
-        "custom_words",
-        customWords.filter((word) => word !== wordToRemove),
-      );
-    };
-
-    const handleKeyPress = (e: React.KeyboardEvent) => {
-      if (isComposingKeyEvent(e.nativeEvent)) return;
-      if (e.key === "Enter") {
-        e.preventDefault();
-        handleAddWord();
-      }
-    };
-
-    return (
-      <>
-        <SettingContainer
-          title={t("settings.advanced.customWords.title")}
-          description={t("settings.advanced.customWords.description")}
-          descriptionMode={descriptionMode}
-          grouped={grouped}
-        >
-          <div className="flex items-center gap-2">
-            <Input
-              type="text"
-              className="max-w-40"
-              value={newWord}
-              onChange={(e) => setNewWord(e.target.value)}
-              onKeyDown={handleKeyPress}
-              placeholder={t("settings.advanced.customWords.placeholder")}
-              variant="compact"
-              disabled={isUpdating("custom_words")}
-            />
-            <Button
-              onClick={handleAddWord}
-              disabled={
-                !normalizedWord ||
-                normalizedWord.length > 50 ||
-                isUpdating("custom_words")
-              }
-              variant="primary"
-              size="md"
-            >
-              {t("settings.advanced.customWords.add")}
-            </Button>
-          </div>
-        </SettingContainer>
-        {customWords.length > 0 && (
-          <div
-            className={`px-4 p-2 ${grouped ? "" : "rounded-lg border border-line"} flex flex-wrap gap-1`}
-          >
-            {customWords.map((word) => (
-              <Button
-                key={word}
-                onClick={() => handleRemoveWord(word)}
-                disabled={isUpdating("custom_words")}
-                variant="secondary"
-                size="sm"
-                className="inline-flex items-center gap-1 cursor-pointer"
-                aria-label={t("settings.advanced.customWords.remove", { word })}
-              >
-                <span>{word}</span>
-                <svg
-                  className="w-3 h-3"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </Button>
-            ))}
-          </div>
-        )}
-      </>
+  const handleRemoveWord = (wordToRemove: string) => {
+    if (saving) return;
+    field.current?.focus();
+    void updateSetting(
+      "custom_words",
+      customWords.filter((word) => word !== wordToRemove),
     );
-  },
-);
+  };
+
+  return (
+    <div className="vocabulary-panel">
+      <p className="vocabulary-description">
+        {t("settings.advanced.customWords.description")}
+      </p>
+      <div className="vocabulary-editor">
+        <label htmlFor={id}>{t("workspace:vocabularyField")}</label>
+        <div className="vocabulary-field-row">
+          <input
+            id={id}
+            ref={field}
+            type="text"
+            value={newWord}
+            onChange={(event) => setNewWord(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key !== "Enter" ||
+                isComposingKeyEvent(event.nativeEvent)
+              )
+                return;
+              event.preventDefault();
+              handleAddWord();
+            }}
+            placeholder={t("settings.advanced.customWords.placeholder")}
+            readOnly={saving}
+            aria-invalid={tooLong || undefined}
+            aria-describedby={tooLong ? id + "-error" : undefined}
+          />
+          <Button
+            type="button"
+            onClick={handleAddWord}
+            disabled={!normalizedWord || tooLong || saving}
+          >
+            {t("settings.advanced.customWords.add")}
+          </Button>
+        </div>
+        {tooLong && (
+          <p className="vocabulary-error" role="status" id={id + "-error"}>
+            {t("workspace:vocabularyLimit")}
+          </p>
+        )}
+      </div>
+      <section className="vocabulary-saved" aria-labelledby={id + "-saved"}>
+        <h2 id={id + "-saved"}>{t("workspace:vocabularyEntries")}</h2>
+        {customWords.length === 0 ? (
+          <p className="vocabulary-empty">{t("workspace:vocabularyEmpty")}</p>
+        ) : (
+          <ul className="vocabulary-list">
+            {customWords.map((word) => (
+              <li key={word}>
+                <span>{word}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveWord(word)}
+                  disabled={saving}
+                  aria-label={t("settings.advanced.customWords.remove", {
+                    word,
+                  })}
+                >
+                  <X width={16} height={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

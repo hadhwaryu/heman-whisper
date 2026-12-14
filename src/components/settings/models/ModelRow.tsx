@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, Lock, Trash2, X } from "lucide-react";
 import { DownloadMark } from "@/components/shared/DownloadMark";
 import { Radio } from "@/components/ui/Radio";
+import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { ModelTableRow } from "@/components/shared/modelTable/ModelTableRow";
 import { formatModelSize } from "@/lib/utils/format";
@@ -28,15 +29,11 @@ export const ModelRow: React.FC<{ entry: Entry }> = ({ entry }) => {
   const [asking, setAsking] = useState(false);
   // Pressed while locked: this row says why nothing happened.
   const [told, setTold] = useState(false);
-  const askRef = useRef<HTMLSpanElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!locked) setTold(false);
   }, [locked]);
-
-  useEffect(() => {
-    if (asking) askRef.current?.querySelector("button")?.focus();
-  }, [asking]);
 
   const onDisk = place === "active" || place === "ready" || place === "loading";
   const on = place === "active";
@@ -70,25 +67,19 @@ export const ModelRow: React.FC<{ entry: Entry }> = ({ entry }) => {
   })();
 
   // Page-only states; the table handles downloads, custom and old models.
-  const line = asking ? (
-    <span className="text-text">
-      {t(on ? "settings.models.deleteAskActive" : "settings.models.deleteAsk", {
-        name: entry.name,
-        size,
-      })}
-    </span>
-  ) : (locked && on) || (told && inert) ? (
-    t("modelSelector.lockedWhileTranscribing")
-  ) : place === "loading" ? (
-    t("settings.models.loading")
-  ) : place === "downloading" && target && !locked ? (
-    <span className="tabular-nums">
-      {t("settings.models.downloadingThenUse", {
-        percent: Math.round(percent),
-        total: size,
-      })}
-    </span>
-  ) : undefined;
+  const line =
+    (locked && on) || (told && inert) ? (
+      t("modelSelector.lockedWhileTranscribing")
+    ) : place === "loading" ? (
+      t("settings.models.loading")
+    ) : place === "downloading" && target && !locked ? (
+      <span className="tabular-nums">
+        {t("settings.models.downloadingThenUse", {
+          percent: Math.round(percent),
+          total: size,
+        })}
+      </span>
+    ) : undefined;
 
   // Pressing a download makes it the one to switch to when it's done.
   const act = () => {
@@ -143,63 +134,62 @@ export const ModelRow: React.FC<{ entry: Entry }> = ({ entry }) => {
     return <span />;
   })();
 
-  const ask = asking && (
-    <span
-      ref={askRef}
-      className="col-span-2 flex items-center justify-end gap-[6px]"
-    >
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={(e) => {
-          e.stopPropagation();
-          setAsking(false);
-        }}
-      >
-        {t("settings.models.cancel")}
-      </Button>
-      <Button
-        variant="danger"
-        size="sm"
-        onClick={(e) => {
-          e.stopPropagation();
-          setAsking(false);
-          void useModelStore.getState().deleteModel(entry.id);
-        }}
-      >
-        {t("common.delete")}
-      </Button>
-    </span>
-  );
-
   return (
-    <ModelTableRow
-      entry={entry}
-      selected={on}
-      mark={mark}
-      download={download}
-      line={line}
-      slot={slot}
-      tail={ask || undefined}
-      inert={inert}
-      onDisk={onDisk}
-      onActivate={act}
-      onKeyDown={(e) => {
-        // Escape closes the delete question from its buttons too.
-        if (e.key === "Escape" && asking) {
-          e.preventDefault();
-          e.stopPropagation();
-          setAsking(false);
-          (e.currentTarget as HTMLElement).focus();
-          return;
+    <>
+      <ModelTableRow
+        entry={entry}
+        selected={on}
+        mark={mark}
+        download={download}
+        line={line}
+        slot={slot}
+        inert={inert}
+        onDisk={onDisk}
+        onActivate={act}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if ((e.key === "Delete" || e.key === "Backspace") && deletable) {
+            e.preventDefault();
+            setAsking(true);
+          }
+        }}
+        hint={place === "remote" ? t("settings.models.download") : undefined}
+      />
+      <Dialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t("settings.models.deleteModel", { name: entry.name })}
+        closeLabel={t("common.close")}
+        showCloseButton={false}
+        tone="danger"
+        description={t(
+          on ? "settings.models.deleteAskActive" : "settings.models.deleteAsk",
+          { name: entry.name, size },
+        )}
+        initialFocusRef={cancelRef}
+        footer={
+          <>
+            <Button
+              ref={cancelRef}
+              variant="outline"
+              onClick={() => setAsking(false)}
+            >
+              {t("settings.models.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!deletable}
+              onClick={() => {
+                setAsking(false);
+                if (deletable)
+                  void useModelStore.getState().deleteModel(entry.id);
+              }}
+            >
+              {t("common.delete")}
+            </Button>
+          </>
         }
-        if (e.target !== e.currentTarget) return;
-        if ((e.key === "Delete" || e.key === "Backspace") && deletable) {
-          e.preventDefault();
-          setAsking(true);
-        }
-      }}
-      hint={place === "remote" ? t("settings.models.download") : undefined}
-    />
+      />
+    </>
   );
 };

@@ -12,19 +12,21 @@
 //! run loop. The (potentially seconds-long) wait runs on a worker thread; the
 //! guarded restore is dispatched back to the main thread.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use log::{error, info};
 use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, AnyThread, DefinedClass};
-use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
-use objc2_foundation::{NSArray, NSInteger, NSObject, NSString};
+use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeString, NSPasteboardWriting};
+use objc2_foundation::{NSArray, NSData, NSInteger, NSObject, NSString};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
-use super::{evaluate, send_chord, TxState, WaitDecision};
+use super::focused_field::FocusedField;
+use super::{evaluate, send_chord, TxState, WaitDecision, RESTORE_TIMEOUT};
 use crate::clipboard::send_return_key;
 use crate::input::EnigoState;
 use crate::settings::{AutoSubmitKey, ClipboardHandling, PasteMethod};
@@ -93,10 +95,70 @@ impl HandyPasteProvider {
     }
 }
 
+// Keep representations and item boundaries, including formatted text and file URLs.
+struct ClipboardSnapshot {
+    items: Vec<Vec<(String, Vec<u8>)>>,
+    change_count: NSInteger,
+}
+
+impl ClipboardSnapshot {
+    fn capture(pasteboard: &NSPasteboard) -> Result<Self, String> {
+        const MAX_BYTES: usize = 32 * 1024 * 1024;
+        let before = pasteboard.changeCount();
+        let mut length = 0usize;
+        let mut items = Vec::new();
+        if let Some(contents) = pasteboard.pasteboardItems() {
+            for item in contents.iter() {
+                let mut representations = Vec::new();
+                for kind in item.types().iter() {
+                    let data = item
+                        .dataForType(&kind)
+                        .ok_or("Could not preserve the clipboard")?;
+                    length = length.saturating_add(data.len());
+                    if length > MAX_BYTES {
+                        return Err("Clipboard is too large to preserve during dictation".into());
+                    }
+                    representations.push((kind.to_string(), data.to_vec()));
+                }
+                if !representations.is_empty() {
+                    items.push(representations);
+                }
+            }
+        }
+        if pasteboard.changeCount() != before {
+            return Err("Clipboard changed while preparing dictation".into());
+        }
+        Ok(Self {
+            items,
+            change_count: before,
+        })
+    }
+
+    fn restore(&self, pasteboard: &NSPasteboard, expected_change_count: NSInteger) -> bool {
+        let mut items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = Vec::new();
+        for representations in &self.items {
+            let item = NSPasteboardItem::new();
+            for (kind, data) in representations {
+                if !item.setData_forType(&NSData::with_bytes(data), &NSString::from_str(kind)) {
+                    return false;
+                }
+            }
+            items.push(ProtocolObject::from_retained(item));
+        }
+        if pasteboard.changeCount() != expected_change_count {
+            return false;
+        }
+        let cleared = pasteboard.clearContents();
+        if pasteboard.changeCount() != cleared {
+            return false;
+        }
+        items.is_empty() || pasteboard.writeObjects(&NSArray::from_retained_slice(&items))
+    }
+}
+
 struct MacPending {
     state: Arc<Mutex<TxState>>,
-    saved_text: Option<String>,
-    saved_image: Option<tauri::image::Image<'static>>,
+    saved_clipboard: ClipboardSnapshot,
     change_count: NSInteger,
     provider: Option<Retained<HandyPasteProvider>>,
     auto_submit: bool,
@@ -108,6 +170,7 @@ struct MacPending {
     /// The transcript, for the `preserve_transcript` re-write at settle time.
     transcript: String,
     settled: bool,
+    receipt: mpsc::SyncSender<bool>,
 }
 
 /// The transaction currently holding the clipboard, if any. A new paste
@@ -165,20 +228,19 @@ fn settle(
         let _ = app_handle.clipboard().write_text(&p.transcript);
         info!("[reliable-paste] left transcript on clipboard as plain text");
     } else {
-        let clipboard = app_handle.clipboard();
-        if let Some(text) = &p.saved_text {
-            let _ = clipboard.write_text(text);
-        } else if let Some(image) = &p.saved_image {
-            let _ = clipboard.write_image(image);
+        if p.saved_clipboard
+            .restore(&NSPasteboard::generalPasteboard(), p.change_count)
+        {
+            info!("[reliable-paste] restored previous clipboard");
         } else {
-            let _ = clipboard.clear();
+            log::warn!("[reliable-paste] clipboard restoration did not complete");
         }
-        info!("[reliable-paste] restored previous clipboard");
     }
 
     // Release the owner; any outstanding promise dies with the pasteboard
     // contents we just replaced (or with the external change).
     p.provider = None;
+    let _ = p.receipt.send(receipt_seen);
 }
 
 /// If a previous transaction is still holding the clipboard, settle it now so
@@ -262,23 +324,62 @@ pub(super) fn run(
     auto_submit_key: AutoSubmitKey,
     clipboard_handling: ClipboardHandling,
 ) -> Result<(), String> {
+    run_with_chord(
+        text,
+        app_handle,
+        enigo,
+        auto_submit,
+        auto_submit_key,
+        clipboard_handling,
+        |enigo| send_chord(enigo, paste_method),
+    )
+    .map(|_| ())
+}
+
+pub(crate) fn paste_into_field(
+    field: FocusedField,
+    text: String,
+    app_handle: &AppHandle,
+) -> Result<(), String> {
+    let app = app_handle.clone();
+    let receipt = crate::clipboard::with_enigo(app_handle, move |enigo| {
+        field.check_same_focus()?;
+        let (injection, receipt) = run_with_chord(
+            &text,
+            &app,
+            enigo,
+            false,
+            AutoSubmitKey::default(),
+            ClipboardHandling::DontModify,
+            |_| field.send_paste_chord().map_err(str::to_owned),
+        )?;
+        injection?;
+        Ok(receipt)
+    })?;
+    match receipt.recv_timeout(RESTORE_TIMEOUT + Duration::from_secs(1)) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("The focused application did not read the transcript".into()),
+        Err(_) => Err("Timed out waiting for the application to paste".into()),
+    }
+}
+
+fn run_with_chord(
+    text: &str,
+    app_handle: &AppHandle,
+    enigo: &mut enigo::Enigo,
+    auto_submit: bool,
+    auto_submit_key: AutoSubmitKey,
+    clipboard_handling: ClipboardHandling,
+    send: impl FnOnce(&mut enigo::Enigo) -> Result<(), String>,
+) -> Result<(Result<(), String>, mpsc::Receiver<bool>), String> {
     // Settle any previous transaction first so the snapshot below captures the
     // user's original clipboard, not the previous transcript.
     flush_pending(app_handle, enigo);
 
-    let clipboard = app_handle.clipboard();
-    let saved_text = clipboard.read_text().ok().filter(|t| !t.is_empty());
-    // Only probe for an image when there is no text; reading an image decodes
-    // the full bitmap (mirrors the legacy path).
-    let saved_image = if saved_text.is_none() {
-        clipboard.read_image().ok().map(|image| image.to_owned())
-    } else {
-        None
-    };
-
+    let pasteboard = NSPasteboard::generalPasteboard();
+    let saved_clipboard = ClipboardSnapshot::capture(&pasteboard)?;
     let state = Arc::new(Mutex::new(TxState::new()));
     let provider = HandyPasteProvider::new(state.clone(), text.to_string());
-    let pasteboard = NSPasteboard::generalPasteboard();
 
     let mut types: Vec<Retained<NSString>> = Vec::with_capacity(1 + CONCEALMENT_TYPES.len());
     types.push(NSString::from_str("public.utf8-plain-text"));
@@ -287,6 +388,9 @@ pub(super) fn run(
     }
     let types = NSArray::from_retained_slice(&types);
 
+    if pasteboard.changeCount() != saved_clipboard.change_count {
+        return Err("Clipboard changed while preparing dictation".into());
+    }
     // declareTypes:owner: clears the pasteboard and puts our promise on it;
     // the return value is the new changeCount.
     let change_count: NSInteger =
@@ -301,9 +405,10 @@ pub(super) fn run(
     if let Ok(mut st) = state.lock() {
         st.injected_at = Some(Instant::now());
     }
-    match send_chord(enigo, paste_method) {
+    let injection = send(enigo);
+    match &injection {
         Ok(()) => {
-            info!("[reliable-paste] paste chord sent ({paste_method:?})");
+            info!("[reliable-paste] paste chord sent");
         }
         Err(e) => {
             // Keep the transaction alive: the waiter restores the clipboard
@@ -315,10 +420,10 @@ pub(super) fn run(
         }
     }
 
+    let (receipt, receiver) = mpsc::sync_channel(1);
     let pending = Arc::new(Mutex::new(MacPending {
         state,
-        saved_text,
-        saved_image,
+        saved_clipboard,
         change_count,
         provider: Some(provider),
         auto_submit,
@@ -326,11 +431,12 @@ pub(super) fn run(
         preserve_transcript: clipboard_handling == ClipboardHandling::CopyToClipboard,
         transcript: text.to_string(),
         settled: false,
+        receipt,
     }));
     if let Ok(mut slot) = PENDING.lock() {
         *slot = Some(pending.clone());
     }
     spawn_waiter(pending, app_handle.clone());
 
-    Ok(())
+    Ok((injection, receiver))
 }

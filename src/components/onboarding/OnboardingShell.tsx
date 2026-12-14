@@ -1,8 +1,9 @@
 import React from "react";
+import WhisperIcon from "../icons/WhisperIcon";
 import { useTranslation } from "react-i18next";
 
 interface OnboardingShellProps {
-  /** Where this screen is in the flow; no dashes on a standalone screen. */
+  /** Where this screen is in the first-run flow. */
   progress?: { index: number; count: number };
   /** Top right: Welcome's menu language. */
   pill?: React.ReactNode;
@@ -16,7 +17,7 @@ interface OnboardingShellProps {
   primary?: React.ReactNode;
 }
 
-/** Frame for every onboarding screen: progress dashes, screen, footer. */
+/** Frame for first run and standalone recovery screens. */
 export const OnboardingShell: React.FC<OnboardingShellProps> = ({
   progress,
   pill,
@@ -31,41 +32,39 @@ export const OnboardingShell: React.FC<OnboardingShellProps> = ({
   return (
     <div
       data-onboarding=""
-      className="h-screen w-full flex overflow-hidden bg-background select-none cursor-default"
+      className="workspace instrument-workspace setup-workspace h-screen w-full flex overflow-auto select-none cursor-default"
     >
-      {/* Disabled buttons go neutral so the only pink one is the next step.
-          The column is capped so a long row truncates instead of widening. */}
-      <div className="relative m-auto grid h-[600px] w-[720px] shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[48px_1fr_76px] font-ui text-body leading-[1.6] text-text antialiased [&_button:disabled]:border-line [&_button:disabled]:bg-wash [&_button:disabled]:text-ink-3 [&_button:disabled]:opacity-100">
-        <div className="relative flex items-center justify-between ps-[28px] pe-[20px]">
-          {progress ? (
-            <div
-              className="flex gap-[6px]"
-              role="img"
-              aria-label={t("onboarding.shell.progress", {
-                step: progress.index + 1,
-                count: progress.count,
-              })}
+      <div className="setup-frame relative m-auto grid min-h-[600px] w-full max-w-[720px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_76px] font-ui text-body leading-[1.6] text-text antialiased [&_button:disabled]:border-line [&_button:disabled]:bg-wash [&_button:disabled]:text-ink-3 [&_button:disabled]:opacity-100">
+        <header className="setup-header">
+          <div className="setup-brand-row">
+            <span className="workspace-brand">
+              <WhisperIcon size={24} />
+              {t("workspace:brand")}
+            </span>
+            {pill}
+          </div>
+          {progress && (
+            <ol
+              className="setup-progress"
+              role="list"
+              aria-label={t("workspace:setupProgress")}
             >
-              {Array.from({ length: progress.count }, (_, i) => (
-                <i
-                  key={i}
-                  className={`h-[4px] rounded-[2px] transition-[width,background-color] duration-300 ease-glide ${
-                    i === progress.index
-                      ? "w-[28px] bg-background-ui"
-                      : i < progress.index
-                        ? "w-[14px] bg-ink-3"
-                        : "w-[14px] bg-line"
-                  }`}
-                />
-              ))}
-            </div>
-          ) : (
-            <span />
+              {["allowAccess", "speechSetup", "tryDictation"].map(
+                (task, index) => (
+                  <li
+                    key={task}
+                    aria-current={index === progress.index ? "step" : undefined}
+                    data-complete={index < progress.index || undefined}
+                  >
+                    {t(`workspace:${task}`)}
+                  </li>
+                ),
+              )}
+            </ol>
           )}
-          {pill}
-        </div>
-        <div className="min-h-0">{children}</div>
-        <div className="flex items-center justify-between gap-[16px] px-[28px] pb-[4px]">
+        </header>
+        <main className="min-h-0">{children}</main>
+        <footer className="setup-footer flex items-center justify-between gap-[16px] px-[28px] pb-[4px]">
           {left ??
             (onBack ? (
               <button
@@ -84,7 +83,7 @@ export const OnboardingShell: React.FC<OnboardingShellProps> = ({
             {hint}
           </div>
           {primary}
-        </div>
+        </footer>
       </div>
     </div>
   );
@@ -127,7 +126,7 @@ export const ScreenMain = React.forwardRef<
     <div
       ref={ref}
       {...rest}
-      className={`flex h-full min-h-0 min-w-0 flex-col ${layout === "center" ? "justify-center-safe" : ""} text-center px-gutter ${className}`}
+      className={`setup-screen flex h-full min-h-0 min-w-0 flex-col ${layout === "center" ? "justify-center-safe" : ""} text-center px-gutter ${className}`}
     >
       {header}
       {header && <div aria-hidden="true" className={GAP[layout]} />}
@@ -163,7 +162,7 @@ export const ScreenTitle: React.FC<{
   className?: string;
 }> = ({ children, className = "" }) => (
   <h1
-    className={`m-0 font-display leading-[1.15] tracking-[-0.015em] text-balance text-title font-[650] ${className}`}
+    className={`setup-title m-0 font-display leading-[1.15] tracking-[-0.015em] text-balance text-title font-[650] ${className}`}
   >
     {children}
   </h1>

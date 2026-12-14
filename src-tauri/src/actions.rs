@@ -1026,8 +1026,11 @@ impl ShortcutAction for TranscribeAction {
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
                                         #[cfg(target_os = "macos")]
                                         let insertion = target
-                                            .ok_or("No verified editable field at recording start")
-                                            .and_then(|field| field.insert(&final_text))
+                                            .ok_or_else(|| {
+                                                "No verified editable field at recording start"
+                                                    .to_owned()
+                                            })
+                                            .and_then(|field| field.paste(final_text, &ah_clone))
                                             .map(|()| utils::PasteOutcome::Pasted);
                                         #[cfg(not(target_os = "macos"))]
                                         let insertion = utils::paste(final_text, ah_clone.clone());

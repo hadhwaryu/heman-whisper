@@ -539,6 +539,7 @@ export const Model: React.FC<ModelProps> = ({
         <ScreenMain
           ref={rootRef}
           data-model-root=""
+          className="setup-model-surface"
           align="stretch"
           header={<ScreenHeader title={title} sub={sub} />}
         >
@@ -552,7 +553,7 @@ export const Model: React.FC<ModelProps> = ({
           <button
             type="button"
             onClick={() => open()}
-            className="mt-[8px] flex h-[38px] flex-none cursor-pointer items-center gap-[8px] self-stretch rounded-card border-[1.5px] border-dashed border-line-strong px-[20px] text-start text-small font-semibold text-ink-2 hover:border-solid hover:bg-wash hover:text-text"
+            className="setup-model-browser mt-[8px] flex h-[38px] flex-none cursor-pointer items-center gap-[8px] rounded-card border border-solid border-line-strong px-[20px] text-start text-small font-semibold text-ink-2 hover:border-solid hover:bg-wash hover:text-text"
           >
             {t("onboarding.model.showAll", { count: models.offered.length })}
             <Chevron />
@@ -615,6 +616,7 @@ export const Model: React.FC<ModelProps> = ({
       <ScreenMain
         ref={rootRef}
         data-model-root=""
+        className="setup-model-surface"
         layout="top"
         align="stretch"
         header={<ScreenHeader title={title} sub={sub} />}

@@ -316,7 +316,7 @@ const ModelMigration: React.FC<ModelMigrationProps> = ({
           />
         }
       >
-        <ul className="mb-0 flex min-h-0 w-full flex-col overflow-y-auto rounded-panel border-[1.5px] border-line-strong px-[22px] py-[4px] text-start">
+        <ul className="setup-migration-list mb-0 flex min-h-0 w-full flex-col overflow-y-auto rounded-panel border border-line-strong px-[22px] py-[4px] text-start">
           {rows.map((pair) => (
             <MigrationRow
               key={pair.retired.id}
@@ -415,7 +415,7 @@ const MigrationRow: React.FC<MigrationRowProps> = ({
           onToggle(retired.id);
         }
       }}
-      className={`flex items-center gap-[14px] py-[14px] [&+&]:border-t [&+&]:border-line ${
+      className={`setup-migration-row flex items-center gap-[14px] py-[14px] [&+&]:border-t [&+&]:border-line ${
         toggleable ? "cursor-pointer" : ""
       }`}
     >
@@ -423,7 +423,7 @@ const MigrationRow: React.FC<MigrationRowProps> = ({
         <Radio checked={chosen} className={toggleable ? "" : "opacity-55"} />
       )}
       <div className="min-w-0 flex-1">
-        <p className="m-0 truncate font-display text-row font-[650] leading-[1.3]">
+        <p className="m-0 truncate text-row font-[650] leading-[1.3]">
           {replacement.name}
         </p>
         <div className="flex items-center gap-[8px] text-small text-ink-2">

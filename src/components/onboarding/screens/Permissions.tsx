@@ -37,13 +37,11 @@ const PermissionRow: React.FC<PermissionRowProps> = ({
   const { t } = useTranslation();
   const waiting = status === "waiting";
   return (
-    <div className="grid grid-cols-[46px_1fr_minmax(112px,auto)] items-center gap-[18px] py-[18px] [&+&]:border-t [&+&]:border-line">
+    <li className="setup-permission-row" data-permission-state={status}>
       {/* A label, not a key: neutral, and "Allowed" alone shows the grant. */}
-      <span className="grid size-[46px] place-items-center rounded-[11px] bg-wash text-ink-2">
-        {icon}
-      </span>
+      <span className="setup-permission-icon">{icon}</span>
       <div>
-        <b className="block font-display text-row font-[650] leading-[1.3]">
+        <b className="block font-ui text-row font-[650] leading-[1.3]">
           {title}
         </b>
         <p
@@ -60,7 +58,10 @@ const PermissionRow: React.FC<PermissionRowProps> = ({
           {t("onboarding.permissions.allowed")}
         </span>
       ) : waiting ? (
-        <span className="inline-flex items-center justify-self-end gap-[6px] text-small text-ink-3">
+        <span
+          role="status"
+          className="inline-flex items-center justify-self-end gap-[6px] text-small text-ink-3"
+        >
           <Spinner className="shrink-0" />
           {t("onboarding.permissions.waiting")}
         </span>
@@ -75,7 +76,7 @@ const PermissionRow: React.FC<PermissionRowProps> = ({
           {action}
         </Button>
       )}
-    </div>
+    </li>
   );
 };
 
@@ -112,7 +113,7 @@ export const Permissions: React.FC<PermissionsProps> = ({
 
   const relaunchHandy = async () => {
     if (preview) return;
-    set({ step: "permissions", welcomeBack: true });
+    set({ welcomeBack: true });
     await relaunch();
   };
 
@@ -144,6 +145,9 @@ export const Permissions: React.FC<PermissionsProps> = ({
       }
     >
       <ScreenMain
+        className="setup-access"
+        layout="top"
+        align="stretch"
         header={
           <ScreenHeader
             above={
@@ -155,9 +159,7 @@ export const Permissions: React.FC<PermissionsProps> = ({
               )
             }
             title={t(
-              isMac
-                ? "onboarding.permissions.titleMac"
-                : "onboarding.permissions.titleWindows",
+              progress ? "workspace:setupAccess" : "workspace:restoreAccess",
             )}
             sub={t(
               isMac
@@ -167,7 +169,11 @@ export const Permissions: React.FC<PermissionsProps> = ({
           />
         }
       >
-        <div className="flex w-full flex-col rounded-panel border border-line-strong px-[22px] py-[4px] text-start">
+        <ul
+          className="setup-permissions"
+          role="list"
+          aria-label={t("workspace:requiredAccess")}
+        >
           <PermissionRow
             icon={<Mic size={20} aria-hidden="true" />}
             title={t("onboarding.permissions.microphone.name")}
@@ -197,7 +203,7 @@ export const Permissions: React.FC<PermissionsProps> = ({
               onRequest={permissions.requestAccessibility}
             />
           )}
-        </div>
+        </ul>
         <p
           className={`mt-[18px] mb-0 text-small text-ink-3 ${
             isMac && permissions.accessibility === "granted"
