@@ -1547,14 +1547,14 @@ mod tests {
 
     #[test]
     fn cleanup_accepts_edited_questions_and_rejects_answers_without_a_question_mark() {
-        let transcript = "Um can you explain Temporal?";
+        let transcript = "Um can you explain tides?";
         assert_eq!(
-            super::validated_cleanup(transcript, "Temporal runs workflows.".into()),
+            super::validated_cleanup(transcript, "The moon causes tides.".into()),
             PostProcessOutcome::Failed
         );
         assert_eq!(
-            super::validated_cleanup(transcript, "Can you explain Temporal?".into()),
-            PostProcessOutcome::Done("Can you explain Temporal?".into())
+            super::validated_cleanup(transcript, "Can you explain tides?".into()),
+            PostProcessOutcome::Done("Can you explain tides?".into())
         );
     }
 
@@ -1562,7 +1562,7 @@ mod tests {
     fn question_cleanup_rejects_new_wording_ending_in_question_mark() {
         assert_eq!(
             super::validated_cleanup(
-                "Can you explain Temporal?",
+                "Can you explain tides?",
                 "Do you want an explanation?".into()
             ),
             PostProcessOutcome::Failed
@@ -1573,7 +1573,7 @@ mod tests {
     fn clean_question_skips_the_model() {
         let settings = post_process_settings("http://127.0.0.1:1");
         assert_eq!(
-            run_post_process(&settings, "Can you explain Temporal?"),
+            run_post_process(&settings, "Can you explain tides?"),
             PostProcessOutcome::Skipped
         );
     }

@@ -71,17 +71,17 @@ Prefer tapping? Tap once to start and again to stop. To change the keys or how t
 
 ## Dictation preview
 
-**Raw** keeps the speech recognizer’s wording. **Smart** can remove repeated words and fix grammar. Here’s an example from synthetic speech.
+**Raw** keeps the speech recognizer’s wording. **Smart** can remove repeated words and fix grammar. Here’s an illustrative example.
 
 | Mode | Result |
 | --- | --- |
-| Raw | Can you, can you explain how temporal handles retries? I think the timeout is 15 seconds, not 50. |
-| Smart | Can you explain how Temporal handles retries? I think the timeout is 15 seconds, not 50. |
+| Raw | Can you, can you move lunch to Friday, not Thursday? |
+| Smart | Can you move lunch to Friday, not Thursday? |
 
 <details>
 <summary>See the Raw and Smart comparison</summary>
 
-![Illustrated comparison of Raw and Smart wording](docs/images/tour/comparison.png)
+![Smart removes the repeated “Can you” and keeps “Friday, not Thursday.”](docs/images/tour/comparison.png)
 
 </details>
 
@@ -96,7 +96,7 @@ Check names, numbers and words like “not.” Cleanup can change emphasis or re
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
-Try the same shortcut in TextEdit and say “Can you, can you explain how Temporal handles retries?” With the default settings, Auto Dictation checks for the local model and can remove the repeated opening.
+Try the same shortcut in TextEdit and say “Can you, can you move lunch to Friday, not Thursday?” With the default settings, Auto Dictation checks for the local model and can remove the repeated opening.
 
 ### Customize dictation
 

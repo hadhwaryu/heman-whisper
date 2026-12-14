@@ -121,11 +121,11 @@ test("live overlay retains the transcript when finishing", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText("Opening microphone…");
   await emit(page, "recording-ready");
   await emit(page, "stream-text-event", {
-    committed: "The Kafka timeout",
-    tentative: "is fifteen seconds.",
+    committed: "The kitchen timer",
+    tentative: "is fifteen minutes.",
   });
   await expect(page.locator(".stext")).toContainText(
-    "The Kafka timeout is fifteen seconds.",
+    "The kitchen timer is fifteen minutes.",
   );
   await emit(page, "stream-phase-event", {
     phase: "working",
@@ -133,7 +133,7 @@ test("live overlay retains the transcript when finishing", async ({ page }) => {
   });
   await expect(page.getByRole("status")).toHaveText("AI cleanup...");
   await expect(page.locator(".stext")).toContainText(
-    "The Kafka timeout is fifteen seconds.",
+    "The kitchen timer is fifteen minutes.",
   );
   await expect(page.locator(".scard")).toBeInViewport();
 });
