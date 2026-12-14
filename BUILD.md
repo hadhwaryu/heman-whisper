@@ -4,7 +4,7 @@ This guide targets local development on an Apple Silicon Mac. Intel Macs, Window
 
 ## Prerequisites
 
-Install the Xcode Command Line Tools (`xcode-select --install`), [stable Rust](https://rustup.rs/), [Bun](https://bun.sh/) and [CMake](https://cmake.org/download/). Check the [Tauri prerequisites](https://tauri.app/start/prerequisites/) if the native toolchain fails. Use a native arm64 shell. Allow space for Rust build products and model files.
+Install the Xcode Command Line Tools (`xcode-select --install`), [stable Rust](https://rustup.rs/), [Bun](https://bun.sh/), [Node.js](https://nodejs.org/) 22.12 or later for Vite 7, and [CMake](https://cmake.org/download/). Check the [Tauri prerequisites](https://tauri.app/start/prerequisites/) if the native toolchain fails. Use a native arm64 shell. Allow space for Rust build products and model files.
 
 ## Build and run
 
