@@ -35,3 +35,15 @@ test("readers can see the correction without playing the tour", () => {
     /^.*Smart.*Lunch on Wednesday at three\./m,
   );
 });
+
+test("the inline tour teaches direct taps for both modes", () => {
+  const intro = readFileSync("README.md", "utf8").split(
+    "## Getting started",
+  )[0];
+  const alt = intro.match(/dictation\.gif" alt="([^"]+)"/)?.[1];
+  expect(alt).toMatch(/tap Option.*Light.*tap Command.*Smart/i);
+  expect(alt).toMatch(/same key again/i);
+  expect(alt).not.toMatch(/Shift|hold/i);
+  expect(intro).toContain("**Light");
+  expect(intro).toContain("**Smart");
+});

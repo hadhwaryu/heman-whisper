@@ -6,15 +6,18 @@ Apple silicon · Open-source beta · No account required</p>
 
 <p align="center"><strong><a href="#build-the-macos-app">Build the app</a></strong> · <a href="https://hadhwaryu.github.io/heman-whisper/">Try the demo</a> · <a href="#troubleshooting">Get help</a></p>
 
+**Tap Option for Light** or **tap Command for Smart**. Wait for **Listening**, speak, then **tap the same key again** to finish.
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/tour/comparison.png">
-  <img src="docs/images/tour/dictation.gif" alt="Simulated dictation. Hold Option to start Light, press Shift while speaking to switch to Smart, then release to insert the corrected sentence.">
+  <img src="docs/images/tour/dictation.gif" alt="Two simulated recordings. Tap Option for Light or tap Command for Smart. Wait for Listening, speak, then tap the same key again to finish.">
 </picture>
 
-**You say** “Lunch on Tuesday, actually no, Wednesday at three.”<br>
-**Smart writes** “Lunch on Wednesday at three.”
+**Light** keeps your words, including the correction. “Lunch on Tuesday, actually no, Wednesday at three.”
 
-The GIF and video simulate recording and text insertion.
+**Smart** applies the correction. “Lunch on Wednesday at three.”
+
+The demo simulates two recordings of the same sentence. Smart uses an [optional local model](#optional-smart-cleanup).
 
 [Still image](docs/images/dictate-light.png) · [Captioned MP4](docs/images/tour/dictation.mp4) · [Compare modes](#dictation-preview)
 
@@ -40,13 +43,23 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 1. Open **System Settings → Privacy & Security**. Allow **Microphone** to capture speech and **Accessibility** to handle shortcuts and paste at your cursor. [How permissions work](PRIVACY.md)
 2. Download and select a speech model in the app. Light Cleanup works with this model alone.
-3. Click in a blank TextEdit document. Hold **Option**, wait for **Listening**, say “Meet me at the library at three” and release. Keep TextEdit focused until the sentence appears.
+3. Click in a blank TextEdit document. Tap **Option** once and let go. Wait for **Listening**, then say “Meet me at the library at three.”
+4. Tap **Option** again. Keep TextEdit focused until the sentence appears.
 
-![Hold Option while speaking in TextEdit, then release](assets/diagrams/first-dictation.svg)
+![Tap Option for Light or Command for Smart, wait for Listening, speak and tap the same key again](assets/diagrams/first-dictation.svg)
 
-Prefer hands-free dictation? Tap **Option** once to start and again to finish.
+To try **Smart Cleanup**, [set up the extra model](#optional-smart-cleanup). Tap **Command**, wait for **Listening**, say “Lunch on Tuesday, actually no, Wednesday at three,” then tap **Command** again. Check that the result says Wednesday.
 
-On a new Mac profile, **Option** starts Light Cleanup and **Command** starts Smart Cleanup. If you’ve used Heman Whisper before, check **Dictate** for your saved shortcuts.
+These are the defaults on a new Mac profile. If you’ve used Heman Whisper before, check **Dictate** for your saved shortcuts.
+
+<details>
+<summary>Other ways to dictate</summary>
+
+**Hold to talk.** Hold either shortcut, wait for **Listening**, speak and release to finish.
+
+**Switch while speaking.** During Light, press **Shift** to switch just this recording to Smart. Releasing Shift keeps Smart active. Finish with the key you started with.
+
+</details>
 
 <details>
 <summary>Upgrading from a version with Raw mode</summary>
@@ -84,7 +97,7 @@ Light keeps the spoken correction. [Smart](#optional-smart-cleanup) can apply it
 | Light Cleanup | Option | Lunch on Tuesday, actually no, Wednesday at three. |
 | Smart Cleanup | Command | Lunch on Wednesday at three. |
 
-Already speaking in Light? Press **Shift** to switch to Smart for this recording. Releasing Shift keeps Smart active. The next **Option** recording starts in Light again. Review dates, names and numbers before sending.
+Review dates, names and numbers before sending.
 
 <details>
 <summary>See the comparison and recording indicators</summary>
@@ -92,6 +105,8 @@ Already speaking in Light? Press **Shift** to switch to Smart for this recording
 ![Light keeps both days and Smart keeps Wednesday](docs/images/tour/comparison.png)
 
 ![Listening in Light mode](docs/images/tour/listening.png)
+
+![Listening in Smart mode after tapping Command](docs/images/tour/smart-listening.png)
 
 ![Smart refining the dictation](docs/images/tour/processing.png)
 
@@ -132,7 +147,7 @@ Smart can change emphasis or uncertainty. Choose Light when those details matter
 
 ## How dictation works
 
-<p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Local recognition feeds Light or optional Smart cleanup. Both paths check the destination before pasting."></p>
+<p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Tap Option for Light or Command for Smart. Speak after Listening appears, then tap the same key again. Both paths check the destination before pasting."></p>
 
 Smart Cleanup waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the Light Cleanup result goes through the same destination check.
 

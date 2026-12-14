@@ -19,6 +19,26 @@ for (const width of [320, 768, 1024, 1440]) {
     );
     await expect(page.getByText("Option", { exact: true })).toBeVisible();
     await expect(page.getByText("Command", { exact: true })).toBeVisible();
+    for (const [mode, key] of [
+      ["Light", "Option"],
+      ["Smart", "Command"],
+    ]) {
+      const step = page
+        .locator("#setup li")
+        .filter({ hasText: mode + " Cleanup" });
+      await expect(step).toContainText(
+        new RegExp(
+          `tap\\s+${key}.*Listening.*(?:say|speak).*tap\\s+${key}\\s+again`,
+          "is",
+        ),
+      );
+    }
+    const alternatives = page.locator("#setup details");
+    await alternatives.locator("summary").press("Enter");
+    await expect(alternatives.getByText(/release to finish/)).toBeVisible();
+    await expect(
+      alternatives.getByText("Shift", { exact: true }),
+    ).toBeVisible();
     await page.getByText("Does it remember what I said?").click();
     await expect(page.getByText(/50 unstarred dictations/)).toBeVisible();
     const fallback = page

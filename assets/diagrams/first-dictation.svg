@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="414" viewBox="0 0 480 414" role="img" aria-labelledby="title desc">
   <title id="title">Your first sentence in TextEdit</title>
-  <desc id="desc">Click in a blank document. Hold Option while speaking. Release the key and keep the document focused until the sentence appears.</desc>
+  <desc id="desc">Click in a blank document. Tap Option for Light or Command for Smart. Wait for Listening, speak, then tap the same key again. Keep TextEdit focused until the sentence appears.</desc>
   <style>
     text { font: 22px 'Helvetica Neue', Arial, sans-serif; fill: #305465 }
     .title { font-weight: 700; font-size: 26px; fill: #142f3d }
@@ -34,9 +34,11 @@
     </g>
     <path class="wave" d="M-57 -8v8m9 -20v31m9 -23v14 M40 -9V4m10 -26v34m10 -21v11"/>
   </g>
-  <text x="170" y="182" class="title">Hold Option</text>
-  <text x="170" y="211">“Meet me at the library</text>
-  <text x="170" y="238">at three.”</text>
+  <text x="170" y="156" class="title">Tap to start</text>
+  <text x="170" y="185">Tap Option for Light or</text>
+  <text x="170" y="212">Command for Smart.</text>
+  <text x="170" y="239">Wait for Listening,</text>
+  <text x="170" y="266">then speak.</text>
   <g class="ink" transform="translate(87 344) rotate(-6)">
     <path fill="#bcf4df" stroke="none" d="M-63 15 Q-70 -27 -12 -39 T52 -19 Q76 13 38 34 T-63 15"/>
     <path fill="#fffefa" d="M-42 -37L18 -37 36 -20 35 37 -43 36Z"/>
@@ -45,7 +47,7 @@
     <path stroke="white" stroke-width="4" d="M20 20l7 8 16 -16"/>
     <path d="M-53 -26l-10 -5m14 -3 -5 -11"/>
   </g>
-  <text x="170" y="320" class="title">Release the key</text>
+  <text x="170" y="320" class="title">Tap the same key again</text>
   <text x="170" y="349">Keep TextEdit in focus</text>
   <text x="170" y="376">until the text appears.</text>
 </svg>
