@@ -1268,7 +1268,7 @@ fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> String {
     } = outcome;
     let output_language = setup.output_language(settings, model_detected_language);
     debug!("Output language evidence: {:?}", output_language);
-    // Skip fuzzy correction if the model already got the custom words.
+    // Use a stricter phrase correction when the model already got the vocabulary.
     post_process_transcription_text(
         text,
         settings,
@@ -1290,7 +1290,7 @@ struct RunSetup {
 }
 
 impl RunSetup {
-    /// Custom words went to the model as vocabulary; skip fuzzy correction.
+    /// Custom words went to the model as vocabulary.
     fn custom_words_prompted(&self) -> bool {
         !self.run_options.vocabulary.is_empty()
     }
@@ -1721,14 +1721,25 @@ fn post_process_transcription_text(
             None => raw,
         };
 
-        let corrected = if !settings.custom_words.is_empty() && !custom_words_already_prompted {
+        let corrected = if settings.custom_words.is_empty() {
+            raw
+        } else if custom_words_already_prompted {
+            // Native vocabulary can still miss a phrase when the speaker
+            // switches languages. Only post-correct explicitly listed phrases,
+            // and use a stricter threshold after the model has seen them.
+            let phrases: Vec<String> = settings
+                .custom_words
+                .iter()
+                .filter(|word| word.split_whitespace().nth(1).is_some())
+                .cloned()
+                .collect();
+            apply_custom_words(&raw, &phrases, settings.word_correction_threshold.min(0.10))
+        } else {
             apply_custom_words(
                 &raw,
                 &settings.custom_words,
                 settings.word_correction_threshold,
             )
-        } else {
-            raw
         };
 
         let without_fillers = remove_filler_words(
@@ -2411,7 +2422,7 @@ mod tests {
     }
 
     #[test]
-    fn fuzzy_correction_is_skipped_exactly_when_vocabulary_was_sent() {
+    fn fuzzy_correction_skips_single_words_when_vocabulary_was_sent() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
             custom_words: vec!["Handy".to_string()],
@@ -2439,6 +2450,39 @@ mod tests {
             &supported,
         );
         assert_eq!(corrected, "i use Handy every day");
+    }
+
+    #[test]
+    fn prompted_custom_phrase_can_correct_a_mixed_language_misrecognition() {
+        let settings = AppSettings {
+            custom_words: vec!["kal subah".to_string(), "invoice".to_string()],
+            ..Default::default()
+        };
+        for (input, expected) in [
+            (
+                "Can you send me the invoice, Kal sabak please?",
+                "Can you send me the invoice, Kal subah please?",
+            ),
+            (
+                "Please update the budget, but do not change the deadline.",
+                "Please update the budget, but do not change the deadline.",
+            ),
+            (
+                "Can you send me the invoice tomorrow morning, please?",
+                "Can you send me the invoice tomorrow morning, please?",
+            ),
+        ] {
+            assert_eq!(
+                post_process_transcription_text(
+                    input.to_string(),
+                    &settings,
+                    true,
+                    &OutputLanguageEvidence::Unknown,
+                    &languages(&["en", "hi"]),
+                ),
+                expected,
+            );
+        }
     }
 
     #[test]
