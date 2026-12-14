@@ -1459,12 +1459,7 @@ fn apply_settings_migrations(
             let mut smart = defaults[SMART].clone();
             // An empty HandyKeys shortcut explicitly disables Light.
             light.current_binding = raw.current_binding;
-            if settings.keyboard_implementation == KeyboardImplementation::Tauri {
-                if light.current_binding.is_empty() {
-                    light.current_binding = "option+space".into();
-                }
-                smart.current_binding = "option+shift+space".into();
-            }
+            smart.current_binding.clear();
             let primary = settings.bindings.get(LIGHT);
             let alternate = settings
                 .bindings
@@ -1479,6 +1474,19 @@ fn apply_settings_migrations(
             }
             settings.bindings.insert(light.id.clone(), light);
             settings.bindings.insert(smart.id.clone(), smart);
+            // Reserve surviving keys first. Never take a user's Cancel
+            // shortcut for a backend-specific default.
+            if settings.keyboard_implementation == KeyboardImplementation::Tauri {
+                for (id, key) in [(SMART, "option+shift+space"), (LIGHT, "option+space")] {
+                    if settings.bindings[id].current_binding.is_empty()
+                        && crate::shortcut::paired_binding(settings, id, key).is_ok()
+                    {
+                        if let Some(binding) = settings.bindings.get_mut(id) {
+                            binding.current_binding = key.into();
+                        }
+                    }
+                }
+            }
         } else {
             // Main already has the right roles. Only change the old bundled
             // pair, leaving keyed fallbacks and hand-picked shortcuts intact.
@@ -1700,6 +1708,35 @@ mod tests {
         let stored = serde_json::to_value(&app).unwrap();
         apply_settings_migrations(&mut app, &stored);
         assert_eq!(app.bindings[smart].current_binding, "f14");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tauri_v5_reserves_cancel_and_smart_before_assigning_light() {
+        for (cancel, primary, expected) in [
+            ("option+space", "f13", ""),
+            ("escape", "option+space", ""),
+            ("escape", "f13", "option+space"),
+        ] {
+            let mut app = get_default_settings();
+            app.settings_schema_version = 5;
+            app.keyboard_implementation = KeyboardImplementation::Tauri;
+            let mut raw = app.bindings["transcribe"].clone();
+            raw.id = "transcribe_raw".into();
+            raw.current_binding.clear();
+            app.bindings.insert(raw.id.clone(), raw);
+            let smart = "transcribe_with_post_process";
+            app.bindings.get_mut("cancel").unwrap().current_binding = cancel.into();
+            app.bindings.get_mut("transcribe").unwrap().current_binding = primary.into();
+            app.bindings.get_mut(smart).unwrap().current_binding = "option+shift+space".into();
+            for _ in 0..2 {
+                let stored = serde_json::to_value(&app).unwrap();
+                apply_settings_migrations(&mut app, &stored);
+                assert_eq!(app.bindings["transcribe"].current_binding, expected);
+                assert_eq!(app.bindings[smart].current_binding, primary);
+                assert_eq!(app.bindings["cancel"].current_binding, cancel);
+            }
+        }
     }
 
     #[cfg(target_os = "macos")]
