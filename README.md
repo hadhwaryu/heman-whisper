@@ -40,7 +40,7 @@ The warm median for local cleanup was 264 ms over ten requests, with a 2.50 s co
 | **Raw** | You want to keep the recognizer’s wording or check how it heard a phrase. | The recognizer’s transcript, with refinement bypassed. |
 | **Smart** | You’re drafting a message, note, or review comment from natural speech. | Cleaned text that preserves facts, intent, technical terms, and dictated questions. |
 
-Custom vocabulary is planned for names and domain terms such as “Confluent Cloud,” “Temporal,” and “idempotency.” The MVP calls for testing vocabulary persistence and how entries affect recognition or correction.
+If you often dictate a phrase that comes out wrong, add it to **Custom Words**. For example, add “kal subah” for occasional Hindi in English dictation. Models with vocabulary hints can also correct close matches for listed phrases in the decoded text. This runs locally during transcription in both modes.
 
 ## Architecture
 
