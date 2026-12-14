@@ -42,6 +42,83 @@ use crate::settings::{self, get_settings, ShortcutBinding};
 
 use super::handler::handle_shortcut_event;
 
+/// Keep Shift + Light available alongside an independently assigned Smart
+/// shortcut. Modifier-only bases are handled by the passive gesture listener.
+/// The alias has its own registration lifetime but routes both edges to Smart.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct CleanupAlias {
+    bindings: HashMap<String, Hotkey>,
+    installed: Option<(HotkeyId, String)>,
+}
+
+#[cfg(target_os = "macos")]
+impl CleanupAlias {
+    fn registered(&mut self, id: &str, shortcut: &str) {
+        if let Ok(key) = shortcut.parse::<Hotkey>() {
+            self.bindings.insert(id.to_owned(), key);
+        }
+    }
+
+    fn unregister(&mut self, id: &str) {
+        self.bindings.remove(id);
+    }
+
+    fn desired(&self, cancel: Option<&str>) -> Option<String> {
+        self.bindings.get("transcribe_with_post_process")?;
+        let base = self.bindings.get("transcribe")?;
+        base.key?;
+        let shortcut = settings::shifted_shortcut(&base.to_handy_string())?;
+        let alias = shortcut.parse::<Hotkey>().ok()?;
+        let conflicts = |key: &Hotkey| {
+            key.key == alias.key
+                && (alias.modifiers.matches(key.modifiers)
+                    || key.modifiers.matches(alias.modifiers))
+        };
+        if self.bindings.values().any(conflicts)
+            || cancel
+                .and_then(|s| s.parse::<Hotkey>().ok())
+                .as_ref()
+                .is_some_and(conflicts)
+        {
+            return None;
+        }
+        Some(shortcut)
+    }
+
+    fn remove(&mut self, manager: &HotkeyManager) {
+        if let Some((id, _)) = self.installed.as_ref() {
+            if let Err(e) = manager.unregister(*id) {
+                error!("Failed to release the Shift + Light alias: {e}");
+                return;
+            }
+            self.installed = None;
+        }
+    }
+
+    fn reconcile(&mut self, manager: &HotkeyManager, app: &AppHandle) {
+        let settings = get_settings(app);
+        let desired = self.desired(
+            settings
+                .bindings
+                .get("cancel")
+                .map(|b| b.current_binding.as_str()),
+        );
+        if self.installed.as_ref().map(|(_, s)| s) == desired.as_ref() {
+            return;
+        }
+        self.remove(manager);
+        if let Some(shortcut) = desired {
+            if let Ok(key) = shortcut.parse::<Hotkey>() {
+                match manager.register(key) {
+                    Ok(id) => self.installed = Some((id, shortcut)),
+                    Err(e) => error!("Could not register Shift + Light alias: {e}"),
+                }
+            }
+        }
+    }
+}
+
 /// Commands that can be sent to the hotkey manager thread
 enum ManagerCommand {
     Register {
@@ -135,7 +212,35 @@ impl HandyKeysState {
 
         #[cfg(target_os = "macos")]
         let mut modifiers = super::modifier_shortcuts::ModifierShortcuts::default();
+        #[cfg(target_os = "macos")]
+        let mut alias = CleanupAlias::default();
         loop {
+            // A base key and subsequent Shift may be queued in the same poll.
+            // Dispatch the press before applying the passive upgrade.
+            // Check for hotkey events (non-blocking)
+            while let Some(event) = manager.try_recv() {
+                #[cfg(target_os = "macos")]
+                if let Some((_, shortcut)) =
+                    alias.installed.as_ref().filter(|(id, _)| *id == event.id)
+                {
+                    handle_shortcut_event(
+                        &app,
+                        "transcribe_with_post_process",
+                        shortcut,
+                        event.state == HotkeyState::Pressed,
+                    );
+                    continue;
+                }
+                if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
+                    debug!(
+                        "handy-keys event: binding={}, hotkey={}, state={:?}",
+                        binding_id, hotkey_string, event.state
+                    );
+                    let is_pressed = event.state == HotkeyState::Pressed;
+                    handle_shortcut_event(&app, binding_id, hotkey_string, is_pressed);
+                }
+            }
+
             #[cfg(target_os = "macos")]
             {
                 while let Some(event) = listener.try_recv() {
@@ -151,18 +256,6 @@ impl HandyKeysState {
                     modifiers.dispatch(&app, action, now);
                 }
             }
-            // Check for hotkey events (non-blocking)
-            while let Some(event) = manager.try_recv() {
-                if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
-                    debug!(
-                        "handy-keys event: binding={}, hotkey={}, state={:?}",
-                        binding_id, hotkey_string, event.state
-                    );
-                    let is_pressed = event.state == HotkeyState::Pressed;
-                    handle_shortcut_event(&app, binding_id, hotkey_string, is_pressed);
-                }
-            }
-
             // Check for commands (non-blocking with timeout)
             match cmd_rx.recv_timeout(std::time::Duration::from_millis(10)) {
                 Ok(cmd) => match cmd {
@@ -172,9 +265,21 @@ impl HandyKeysState {
                         response,
                     } => {
                         #[cfg(target_os = "macos")]
-                        if modifiers.register(&binding_id, &hotkey_string) {
-                            let _ = response.send(Ok(()));
-                            continue;
+                        {
+                            if modifiers.register(&binding_id, &hotkey_string) {
+                                alias.registered(&binding_id, &hotkey_string);
+                                alias.reconcile(&manager, &app);
+                                let _ = response.send(Ok(()));
+                                continue;
+                            }
+                            // Yield to explicit bindings even if their assignment
+                            // arrives before the settings store is updated.
+                            if alias.installed.as_ref().is_some_and(|(_, shortcut)| {
+                                shortcut.parse::<Hotkey>().ok()
+                                    == hotkey_string.parse::<Hotkey>().ok()
+                            }) {
+                                alias.remove(&manager);
+                            }
                         }
                         let result = Self::do_register(
                             &manager,
@@ -183,6 +288,13 @@ impl HandyKeysState {
                             &binding_id,
                             &hotkey_string,
                         );
+                        #[cfg(target_os = "macos")]
+                        {
+                            if result.is_ok() {
+                                alias.registered(&binding_id, &hotkey_string);
+                            }
+                            alias.reconcile(&manager, &app);
+                        }
                         let _ = response.send(result);
                     }
                     ManagerCommand::Unregister {
@@ -197,6 +309,11 @@ impl HandyKeysState {
                             &mut hotkey_to_binding,
                             &binding_id,
                         );
+                        #[cfg(target_os = "macos")]
+                        {
+                            alias.unregister(&binding_id);
+                            alias.reconcile(&manager, &app);
+                        }
                         let _ = response.send(result);
                     }
                     ManagerCommand::Shutdown => {
@@ -560,4 +677,43 @@ pub fn stop_handy_keys_recording(app: AppHandle) -> Result<(), String> {
     let result = state.stop_recording();
     super::resume_all_shortcuts(&app);
     result
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod cleanup_alias_tests {
+    use super::*;
+    #[test]
+    fn cleanup_alias_keeps_custom_smart_and_yields_to_explicit_shortcuts() {
+        let mut keys = CleanupAlias::default();
+        keys.registered("transcribe", "f13");
+        assert_eq!(keys.desired(None), None);
+        keys.registered("transcribe_with_post_process", "f14");
+        assert_eq!(keys.desired(None), Some("shift+f13".into()));
+        assert_eq!(keys.desired(Some("Shift+F13")), None);
+        keys.registered("other", "shift+f13");
+        assert_eq!(keys.desired(None), None);
+        keys.unregister("other");
+        assert_eq!(keys.desired(None), Some("shift+f13".into()));
+        keys.registered("transcribe_with_post_process", "shift+f13");
+        assert_eq!(keys.desired(None), None);
+        keys.registered("transcribe_with_post_process", "f14");
+        keys.unregister("transcribe");
+        assert_eq!(keys.desired(None), None);
+        keys.registered("transcribe", "f13");
+        keys.unregister("transcribe_with_post_process");
+        assert_eq!(keys.desired(None), None);
+    }
+
+    #[test]
+    fn cleanup_alias_only_for_base_with_non_modifier_and_without_shift() {
+        let mut keys = CleanupAlias::default();
+        keys.registered("transcribe_with_post_process", "f14");
+        for shortcut in ["option", "option+shift", "shift+f13"] {
+            keys.registered("transcribe", shortcut);
+            assert_eq!(keys.desired(None), None);
+        }
+        keys.registered("transcribe", "option+space");
+        assert_eq!(keys.desired(None), Some("option+shift+space".into()));
+        assert_eq!(keys.desired(Some("alt+shift+space")), None);
+    }
 }

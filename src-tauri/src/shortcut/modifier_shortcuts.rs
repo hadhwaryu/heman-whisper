@@ -36,6 +36,8 @@ pub(super) struct ModifierShortcuts {
     bindings: HashMap<&'static str, (Modifiers, String)>,
     gesture: Option<Gesture>,
     light_registered: bool,
+    // A typing chord owns its modifiers until release, even after key-up.
+    typing_chord: bool,
 }
 
 impl ModifierShortcuts {
@@ -130,6 +132,15 @@ impl ModifierShortcuts {
             && event
                 .changed_modifier
                 .is_some_and(|m| m.intersects(Modifiers::SHIFT));
+        // Ignore further presses until the typing chord has fully ended.
+        // A nonmodifier Light hotkey is owned by the separate hotkey manager,
+        // so let Shift upgrade that take without arming a new gesture.
+        if self.typing_chord {
+            self.typing_chord = !event.modifiers.is_empty();
+            return (shift && event.is_key_down && !self.bindings.contains_key(LIGHT))
+                .then_some(Action::Upgrade);
+        }
+        self.typing_chord = event.key.is_some() && event.is_key_down && !event.modifiers.is_empty();
         if !event.is_key_down {
             let g = self.gesture.as_ref()?;
             if !event
@@ -308,6 +319,53 @@ mod tests {
                 now + Duration::from_millis(200)
             ),
             None
+        );
+    }
+
+    #[test]
+    fn typing_chord_cannot_rearm_until_option_is_released() {
+        let mut keys = defaults();
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        let shift = M::SHIFT_LEFT;
+        for input in [
+            event(opt, opt, true),
+            letter(),
+            KeyEvent {
+                is_key_down: false,
+                ..letter()
+            },
+            event(opt | shift, shift, true),
+            event(shift, opt, false),
+            event(M::empty(), shift, false),
+        ] {
+            assert_eq!(keys.input(input, at), None);
+        }
+        keys.input(event(opt, opt, true), at);
+        assert_eq!(
+            keys.input(event(M::empty(), opt, false), at),
+            Some(Action::Tap(LIGHT, at))
+        );
+    }
+
+    #[test]
+    fn held_nonmodifier_shortcut_still_accepts_shift_upgrade() {
+        let mut keys = ModifierShortcuts::default();
+        let at = Instant::now();
+        assert!(!keys.register(LIGHT, "ctrl+a"));
+        keys.input(
+            KeyEvent {
+                modifiers: M::CTRL_LEFT,
+                ..letter()
+            },
+            at,
+        );
+        assert_eq!(
+            keys.input(
+                event(M::CTRL_LEFT | M::SHIFT_RIGHT, M::SHIFT_RIGHT, true),
+                at
+            ),
+            Some(Action::Upgrade)
         );
     }
 
