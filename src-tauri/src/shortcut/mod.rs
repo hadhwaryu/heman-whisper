@@ -173,6 +173,13 @@ pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<
 // Binding Management Commands
 // ============================================================================
 
+/// A generic modifier accepts either side. The shared side bits must
+/// satisfy both patterns, so independent left and right bindings stay valid.
+pub(super) fn overlaps(a: &::handy_keys::Hotkey, b: &::handy_keys::Hotkey) -> bool {
+    let shared = a.modifiers & b.modifiers;
+    a.key == b.key && a.modifiers.matches(shared) && b.modifiers.matches(shared)
+}
+
 /// Automatic Smart follows a change to Light until the user assigns an
 /// independent Smart shortcut. Compare parsed keys so aliases cannot collide.
 fn paired_binding(
@@ -181,11 +188,11 @@ fn paired_binding(
     proposed: &str,
 ) -> Result<Option<ShortcutBinding>, String> {
     const SMART: &str = "transcribe_with_post_process";
-    let same = |a: &str, b: &str| match (
+    let conflicts = |a: &str, b: &str| match (
         a.parse::<::handy_keys::Hotkey>(),
         b.parse::<::handy_keys::Hotkey>(),
     ) {
-        (Ok(a), Ok(b)) => a == b,
+        (Ok(a), Ok(b)) => overlaps(&a, &b),
         _ => a.eq_ignore_ascii_case(b),
     };
     let mut paired = None;
@@ -193,9 +200,11 @@ fn paired_binding(
         if let (Some(light), Some(smart)) =
             (settings.bindings.get(id), settings.bindings.get(SMART))
         {
-            if settings::shifted_shortcut(&light.current_binding)
-                .is_some_and(|key| same(&key, &smart.current_binding))
-            {
+            if settings::shifted_shortcut(&light.current_binding).is_some_and(|key| {
+                let expected = key.parse::<::handy_keys::Hotkey>();
+                let assigned = smart.current_binding.parse::<::handy_keys::Hotkey>();
+                matches!((expected,assigned), (Ok(a),Ok(b)) if a == b)
+            }) {
                 if let Some(key) = settings::shifted_shortcut(proposed) {
                     let mut next = smart.clone();
                     next.current_binding = key;
@@ -208,10 +217,10 @@ fn paired_binding(
         if key == id || (key == SMART && paired.is_some()) {
             continue;
         }
-        if same(proposed, &other.current_binding)
+        if conflicts(proposed, &other.current_binding)
             || paired
                 .as_ref()
-                .is_some_and(|p| same(&p.current_binding, &other.current_binding))
+                .is_some_and(|p| conflicts(&p.current_binding, &other.current_binding))
         {
             return Err(format!("Shortcut conflicts with {}.", other.name));
         }
@@ -1675,4 +1684,28 @@ fn cleanup_shortcuts_reject_collisions_and_follow_only_automatic_smart() {
     assert!(paired_binding(&settings, "transcribe", "f13")
         .unwrap()
         .is_none());
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn physical_overlap_rejects_generic_option_but_accepts_opposite_sides() {
+    let mut settings = settings::get_default_settings();
+    let smart = "transcribe_with_post_process";
+    for side in ["option_left", "option_right"] {
+        assert!(paired_binding(&settings, smart, side).is_err());
+    }
+    settings
+        .bindings
+        .get_mut("transcribe")
+        .unwrap()
+        .current_binding = "option_left".into();
+    assert!(paired_binding(&settings, smart, "option").is_err());
+    assert!(paired_binding(&settings, smart, "option_right").is_ok());
+    settings
+        .bindings
+        .get_mut("transcribe")
+        .unwrap()
+        .current_binding = "option_left+shift+f13".into();
+    assert!(paired_binding(&settings, smart, "option+shift_right+f13").is_err());
+    assert!(paired_binding(&settings, smart, "option+shift_right+f14").is_ok());
 }

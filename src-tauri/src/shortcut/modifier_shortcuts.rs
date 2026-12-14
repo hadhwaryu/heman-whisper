@@ -200,11 +200,12 @@ impl ModifierShortcuts {
             self.gesture = None;
             return None;
         }
-        let explicit = self
-            .bindings
-            .iter()
-            .find(|(_, (mods, _))| mods.matches(event.modifiers))
-            .map(|(&id, (mods, _))| (id, *mods, None));
+        // Legacy bindings can overlap. Match Light first in the same
+        // order as keyed shortcuts, independent of hash iteration order.
+        let explicit = [LIGHT, SMART].into_iter().find_map(|id| {
+            let (mods, _) = self.bindings.get(id)?;
+            mods.matches(event.modifiers).then_some((id, *mods, None))
+        });
         // Shift + base remains available when a legacy custom secondary key
         // was migrated. An explicit assignment always has priority.
         let matched = explicit.or_else(|| {
@@ -538,6 +539,21 @@ mod tests {
             keys.input(event(M::SHIFT_LEFT, M::OPT_LEFT, false), now),
             None
         );
+    }
+
+    #[test]
+    fn physical_overlap_in_migrated_bindings_prefers_light() {
+        let at = Instant::now();
+        for (side, key) in [("option_left", M::OPT_LEFT), ("option_right", M::OPT_RIGHT)] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(SMART, side);
+            keys.register(LIGHT, "option");
+            keys.input(event(key, key, true), at);
+            assert_eq!(
+                keys.input(event(M::empty(), key, false), at),
+                Some(Action::Tap(LIGHT, at))
+            );
+        }
     }
 
     fn defaults() -> ModifierShortcuts {

@@ -26,3 +26,5 @@ The feature does not change either lockfile. Bun reported no known advisories. C
 The user authorized a further remediation round after review. The updated base 71afe82 includes the Dictate layout and recovery changes. Keep shortcuts hidden in recovery and keycaps hidden before model setup.
 
 When Secure Input hides letters, Option typing can look like a tap. Suppress modifier-only gestures, discard pending holds and cancel a matching active hold. Recheck queued starts before dispatch. Report the affected bindings as unavailable until Secure Input ends. Test hidden letters, mid-hold activation and recovery after release with synthetic events. For native acceptance, use an empty test password field and synthetic Option combinations. Confirm no microphone start, then verify ordinary dictation after leaving the field.
+
+For keyed push-to-talk shortcuts, Secure Input can also hide the release. Clear the physical key owner and cancel only the matching unlocked hold. Test recovery with a different shortcut. Check generic Option against Left and Right Option for overlap and preserve distinct left and right assignments.

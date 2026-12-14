@@ -101,16 +101,51 @@ export function Dictate({
   );
 }
 
+// A generic modifier shares a physical key with either side. Preserve
+// explicit sides so e.g. Left Option and Right Option remain independent.
+function shortcutParts(binding?: string) {
+  return bindingKeys(binding?.toLowerCase()).map((part) => {
+    const modifier =
+      /^(option|opt|alt|shift|control|ctrl|cmd|command|meta|super|win|windows)(?:_?(left|right))?$/.exec(
+        part,
+      );
+    if (!modifier) return { key: part, side: undefined };
+    const [, name, side] = modifier;
+    const key = name
+      .replace(/^(opt|alt)$/, "option")
+      .replace(/^control$/, "ctrl")
+      .replace(/^(command|meta|super|win|windows)$/, "cmd");
+    return { key, side };
+  });
+}
+
+function shortcutsOverlap(
+  a: ReturnType<typeof shortcutParts>,
+  b: ReturnType<typeof shortcutParts>,
+) {
+  return (
+    a.length === b.length &&
+    a.every(({ key, side }) =>
+      b.some(
+        (other) =>
+          key === other.key && (!side || !other.side || side === other.side),
+      ),
+    )
+  );
+}
+
 export function ShortcutSettings() {
   const { t } = useTranslation();
   const os = type();
   const { settings } = useSettings();
   const shortcuts = Object.values(settings?.bindings ?? {})
-    .map((binding) =>
-      bindingKeys(binding?.current_binding?.toLowerCase()).sort().join("+"),
-    )
-    .filter(Boolean);
-  const hasConflict = new Set(shortcuts).size !== shortcuts.length;
+    .map((binding) => shortcutParts(binding?.current_binding))
+    .filter((parts) => parts.length);
+  const hasConflict = shortcuts.some((shortcut, index) =>
+    shortcuts
+      .slice(index + 1)
+      .some((other) => shortcutsOverlap(shortcut, other)),
+  );
   const supportsUpgrade =
     os === "macos" && settings?.keyboard_implementation === "handy_keys";
   return (

@@ -27,6 +27,9 @@ async function mockDesktop(
   mode:
     | "both"
     | "conflict"
+    | "left-overlap"
+    | "right-overlap"
+    | "opposite"
     | "legacy"
     | "smart"
     | "none"
@@ -104,11 +107,13 @@ async function mockDesktop(
                   bindings: {
                     transcribe: {
                       current_binding:
-                        mode === "smart" || mode === "none"
-                          ? ""
-                          : os === "macos"
-                            ? "option"
-                            : "ctrl+shift+space",
+                        mode === "opposite"
+                          ? "option_left"
+                          : mode === "smart" || mode === "none"
+                            ? ""
+                            : os === "macos"
+                              ? "option"
+                              : "ctrl+shift+space",
                     },
                     transcribe_raw: {
                       current_binding:
@@ -116,13 +121,17 @@ async function mockDesktop(
                     },
                     transcribe_with_post_process: {
                       current_binding:
-                        mode === "conflict"
-                          ? "shift+ctrl+space"
-                          : mode === "smart" || mode === "both"
-                            ? os === "macos"
-                              ? "option+shift"
-                              : "ctrl+alt+space"
-                            : "",
+                        mode === "left-overlap"
+                          ? "option_left"
+                          : mode === "right-overlap" || mode === "opposite"
+                            ? "option_right"
+                            : mode === "conflict"
+                              ? "shift+ctrl+space"
+                              : mode === "smart" || mode === "both"
+                                ? os === "macos"
+                                  ? "option+shift"
+                                  : "ctrl+alt+space"
+                                : "",
                     },
                   },
                   custom_words: [],
@@ -722,6 +731,29 @@ test("shortcut settings flag overlapping migrated shortcuts regardless of order"
   await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("different shortcuts");
 });
+
+for (const mode of ["left-overlap", "right-overlap", "opposite"] as const) {
+  test(
+    "shortcut settings detect physical overlap: " + mode,
+    async ({ page }) => {
+      await mockDesktop(page, true, "macos", false, true, false, mode);
+      await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+      await page.goto("/");
+      await page
+        .getByRole("button", { name: "Preferences", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Shortcuts", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Shortcuts", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("alert").filter({ hasText: "different shortcuts" }),
+      ).toHaveCount(mode === "opposite" ? 0 : 1);
+    },
+  );
+}
 
 test("missing shortcut opens the shortcut preferences", async ({ page }) => {
   await mockDesktop(page, true, "linux", false, true, false, "none");

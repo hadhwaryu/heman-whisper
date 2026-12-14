@@ -50,7 +50,7 @@ use super::handler::handle_shortcut_event;
 struct DictationKeys {
     bindings: HashMap<String, Hotkey>,
     routes: Vec<(&'static str, Hotkey)>,
-    held: Option<(&'static str, Hotkey)>,
+    held: Option<(&'static str, Hotkey, std::time::Instant)>,
 }
 
 #[cfg(target_os = "macos")]
@@ -71,11 +71,7 @@ impl DictationKeys {
         base.key?;
         let shortcut = settings::shifted_shortcut(&base.to_handy_string())?;
         let alias = shortcut.parse::<Hotkey>().ok()?;
-        let conflicts = |key: &Hotkey| {
-            key.key == alias.key
-                && (alias.modifiers.matches(key.modifiers)
-                    || key.modifiers.matches(alias.modifiers))
-        };
+        let conflicts = |key: &Hotkey| super::overlaps(&alias, key);
         if self.bindings.values().any(conflicts)
             || cancel
                 .and_then(|s| s.parse::<Hotkey>().ok())
@@ -116,10 +112,26 @@ impl DictationKeys {
         }
     }
 
-    fn edge(&mut self, event: handy_keys::KeyEvent) -> Option<(&'static str, Hotkey, bool)> {
+    fn cancel_hidden_release(&mut self, app: &AppHandle) {
+        if let Some(at) = self.interrupt_hold() {
+            if let Some(coordinator) = app.try_state::<crate::TranscriptionCoordinator>() {
+                coordinator.cancel_chord(at);
+            }
+        }
+    }
+
+    fn interrupt_hold(&mut self) -> Option<std::time::Instant> {
+        self.held.take().map(|(_, _, pressed_at)| pressed_at)
+    }
+
+    fn edge(
+        &mut self,
+        now: std::time::Instant,
+        event: handy_keys::KeyEvent,
+    ) -> Option<(&'static str, Hotkey, bool)> {
         let physical = event.key?;
         if !event.is_key_down {
-            let (id, hotkey) = self.held?;
+            let (id, hotkey, _) = self.held?;
             if hotkey.key != Some(physical) {
                 return None;
             }
@@ -135,7 +147,7 @@ impl DictationKeys {
             .routes
             .iter()
             .find(|(_, h)| h.key == Some(physical) && h.modifiers.matches(event.modifiers))?;
-        self.held = Some((id, hotkey));
+        self.held = Some((id, hotkey, now));
         Some((id, hotkey, true))
     }
 }
@@ -251,19 +263,37 @@ impl HandyKeysState {
             {
                 while let Some(event) = listener.try_recv() {
                     let now = std::time::Instant::now();
-                    if let Some(action) =
-                        modifiers.observe(event, now, crate::secure_input::is_enabled_now())
-                    {
+                    let secure = crate::secure_input::is_enabled_now();
+                    if let Some(action) = modifiers.observe(event, now, secure) {
                         modifiers.dispatch(&app, action, now);
                     } else if event.is_key_down && event.key.is_none() {
                         modifiers.arm_new_gesture(&app, now);
                     }
-                    if let Some((binding, hotkey, pressed)) = alias.edge(event) {
-                        handle_shortcut_event(&app, binding, &hotkey.to_handy_string(), pressed);
+                    if secure {
+                        alias.cancel_hidden_release(&app);
+                    } else if let Some((binding, hotkey, pressed)) = alias.edge(now, event) {
+                        if let Some(coordinator) =
+                            app.try_state::<crate::TranscriptionCoordinator>()
+                        {
+                            let settings = get_settings(&app);
+                            coordinator.send_input_at(
+                                binding,
+                                &hotkey.to_handy_string(),
+                                pressed,
+                                settings.shortcut_activation,
+                                std::time::Duration::from_millis(settings.hold_threshold_ms),
+                                now,
+                            );
+                        }
                     }
                 }
                 let now = std::time::Instant::now();
-                if let Some(action) = modifiers.tick(now, crate::secure_input::is_enabled_now()) {
+                // Secure Input can swallow the only remaining key-up event.
+                let secure = crate::secure_input::is_enabled_now();
+                if secure {
+                    alias.cancel_hidden_release(&app);
+                }
+                if let Some(action) = modifiers.tick(now, secure) {
                     modifiers.dispatch(&app, action, now);
                 }
             }
@@ -692,8 +722,58 @@ pub fn stop_handy_keys_recording(app: AppHandle) -> Result<(), String> {
 mod cleanup_alias_tests {
     use super::*;
     #[test]
+    fn secure_input_missing_key_up_releases_the_physical_owner() {
+        use handy_keys::{Key, KeyEvent, Modifiers};
+        let at = std::time::Instant::now();
+        let down = KeyEvent {
+            key: Some(Key::Space),
+            modifiers: Modifiers::OPT_LEFT,
+            is_key_down: true,
+            changed_modifier: None,
+        };
+        let mut keys = DictationKeys::default();
+        keys.registered("transcribe", "option+space");
+        keys.registered("transcribe_with_post_process", "f14");
+        keys.update_routes(None);
+        assert!(keys.edge(at, down).is_some());
+        // Secure Input swallows Space up, even if Option up arrives.
+        assert_eq!(keys.interrupt_hold(), Some(at));
+        assert_eq!(keys.interrupt_hold(), None);
+        let smart = KeyEvent {
+            key: Some(Key::F14),
+            modifiers: Modifiers::empty(),
+            ..down
+        };
+        assert_eq!(
+            keys.edge(at, smart).unwrap().0,
+            "transcribe_with_post_process"
+        );
+        assert!(keys
+            .edge(
+                at,
+                KeyEvent {
+                    is_key_down: false,
+                    ..smart
+                }
+            )
+            .is_some());
+        assert!(keys.edge(at, down).is_some());
+        assert!(keys
+            .edge(
+                at,
+                KeyEvent {
+                    is_key_down: false,
+                    ..down
+                }
+            )
+            .is_some());
+        assert_eq!(keys.interrupt_hold(), None);
+    }
+
+    #[test]
     fn cleanup_alias_release_tracks_physical_base_for_explicit_alias_and_upgraded_holds() {
         use handy_keys::{Key, KeyEvent, Modifiers as M};
+        let at = std::time::Instant::now();
         let f13 = |mods, down| KeyEvent {
             key: Some(Key::F13),
             modifiers: mods,
@@ -713,29 +793,29 @@ mod cleanup_alias_tests {
                 keys.registered("transcribe_with_post_process", smart);
                 keys.update_routes(None);
                 let (owner, mods) = if shifted_first {
-                    assert_eq!(keys.edge(shift(true)), None);
+                    assert_eq!(keys.edge(at, shift(true)), None);
                     ("transcribe_with_post_process", M::SHIFT_LEFT)
                 } else {
                     ("transcribe", M::empty())
                 };
-                let (id, shortcut, pressed) = keys.edge(f13(mods, true)).unwrap();
+                let (id, shortcut, pressed) = keys.edge(at, f13(mods, true)).unwrap();
                 assert_eq!((id, pressed), (owner, true));
                 if !shifted_first {
-                    assert_eq!(keys.edge(shift(true)), None);
+                    assert_eq!(keys.edge(at, shift(true)), None);
                 }
-                assert_eq!(keys.edge(shift(false)), None);
+                assert_eq!(keys.edge(at, shift(false)), None);
                 assert_eq!(
-                    keys.edge(f13(M::empty(), true)),
+                    keys.edge(at, f13(M::empty(), true)),
                     None,
                     "repeat after Shift release"
                 );
                 assert_eq!(
-                    keys.edge(f13(M::empty(), false)),
+                    keys.edge(at, f13(M::empty(), false)),
                     Some((owner, shortcut, false))
                 );
-                assert_eq!(keys.edge(f13(M::empty(), false)), None);
+                assert_eq!(keys.edge(at, f13(M::empty(), false)), None);
                 assert!(
-                    keys.edge(f13(M::empty(), true)).is_some(),
+                    keys.edge(at, f13(M::empty(), true)).is_some(),
                     "next physical press"
                 );
             }

@@ -517,7 +517,7 @@ impl CoordinatorState {
         None
     }
 
-    /// Only abandon a modifier hold that expanded into a typing chord. A
+    /// Abandon a typing chord or a hold whose release Secure Input can hide. A
     /// locked take or earlier transcription can never be owned by that chord.
     fn cancel_chord(&mut self, pressed_at: Instant) -> bool {
         if self
