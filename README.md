@@ -6,11 +6,11 @@ Hold <kbd>Option</kbd>, speak, then release to insert text at your cursor.<br>
 
 <p align="center"><a href="#getting-started">Build the app</a> · <a href="#dictation-preview">Compare Light and Smart</a> · <a href="BUILD.md#build-and-run">Run in development</a> · <a href="#troubleshooting">Get help</a></p>
 
-![Dictate with Light and Smart Cleanup](docs/images/dictate-light.png)
+![Simulated dictation. Hold Option to start Light, then press Shift to switch to Smart. The correction from Tuesday to Wednesday leaves “Lunch on Wednesday at three.”](docs/images/tour/dictation.gif)
 
-[24-second captioned tour (MP4)](docs/images/tour/dictation.mp4) · [Current shortcuts](#try-your-first-dictation) · [Interactive demo](https://hadhwaryu.github.io/heman-whisper/)
+[Static screenshot](docs/images/dictate-light.png) · [24-second captioned tour (MP4)](docs/images/tour/dictation.mp4) · [Current shortcuts](#try-your-first-dictation) · [Interactive demo](https://hadhwaryu.github.io/heman-whisper/)
 
-The tour shows the app interface with simulated recording and text insertion.
+The animation and video use the app’s interface with simulated recording and text insertion.
 
 ## Getting started
 
