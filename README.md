@@ -18,18 +18,18 @@
   </p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dictate-dark.png">
-    <img src="docs/images/dictate-light.png" width="900" alt="The Dictate workspace with separate Smart and Raw shortcuts and an editable practice transcript">
+    <img src="docs/images/dictate-light.png" width="900" alt="Ready to dictate on macOS with Option + Space for Smart and Option + Shift + Space for Raw">
   </picture>
-  <p><em>Dictate workspace with synthetic text and custom shortcuts. <a href="site/assets/workspace.png">View the beta example</a>.</em></p>
+  <p><em>Example setup with Whisper Small and a custom Raw shortcut.</em></p>
 </div>
 
 **Public beta in preparation.** The source is available now. There is no public installer or automatic update channel yet. Choose **Watch → Custom → Releases** on GitHub or check [Releases](https://github.com/hadhwaryu/heman-whisper/releases).
 
-[Build from source](BUILD.md) · [Privacy guide](PRIVACY.md) · [Contribute](CONTRIBUTING.md) · [Beta release checklist](docs/public-beta-release.md) · [Website and launch copy](docs/public-beta-site.md)
-
 ## Dictation preview
 
-Place the cursor in an editor, browser, or chat app and dictate. **Raw** keeps the recognizer’s wording. **Smart** cleans up the draft locally before pasting it back into the same field. After model setup, neither mode needs a cloud API key.
+Open a message and place the cursor where the text should go. With the default Mac shortcut, tap **Option + Space**, say “Can we meet at three?”, then tap again. Keep the message focused until the text appears.
+
+**Raw** keeps the recognizer’s wording. **Smart** cleans up the draft on your Mac. After model setup, neither mode needs a cloud API key.
 
 Here’s how Whisper and Qwen3 4B handled one synthetic recording on the same Mac.
 
@@ -120,11 +120,13 @@ Auto checks for the local cleanup model. If the check takes longer than 400 ms o
 
 The next verification steps are live microphone-to-insertion tests across apps, offline checks, end-to-end latency measurements, and distribution signing. The [MVP requirements](docs/features/mvp.md) and [backlog](docs/backlog.md) describe the wider scope and acceptance criteria.
 
+[Build guide](BUILD.md) · [Privacy guide](PRIVACY.md) · [Beta release checklist](docs/public-beta-release.md) · [Website and launch copy](docs/public-beta-site.md)
+
 ## Contributing
 
 For a bug report, include your macOS version, Mac chip, speech model, dictation mode, and steps to reproduce with a made-up phrase. Describe the expected and actual text. Leave private recordings, transcripts, and clipboard contents out of reports.
 
-For a code change, start with the [project guide](START_HERE.md) and [product brief](docs/product.md). Keep the pull request focused and list the checks you ran. For dictation changes, distinguish automated checks from live Mac tests.
+For a code change, read the [contribution guide](CONTRIBUTING.md) and start with the [project guide](START_HERE.md) and [product brief](docs/product.md). Keep the pull request focused and list the checks you ran. For dictation changes, distinguish automated checks from live Mac tests.
 
 ## Acknowledgments
 

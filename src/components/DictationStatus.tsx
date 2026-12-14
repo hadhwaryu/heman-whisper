@@ -1,58 +1,9 @@
-import {
-  AudioLines,
-  CircleCheck,
-  CircleAlert,
-  ScanText,
-  Trash2,
-} from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { AudioLines, CircleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { events } from "@/bindings";
 import { formatKeyCombination } from "@/lib/utils/keyboard";
 import { useOsType } from "@/hooks/useOsType";
-
-export function PracticeTranscript({ ready }: { ready: boolean }) {
-  const { t } = useTranslation();
-  const field = useRef<HTMLTextAreaElement>(null);
-  const id = useId();
-  return (
-    <div className="dictate-editor">
-      <div className="practice-tools">
-        <label htmlFor={id}>
-          <ScanText size={18} aria-hidden="true" />
-          {t("workspace:practiceTranscript")}
-        </label>
-        <button
-          type="button"
-          onClick={() => {
-            if (!field.current) return;
-            field.current.value = "";
-            field.current.focus();
-          }}
-        >
-          <Trash2 size={15} aria-hidden="true" />
-          {t("common.clear")}
-        </button>
-      </div>
-      <textarea
-        id={id}
-        ref={field}
-        aria-describedby={id + "-hint"}
-        spellCheck={false}
-      />
-      <div className="dictate-editor-footer">
-        <p id={id + "-hint"}>{t("workspace:practiceHint")}</p>
-        <button
-          type="button"
-          className={ready ? "workspace-action" : "practice-focus"}
-          onClick={() => field.current?.focus()}
-        >
-          {t("workspace:focusTranscript")}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export function DictationStatus({
   status,
@@ -104,15 +55,16 @@ export function DictationStatus({
         data-ready={status === "ready"}
         data-phase={phase}
       >
-        {phase !== "idle" || status === "checking" ? (
-          <AudioLines aria-hidden="true" size={18} />
-        ) : status === "ready" ? (
-          <CircleCheck aria-hidden="true" size={18} />
+        {phase !== "idle" || status === "checking" || status === "ready" ? (
+          <AudioLines aria-hidden="true" size={44} strokeWidth={1.6} />
         ) : (
-          <CircleAlert aria-hidden="true" size={18} />
+          <CircleAlert aria-hidden="true" size={40} />
         )}
         {statusText}
       </span>
+      {status === "ready" && phase === "idle" && (
+        <p className="dictate-hint">{t("workspace:destinationHint")}</p>
+      )}
       <div
         role="group"
         aria-label={t("workspace:dictationShortcuts")}
