@@ -114,9 +114,7 @@ test("compact overlay reflects microphone, processing, and error phases", async 
   await expect(page.locator(".scard")).toBeInViewport();
 });
 
-test("cleanup failure identifies original transcript fallback", async ({
-  page,
-}) => {
+test("cleanup failure identifies Light Cleanup fallback", async ({ page }) => {
   await openOverlay(page);
   await showOverlay(page, "recording", true);
   await emit(page, "overlay-notice", {
@@ -124,7 +122,7 @@ test("cleanup failure identifies original transcript fallback", async ({
     level: "warning",
   });
   await showOverlay(page, "notice");
-  await expect(page.getByRole("status")).toHaveText("Used original transcript");
+  await expect(page.getByRole("status")).toHaveText("Used Light Cleanup");
 });
 
 test("live overlay retains the transcript when finishing", async ({ page }) => {
