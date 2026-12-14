@@ -297,7 +297,10 @@ impl CoordinatorState {
     }
 
     fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
-        if input.is_pressed {
+        // Only a locked take or an explicit external stop can use another
+        // shortcut to stop. A physical hold must keep its own release, even
+        // if the other shortcut is pressed during RELEASE_GRACE.
+        if input.is_pressed && (self.is_recording_locked() || input.external) {
             if let Stage::Recording(active) = &self.stage {
                 if matches!(
                     (active.as_str(), input.binding_id.as_str()),
@@ -1322,6 +1325,34 @@ mod tests {
                 state.on_input(second, now + Duration::from_millis(500)),
                 Some(Effect::Stop { binding_id, .. }) if binding_id == started_by
             ));
+        }
+    }
+
+    #[test]
+    fn cross_binding_press_cannot_swallow_a_held_recordings_release() {
+        for mode in [
+            ShortcutActivation::PushToTalk,
+            ShortcutActivation::HoldOrToggle,
+        ] {
+            for (first, second) in [(OTHER_BINDING, BINDING), (BINDING, OTHER_BINDING)] {
+                let mut state = CoordinatorState::new();
+                let at = Instant::now();
+                let edge = |binding: &str, pressed| InputEvent {
+                    binding_id: binding.into(),
+                    hotkey_string: binding.into(),
+                    ..input(mode, pressed)
+                };
+                state.on_input(edge(first, true), at);
+                state.on_input(edge(first, false), at + ms(400));
+                let deadline = state.grace_deadline().unwrap();
+                state.on_input(edge(second, true), at + ms(410));
+                state.on_input(edge(second, false), at + ms(420));
+                assert_eq!(state.grace_deadline(), Some(deadline), "{mode:?} {first}");
+                assert!(matches!(state.on_grace_expired(),
+                    Some(Effect::Stop { binding_id, .. }) if binding_id == first));
+                assert!(state.on_processing_finished().is_none());
+                assert_eq!(state.stage, Stage::Idle);
+            }
         }
     }
 
