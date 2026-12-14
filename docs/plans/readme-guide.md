@@ -9,3 +9,7 @@ Baseline desktop README rubric 76/100. Accuracy 17 (missing grammar), architectu
 ## Delivery
 
 The owner subsequently requested one PR to main for the README and diagram together. Leave the PR open. Guide tests, local links, SVG rendering and the workspace secret scan passed. Native installation and GitHub rendering were not tested.
+
+## Inline diagrams
+
+Show the illustrated TextEdit steps and the Archify export inline. Verify both in Brave at phone and desktop widths, trace cleanup and History to actions.rs and retain the narrow flow as a separate link.

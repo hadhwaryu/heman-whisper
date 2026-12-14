@@ -48,6 +48,8 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 ### Try your first dictation
 
+<p align="center"><img src="assets/diagrams/first-dictation.svg" width="500" alt="Click in TextEdit. Tap Option for Light or Command for Smart. Wait for Listening, speak, then tap the same key again without changing focus."></p>
+
 > [!IMPORTANT]
 > New Mac profiles save audio, original transcripts and cleaned text locally for the latest 50 unstarred dictations. To skip saving your first recording, turn off **History → Save new dictation** before you speak.
 
@@ -56,7 +58,7 @@ The last command opens the local debug app using Cargo’s default build folder.
 3. Click in a blank TextEdit document. Tap **Option** once and let go. Wait for **Listening**, then say “Meet me at the library at three.”
 4. Tap **Option** again. Keep TextEdit focused. You should see the sentence at your cursor.
 
-[Illustrated walkthrough](assets/diagrams/first-dictation.svg) · [If the sentence doesn’t appear](#troubleshooting)
+[If the sentence doesn’t appear](#troubleshooting)
 
 ### Optional Smart cleanup
 
@@ -133,11 +135,18 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 Both modes start with a **Light draft**. Local rules tidy punctuation and correct common English grammar. They leave explicitly detected non-English text unchanged. Smart passes that draft to Ollama for refinement.
 
-<p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Tap Option for Light or Command for Smart. Both use a Light draft. Smart can refine it. If focus changes, paste is skipped."></p>
+<p align="center"><picture>
+  <source media="(max-width: 640px)" srcset="assets/diagrams/local-dictation.svg">
+  <img src="assets/diagrams/dictation-architecture.svg" width="847" alt="Light prepares a draft. Smart can refine it or keep the draft. A focus check blocks paste if you switch fields.">
+</picture></p>
+
+<p align="center"><a href="assets/diagrams/dictation-architecture.svg">Open the Archify diagram</a> · <a href="assets/diagrams/local-dictation.svg">Phone-friendly flow</a></p>
+
+**Why can a recording appear in History without appearing in your document?** If audio was saved, Heman Whisper tries to store the transcript before it checks the destination. Switching fields can stop the paste while leaving the saved entry available to copy.
 
 Smart Cleanup waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the Light Cleanup result goes through the same destination check.
 
-[Detailed Archify diagram](assets/diagrams/dictation-architecture.svg) · [Cleanup evaluation](docs/plans/smart-cleanup.md) · [Architecture](docs/architecture.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
+[Cleanup evaluation](docs/plans/smart-cleanup.md) · [Architecture](docs/architecture.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
 
 ## Troubleshooting
 
