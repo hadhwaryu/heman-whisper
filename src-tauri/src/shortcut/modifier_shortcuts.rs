@@ -63,14 +63,22 @@ impl ModifierShortcuts {
         true
     }
 
-    pub(super) fn unregister(&mut self, id: &str) {
+    pub(super) fn unregister(&mut self, id: &str) -> Option<Action> {
         if id == LIGHT {
             self.light_registered = false;
         }
         self.bindings.remove(id);
-        if self.gesture.as_ref().is_some_and(|g| g.id == id) {
-            self.gesture = None;
+        // Suspension can hide the release from this binding. Cancel only
+        // its active hold, and ignore the rest of this chord after rebinding.
+        if self
+            .gesture
+            .as_ref()
+            .is_some_and(|g| g.id == id || (id == LIGHT && g.alias.is_some()))
+        {
+            self.wait_for_release = true;
+            return self.interrupt();
         }
+        None
     }
 
     pub(super) fn arm_new_gesture(&mut self, app: &AppHandle, now: Instant) {
@@ -309,12 +317,40 @@ mod tests {
     }
 
     #[test]
+    fn suspension_cancels_only_the_started_modifier_hold_once() {
+        let at = Instant::now();
+        for (owner, other, mods) in [
+            (LIGHT, SMART, M::OPT_LEFT),
+            (SMART, LIGHT, M::OPT_LEFT | M::SHIFT_RIGHT),
+        ] {
+            let mut keys = defaults();
+            keys.observe(event(mods, M::OPT_LEFT, true), at, false);
+            keys.arm(ShortcutActivation::PushToTalk, Duration::ZERO, false, None);
+            assert_eq!(keys.tick(at, false), Some(Action::Down(owner, at)));
+            assert_eq!(keys.unregister(other), None);
+            assert_eq!(keys.unregister(owner), Some(Action::CancelChord(at)));
+            assert_eq!(keys.unregister(owner), None);
+            keys.register(LIGHT, "option");
+            keys.register(SMART, "option+shift");
+            assert_eq!(
+                keys.observe(event(M::empty(), M::OPT_LEFT, false), at, false),
+                None
+            );
+            keys.observe(event(M::OPT_LEFT, M::OPT_LEFT, true), at, false);
+            assert_eq!(
+                keys.observe(event(M::empty(), M::OPT_LEFT, false), at, false),
+                Some(Action::Tap(LIGHT, at))
+            );
+        }
+    }
+
+    #[test]
     fn cleanup_shortcuts_suspension_discards_pending_input_and_shift() {
         let mut keys = defaults();
         let now = Instant::now();
         keys.input(event(M::OPT_LEFT, M::OPT_LEFT, true), now);
-        keys.unregister(LIGHT);
-        keys.unregister(SMART);
+        assert_eq!(keys.unregister(LIGHT), None);
+        assert_eq!(keys.unregister(SMART), None);
         assert_eq!(keys.flush(now + Duration::from_secs(1)), None);
         assert_eq!(keys.input(event(M::empty(), M::OPT_LEFT, false), now), None);
         assert_eq!(
@@ -420,7 +456,7 @@ mod tests {
         for custom in [false, true] {
             let mut keys = defaults();
             if custom {
-                keys.unregister(SMART);
+                assert_eq!(keys.unregister(SMART), None);
                 keys.register(SMART, "f14");
             }
             keys.input(event(opt, opt, true), at);
@@ -525,7 +561,7 @@ mod tests {
     #[test]
     fn cleanup_shortcuts_cancel_has_priority_over_derived_alias() {
         let mut keys = defaults();
-        keys.unregister(SMART);
+        assert_eq!(keys.unregister(SMART), None);
         keys.register(SMART, "f14");
         let now = Instant::now();
         keys.input(event(M::SHIFT_LEFT | M::OPT_LEFT, M::OPT_LEFT, true), now);

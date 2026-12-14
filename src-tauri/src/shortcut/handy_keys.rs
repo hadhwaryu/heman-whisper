@@ -341,7 +341,9 @@ impl HandyKeysState {
                         response,
                     } => {
                         #[cfg(target_os = "macos")]
-                        modifiers.unregister(&binding_id);
+                        if let Some(action) = modifiers.unregister(&binding_id) {
+                            modifiers.dispatch(&app, action, std::time::Instant::now());
+                        }
                         let result = Self::do_unregister(
                             &manager,
                             &mut binding_to_hotkey,
