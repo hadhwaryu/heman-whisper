@@ -1,113 +1,123 @@
+# Heman Whisper
+
 <div align="center">
-  <img src="public/heman-whisper-green.png" width="124" height="124" alt="Heman Whisper logo">
-  <h1>Heman Whisper</h1>
-  <p><strong>Local-first, system-wide voice dictation for Apple Silicon Macs</strong></p>
-  <p>Speak into your editor, browser, or chat app with a global shortcut.<br>
-  Keep the original transcript in Raw mode or clean it up in Smart mode.</p>
+  <img src="public/heman-whisper-green.png" width="104" alt="">
+  <p><strong>Dictate into your Mac apps. Keep your wording or let a local model clean it up.</strong></p>
+  <p><kbd>macOS · Apple Silicon</kbd> <kbd>Development build</kbd> <a href="LICENSE"><kbd>MIT License</kbd></a></p>
   <p>
-    <a href="#how-dictation-works">Dictation</a> ·
-    <a href="#architecture">Architecture</a> ·
+    <a href="#dictation-preview">Preview</a> ·
+    <a href="#getting-started">Get started</a> ·
     <a href="#privacy-and-permissions">Privacy</a> ·
-    <a href="#setup-and-troubleshooting">Setup</a> ·
-    <a href="#validation-and-release">Validation</a>
+    <a href="#troubleshooting">Troubleshooting</a> ·
+    <a href="#contributing">Contribute</a>
   </p>
 </div>
 
-> **Apple Silicon development build.** The Smart cleanup source packages as a local macOS app. Live microphone-to-insertion testing of this revision is pending.
+Place the cursor in an editor, browser, or chat app and use a global shortcut to speak. Heman Whisper transcribes your speech locally and checks that the same field still has focus before pasting. After you download the models, you can use the local workflow without a cloud API key.
 
-### Smart cleanup example
+## Dictation preview
 
-In a synthetic audio test, Whisper transcribed the recording locally. The configured Qwen3 4B model then cleaned up the transcript on the same Mac.
+A synthetic recording produced the following result with Whisper and Qwen3 4B on the same Mac.
 
 | Stage | Text |
 | --- | --- |
-| Speech recognition | Can you, can you explain how temporal handles retries? I think the timeout is 15 seconds, not 50. |
-| Smart cleanup | Can you explain how Temporal handles retries? I think the timeout is 15 seconds, not 50. |
+| **Raw transcript** | Can you, can you explain how temporal handles retries? I think the timeout is 15 seconds, not 50. |
+| **Smart cleanup** | Can you explain how Temporal handles retries? I think the timeout is 15 seconds, not 50. |
 
-The warm median for local cleanup was 264 ms over ten requests, with a 2.50 s cold request. These timings cover model cleanup. Release-to-insertion timing is still open. Other examples showed that cleanup can remove intentional emphasis or uncertainty.
+Smart removed the repeated opening and capitalized “Temporal.” It kept the question, both numbers, and the word “not.”
 
-## How dictation works
+<details>
+<summary>Timing and limitations</summary>
 
-1. **Set up once.** Install the macOS app when a build is available, grant the required permissions, download a speech model, and configure a global shortcut. The MVP targets Apple Silicon, with the M4 Max as the initial validation machine.
-2. **Choose where to type.** Place the cursor in a supported text field. The initial smoke-test targets are supported fields in editors, browsers, and chat apps.
-3. **Start and stop recording.** Use the configured shortcut to open and close a recording. For example, dictate a code review comment in your editor or draft a message in chat.
-4. **Read the inserted text.** Raw mode inserts the speech engine’s output. Smart mode cleans up filler, repetitions, false starts, grammar, and punctuation. If refinement fails or times out, the app uses the raw transcript. Known terminal apps, secure fields, and changed destinations are blocked.
+Cleanup took 2.50 seconds on a cold request. The median across ten warm requests was 264 ms. These measurements cover only the cleanup step. End-to-end timing from shortcut release to insertion still needs verification.
 
-### Raw and Smart modes
+In other trials, cleanup sometimes removed emphasis or uncertainty. Use Raw when those details matter. See the [cleanup evaluation](docs/plans/smart-cleanup.md).
 
-| Mode | Use it when | Output |
-| --- | --- | --- |
-| **Raw** | You want to keep the recognizer’s wording or check how it heard a phrase. | The recognizer’s transcript, with refinement bypassed. |
-| **Smart** | You’re drafting a message, note, or review comment from natural speech. | Cleaned text that preserves facts, intent, technical terms, and dictated questions. |
+</details>
 
-If you often dictate a phrase that comes out wrong, add it to **Custom Words**. For example, add “kal subah” for occasional Hindi in English dictation. Models with vocabulary hints can also correct close matches for listed phrases in the decoded text. This runs locally during transcription in both modes.
+## Getting started
 
-## Architecture
+This is a development build for Apple Silicon Macs. You’ll need Git, Xcode Command Line Tools, stable Rust with Cargo, Bun, and CMake on your path. Ollama is optional.
 
-Once the speech model is downloaded, the proposed dictation path runs on the Mac. Smart mode can fall back to the original transcript, and both modes pass through the same destination check before insertion.
+### Build the macOS app
 
-![Proposed on-device dictation architecture showing microphone permission, local recognition, Raw and Smart paths, transcript fallback, and the safe insertion check](assets/diagrams/dictation-architecture.svg)
+```sh
+git clone https://github.com/hadhwaryu/heman-whisper.git
+cd heman-whisper
+bun install --frozen-lockfile
+bun run tauri build --debug --bundles app
+```
 
-*Proposed MVP architecture, rendered with Archify. Microphone permission denial stops recording. If focus has changed or the destination field is unsafe, the app withholds insertion.*
+Open `src-tauri/target/debug/bundle/macos/Heman Whisper.app` in Finder. Keep this local debug build separate from any installed release. See [macOS signing and updates](docs/operations.md#macos-update-verification) before replacing an installation.
 
-| Boundary | Design intent |
+### Try your first dictation
+
+1. Grant **Microphone** and **Accessibility** access in macOS System Settings → Privacy & Security.
+2. Download and select a speech model. Check the shortcut shown in **Dictate**.
+3. Open a blank TextEdit document. With the default push-to-talk setup, hold **Left Option**, say “Meet me at the library at three,” then release the key.
+4. Keep the cursor in the document until the text appears. Check that the sentence appears once.
+
+### Enable local cleanup
+
+Start Ollama on your Mac and download the model used in the example.
+
+```sh
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+```
+
+The default endpoint is `http://127.0.0.1:11434/v1`. Use **Auto Dictation** for everyday writing. Set a **Raw Dictation Shortcut** to skip cleanup for a single recording without changing your usual mode.
+
+## Choosing how to dictate
+
+| When you want to… | Use |
 | --- | --- |
-| Capture → recognition | Keep microphone audio on the Mac by default. Bound recording and resource use. |
-| Recognition → refinement | Use the original transcript as the fallback for the current dictation if Smart mode fails. |
-| Insertion → destination | Account for focus changes, sensitive fields, and clipboard restoration. Never submit a terminal command automatically. |
-
-The architecture notes track candidate models and runtimes. Model selection depends on licensing, compatibility, accuracy, memory, and latency. The short-dictation target is **under two seconds after recording stops**, with recognition, refinement, and insertion measured separately. That target is aspirational.
-
-[Architecture notes](docs/architecture.md) · [MVP requirements](docs/features/mvp.md)
+| Keep the recognizer’s wording, including repetitions | **Raw** skips the language model. |
+| Turn a spoken draft into a message | **Smart** can remove false starts and fix grammar and punctuation. Review the result before sending. |
+| Improve recognition of recurring names or phrases | Add entries such as “kal subah” to **Custom Words**. Supported models use vocabulary hints in both modes. |
 
 ## Privacy and permissions
 
-The MVP design keeps speech and text processing on-device by default, with no mandatory account or cloud API. Model downloads are an explicit setup step. Offline verification starts after setup, with networking disabled.
+- **Microphone** captures speech during dictation. The speech model runs on your Mac.
+- **Accessibility** lets the app check the destination and paste text. Known terminal apps, secure fields, and changed destinations block insertion.
+- **Clipboard** access supports pasting. The app attempts to restore the previous clipboard contents afterward.
+- **History** is off by default. If you enable it, review the retention settings before dictating sensitive text.
 
-| Access or data | Purpose and planned safeguards |
+Model downloads require a connection. Smart cleanup uses a loopback endpoint on your Mac. See the [security and privacy notes](docs/security.md) for the safeguards and verification requirements.
+
+## How it works
+
+Auto checks for the local cleanup model. If the check takes longer than 400 ms or the model is unavailable, the app uses Raw for that recording. If cleanup fails or exceeds two seconds, the original transcript goes through the same destination check.
+
+![Dictation flow from microphone through local speech recognition, optional Smart cleanup and Raw fallback to the destination check](assets/diagrams/dictation-architecture.svg)
+
+[Architecture notes](docs/architecture.md) · [Mac paste checks](docs/plans/reliable-paste.md) · [Operations](docs/operations.md)
+
+## Troubleshooting
+
+| Symptom | First check |
 | --- | --- |
-| Microphone | Record dictation. Test permission denial and verify normal capture after permission is granted. |
-| Accessibility and app focus | Support insertion into other apps as required by the selected implementation. Verify pending text cannot land in a different app or a sensitive field. |
-| Clipboard | On macOS, insertion temporarily uses the system clipboard and attempts to restore it while the app still owns it. A concurrent clipboard change can cause insertion to be skipped. |
+| The shortcut does nothing | Check the assigned keys and look for a conflicting macOS shortcut. |
+| Recording starts but there’s no speech | Check Microphone access and the selected input device. |
+| Text doesn’t appear | Check Accessibility access for the build you launched. Retry in a blank TextEdit document without switching fields. |
+| Smart returns the original words | A clean question may pass through unchanged. Check that Ollama is running and the configured model is available. |
+| Offline dictation fails | Finish downloading the speech model and any optional cleanup model before disconnecting. |
 
-[Security and privacy design](docs/security.md)
+## Roadmap
 
-## Setup and troubleshooting
+The next verification steps are live microphone-to-insertion tests across apps, offline checks, end-to-end latency measurements, and distribution signing. The [MVP requirements](docs/features/mvp.md) and [backlog](docs/backlog.md) describe the wider scope and acceptance criteria.
 
-### First-run checklist for a future build
+## Contributing
 
-| Symptom | What to check |
-| --- | --- |
-| The shortcut does nothing | Confirm the app is running and try a shortcut that does not conflict with macOS or another app. |
-| Recording starts but captures no speech | Check microphone permission and the active input device. |
-| The app cannot transcribe offline | Finish the local model download while online, then repeat the trial with networking disabled. |
-| Text does not appear | Check the app’s documented insertion permissions and retry in a supported field. Keep the destination focused through the end of dictation. |
-| Smart output resembles Raw output | Confirm Smart mode is selected. A timeout or refinement error is designed to fall back to the raw transcript. |
+For a bug report, include your macOS version, Mac chip, speech model, dictation mode, and steps to reproduce with a made-up phrase. Describe the expected and actual text. Leave private recordings, transcripts, and clipboard contents out of reports.
 
-## Validation and release
+For a code change, start with the [project guide](START_HERE.md) and [product brief](docs/product.md). Keep the pull request focused and list the checks you ran. For dictation changes, distinguish automated checks from live Mac tests.
 
-Release validation covers offline dictation, safe insertion into supported apps, and launching the packaged app on Apple Silicon.
+## Acknowledgments
 
-| Release check | Evidence to collect |
-| --- | --- |
-| Recording and insertion | Shortcut conflict and permission tests. Smoke-test supported apps, focus changes, sensitive fields, clipboard restoration, and rejection of terminal destinations. |
-| Offline behavior | Dictate with networking disabled after model setup. Review outbound traffic and retention. |
-| Raw and Smart quality | Compare Raw output to the engine transcript. Score Smart on factual preservation, negation, terminology, filler removal, and whether it leaves questions intact. |
-| Failure recovery | Force refinement errors and timeouts, then verify the raw fallback. |
-| Performance | Record cold and warm latency, per-stage timings, and memory use on the target Mac. |
-| Distribution | Build and launch the packaged app, verify branding and permissions, document signing status, and check upstream notices and model redistribution terms. |
+Heman Whisper builds on [Handy](https://github.com/cjpais/Handy) v0.10.3 by CJ Pais and contributors. The preview uses Whisper for speech recognition and Qwen3 4B through Ollama for cleanup. The architecture diagram was rendered with Archify.
 
-App smoke tests, offline benchmarks, and packaging verification are pending.
+## License
 
-[Operations](docs/operations.md) · [Delivery backlog](docs/backlog.md)
+[MIT License](LICENSE) · Copyright © 2025 CJ Pais
 
-## Project documentation
-
-| Document | What it covers |
-| --- | --- |
-| [Product brief](docs/product.md) | Audience, scope, and upstream candidates |
-| [MVP specification](docs/features/mvp.md) | Requirements and acceptance evidence |
-| [Architecture](docs/architecture.md) | Proposed components, candidate models, and discovery criteria |
-| [Security](docs/security.md) | Trust boundaries, local processing, and release review |
-| [Operations](docs/operations.md) | Toolchain, installation, and packaging discovery |
-| [Start here](START_HERE.md) | Project guide and development sequence |
+Downloaded models have their own license terms. Check those terms before redistributing model files.
