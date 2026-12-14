@@ -563,6 +563,19 @@ fn starts_negative(clause: &str) -> bool {
             && words.next().is_some_and(|w| w.eq_ignore_ascii_case("not")))
 }
 
+// A second predicate can share the first subject ("we stayed and
+// didn't go"). Count contractions and their expanded forms equally.
+fn negative_count(text: &str) -> usize {
+    text.split(|c: char| !c.is_alphabetic() && c != '\'' && c != '’')
+        .filter(|word| {
+            let word = word.trim_matches(['\'', '’']).to_ascii_lowercase();
+            matches!(word.as_str(), "not" | "never" | "cannot" | "no")
+                || word.ends_with("n't")
+                || word.ends_with("n’t")
+        })
+        .count()
+}
+
 // Compare the people attached to explicit negatives, allowing grammar changes
 // such as "we wasn't" -> "we weren't" and expansion of contractions.
 fn negative_subjects(text: &str) -> Vec<String> {
@@ -652,6 +665,7 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
             .collect::<Vec<_>>()
     };
     if fragments(transcription) != fragments(&text)
+        || negative_count(transcription) != negative_count(&text)
         || negative_subjects(transcription) != negative_subjects(&text)
         || agreement_subjects(transcription) != agreement_subjects(&text)
     {
@@ -1379,6 +1393,20 @@ mod tests {
             );
         }
         let safe = "We weren't ready, so we did not go to the meeting.";
+        assert_eq!(
+            super::validated_cleanup(speech, safe.into()),
+            PostProcessOutcome::Done(safe.into())
+        );
+    }
+
+    #[test]
+    fn cleanup_preserves_shared_subject_negatives() {
+        let speech = "We wasn't ready and didn't go.";
+        let safe = "We weren't ready and did not go.";
+        assert_eq!(
+            super::validated_cleanup(speech, "We weren't ready and went.".into()),
+            PostProcessOutcome::Failed
+        );
         assert_eq!(
             super::validated_cleanup(speech, safe.into()),
             PostProcessOutcome::Done(safe.into())

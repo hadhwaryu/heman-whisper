@@ -994,7 +994,7 @@ body {
   }
 }
 @media (min-width: 60rem) {
-  .instrument-workspace {
+  .instrument-workspace:not(.setup-workspace) {
     display: grid;
     grid-template-columns: 14rem minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;

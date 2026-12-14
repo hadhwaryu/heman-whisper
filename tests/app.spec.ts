@@ -716,3 +716,20 @@ test("Mac input startup waits for readiness and recovers on retry", async ({
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Ready to dictate")).toBeVisible();
 });
+
+for (const returning of [false, true]) {
+  test(
+    "desktop setup remains centered for " +
+      (returning ? "recovery" : "first launch"),
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await mockDesktop(page, returning, "macos", false, true);
+      await page.goto("/");
+      const frame = page.locator(".setup-frame");
+      await expect(frame).toBeVisible();
+      const box = await frame.boundingBox();
+      expect(box!.width).toBeGreaterThan(500);
+      expect(Math.abs(box!.x + box!.width / 2 - 720)).toBeLessThan(4);
+    },
+  );
+}
