@@ -111,16 +111,6 @@ body {
   background: var(--s-surface);
   border: 1px solid var(--s-border);
   /* Flat: no drop shadow, no backdrop blur/saturate (was a glassy gradient look). */
-  animation: scard-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-@keyframes scard-pop {
-  from {
-    /* Scale from the anchored edge (transform-origin) — never translate past it. */
-    transform: scale(0.92);
-  }
-  to {
-    transform: none;
-  }
 }
 .scard.leaving {
   opacity: 0;
@@ -147,7 +137,7 @@ body {
 }
 
 .scard:is(.mode-light, .mode-smart) {
-  background: linear-gradient(110deg, var(--s-accent-soft), var(--s-surface))
+  background: linear-gradient(105deg, var(--s-accent-soft) 65%, var(--s-surface))
     var(--s-accent-soft);
   border-color: var(--s-accent);
 }
@@ -285,8 +275,21 @@ body {
   justify-self: end;
 }
 .sbase.slistening {
+  padding-inline-start: 8px;
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 3px;
+}
+.smode {
+  display: inline-block;
+  padding: 4px 7px;
+  margin-inline-end: 2px;
+  border-radius: 7px;
+  background: var(--s-accent);
+  color: var(--instrument-action-text);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 800;
+  letter-spacing: 0.045em;
 }
 .slistening .swork-label {
   text-align: start;
@@ -331,7 +334,6 @@ body {
 }
 .swave.arming i {
   height: 6px !important;
-  background: var(--s-muted);
   opacity: 0.35;
   animation: swave-arming 900ms ease-in-out infinite;
 }

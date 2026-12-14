@@ -525,6 +525,32 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
     }
 }
 
+// Preview ownership is checked on the UI thread. A late modifier release
+// must never dismiss a real recording, a processing state or a newer notice.
+#[cfg(target_os = "macos")]
+pub(crate) fn preview_shortcut(app: &AppHandle, mode: Option<bool>) {
+    static PREVIEW: AtomicU64 = AtomicU64::new(0);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let previous = PREVIEW.swap(0, Ordering::SeqCst);
+        if is_session_showing() {
+            return;
+        }
+        if let Some(smart) = mode.filter(|_| OVERLAY_ENABLED.load(Ordering::Relaxed)) {
+            show_overlay_state_on_main(&handle, "recording", smart);
+            PREVIEW.store(
+                OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst),
+                Ordering::SeqCst,
+            );
+        } else if previous != 0 && previous == OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst) {
+            if let Some(window) = handle.get_webview_window("recording_overlay") {
+                let _ = window.emit("hide-overlay", ());
+                let _ = window.hide();
+            }
+        }
+    });
+}
+
 fn show_overlay_state(app_handle: &AppHandle, state: &str, with_ai: bool) {
     // Whether the overlay shows at all is governed by overlay_style; position
     // only chooses Top vs Bottom placement. Checked here (off the main thread)

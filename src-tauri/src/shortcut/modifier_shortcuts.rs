@@ -159,6 +159,12 @@ impl ModifierShortcuts {
         self.flush(now)
     }
 
+    // Visual acknowledgement only. Audio still waits for a confirmed gesture.
+    pub(super) fn pending_preview(&self) -> Option<bool> {
+        let g = self.gesture.as_ref()?;
+        (!g.started && g.hold_after.is_some()).then_some(g.id == SMART)
+    }
+
     fn flush(&mut self, now: Instant) -> Option<Action> {
         let gesture = self.gesture.as_mut()?;
         if !gesture.started && now.duration_since(gesture.pressed) >= gesture.hold_after? {
@@ -590,6 +596,28 @@ mod tests {
                 Some(Action::Tap(LIGHT, at))
             );
         }
+    }
+
+    #[test]
+    fn pending_preview_tracks_mode_without_starting_capture() {
+        let now = Instant::now();
+        let mut keys = defaults();
+        for (mods, changed, smart) in [
+            (M::OPT_LEFT, M::OPT_LEFT, false),
+            (M::OPT_LEFT | M::SHIFT_LEFT, M::SHIFT_LEFT, true),
+        ] {
+            assert_eq!(keys.observe(event(mods, changed, true), now, false), None);
+            keys.arm(
+                ShortcutActivation::HoldOrToggle,
+                Duration::from_millis(300),
+                false,
+                None,
+            );
+            assert_eq!(keys.pending_preview(), Some(smart));
+            assert_eq!(keys.tick(now, false), None);
+        }
+        assert_eq!(keys.tick(now, true), None);
+        assert_eq!(keys.pending_preview(), None);
     }
 
     fn defaults() -> ModifierShortcuts {

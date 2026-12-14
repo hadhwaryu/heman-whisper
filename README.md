@@ -94,7 +94,7 @@ The default endpoint is `http://127.0.0.1:11434/v1`. Light Cleanup works without
 
 ## Dictation preview
 
-The green **Listening · Light** indicator means the app will tidy your wording locally without a language model. Purple **Listening · Smart** means the local model can also resolve spoken corrections and reorganize the draft. During cleanup you’ll see **Cleaning up…** or **Refining…** respectively. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
+The mode badge appears with **Starting…** while the shortcut and microphone are getting ready. Wait for **Listening** before speaking. The green **LIGHT Listening** indicator means the app will tidy your wording locally without a language model. Purple **SMART Listening** means the local model can also resolve spoken corrections and reorganize the draft. During cleanup you’ll see **Cleaning up…** or **Refining…** respectively. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
 
 For example, say “Schedule the meeting for Tuesday, actually no, Wednesday at three.”
 Try the same shortcut in TextEdit and say “Can you, can you move lunch to Friday, not Thursday?” With the default settings, Auto Dictation checks for the local model and can remove the repeated opening.

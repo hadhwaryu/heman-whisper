@@ -38,8 +38,8 @@ test("English shortcuts and overlay distinguish Light and Smart Cleanup", () => 
   );
   expect(copy.light).toBe("Light Cleanup");
   expect(copy.smart).toBe("Smart Cleanup");
-  expect(copy.overlayLight).toBe("Listening · Light");
-  expect(copy.overlaySmart).toBe("Listening · Smart");
+  expect(copy.overlayLight).toBe("LIGHT");
+  expect(copy.overlaySmart).toBe("SMART");
   expect(copy.cleaning).toBe("Cleaning up…");
   expect(copy.refining).toBe("Refining…");
 });
