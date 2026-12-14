@@ -1048,7 +1048,7 @@ impl AudioRecordingManager {
     fn close_microphone(&self, microphone: OpenMicrophone) {
         let mut is_recording = self.is_recording.lock().unwrap();
         if *is_recording {
-            let _ = self.collect_recording(&microphone);
+            let _ = self.collect_recording(&microphone, true);
             *is_recording = false;
         }
         if let Err(e) = microphone.recorder.close() {
@@ -1058,7 +1058,11 @@ impl AudioRecordingManager {
 
     /// Stops the recording on `microphone`, returning its audio and taking
     /// back the detector it borrowed.
-    fn collect_recording(&self, microphone: &OpenMicrophone) -> Vec<f32> {
+    fn collect_recording(
+        &self,
+        microphone: &OpenMicrophone,
+        discard: bool,
+    ) -> (Vec<f32>, Option<Vec<f32>>) {
         match microphone.recorder.stop() {
             Ok(stopped) => {
                 match &stopped.end_reason {
@@ -1077,11 +1081,15 @@ impl AudioRecordingManager {
                         stopped.dropped_frames
                     );
                 }
+                if discard {
+                    self.return_vad(stopped.sink.into_vad());
+                    return Default::default();
+                }
                 let captured = stopped.sink.finish();
                 self.return_vad(captured.vad);
                 self.last_input_silent
                     .store(captured.input_silent, Ordering::Release);
-                captured.samples
+                (captured.samples, captured.enhanced)
             }
             Err(e) => {
                 // The recording and its detector are lost with the sink.
@@ -1091,7 +1099,7 @@ impl AudioRecordingManager {
                     microphone.failed.store(true, Ordering::Release);
                 }
                 *self.vad.lock().unwrap() = VadSlot::Unloaded;
-                Vec::new()
+                Default::default()
             }
         }
     }
@@ -1140,6 +1148,7 @@ impl AudioRecordingManager {
         &self,
         binding_id: &str,
         vad_policy: VadPolicy,
+        noise_reduction: bool,
     ) -> Result<RecordingReadiness, anyhow::Error> {
         let mut state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
@@ -1170,7 +1179,8 @@ impl AudioRecordingManager {
                 Arc::clone(&self.on_levels),
                 Arc::clone(&self.on_audio),
                 ready_tx,
-            );
+            )
+            .with_noise_reduction(noise_reduction);
 
             let recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_ref() else {
@@ -1343,7 +1353,11 @@ impl AudioRecordingManager {
         self.cancel_generation.load(Ordering::Acquire) != generation
     }
 
-    pub fn stop_recording(&self, binding_id: &str, cancel_generation: u64) -> Option<Vec<f32>> {
+    pub fn stop_recording(
+        &self,
+        binding_id: &str,
+        cancel_generation: u64,
+    ) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
         self.invalidate_recording_readiness();
         let mut state = self.state.lock().unwrap();
 
@@ -1376,12 +1390,12 @@ impl AudioRecordingManager {
                     }
                 }
 
-                let samples = match self.recorder.lock().unwrap().as_ref() {
-                    Some(microphone) => self.collect_recording(microphone),
+                let (mut samples, mut enhanced) = match self.recorder.lock().unwrap().as_ref() {
+                    Some(microphone) => self.collect_recording(microphone, false),
                     None => {
                         error!("Recorder not available");
                         self.last_input_silent.store(false, Ordering::Release);
-                        Vec::new()
+                        Default::default()
                     }
                 };
 
@@ -1406,12 +1420,12 @@ impl AudioRecordingManager {
                 let s_len = samples.len();
                 // debug!("Got {} samples", s_len);
                 if s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
-                    let mut padded = samples;
-                    padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
-                    Some(padded)
-                } else {
-                    Some(samples)
+                    samples.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
+                    if let Some(audio) = enhanced.as_mut() {
+                        audio.resize(samples.len(), 0.0);
+                    }
                 }
+                Some((samples, enhanced))
             }
             _ => None,
         }
@@ -1437,7 +1451,7 @@ impl AudioRecordingManager {
                 drop(state);
 
                 if let Some(microphone) = self.recorder.lock().unwrap().as_ref() {
-                    let _ = self.collect_recording(microphone); // Discard the result
+                    let _ = self.collect_recording(microphone, true); // Discard the result
                 }
 
                 *self.is_recording.lock().unwrap() = false;

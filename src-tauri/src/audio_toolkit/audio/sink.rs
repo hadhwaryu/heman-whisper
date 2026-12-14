@@ -71,6 +71,8 @@ pub type AudioFrameCallback = Arc<dyn Fn(&[f32]) + Send + Sync + 'static>;
 pub struct CapturedAudio {
     /// 16 kHz mono samples that passed the VAD policy.
     pub samples: Vec<f32>,
+    /// Recognition-only samples aligned with the original history audio.
+    pub enhanced: Option<Vec<f32>>,
     /// Every sample received (pre-VAD) was exactly zero, e.g. a muted mic.
     /// False when no audio arrived at all.
     pub input_silent: bool,
@@ -92,6 +94,7 @@ pub struct CaptureSink {
     ready: Option<mpsc::Sender<()>>,
     samples: Vec<f32>,
     heard_sound: bool,
+    noise_reduction: bool,
 }
 
 /// Spectrum window at 16 kHz: 32 ms, near the overlay's ~30 Hz refresh.
@@ -128,6 +131,7 @@ impl CaptureSink {
             ready: Some(ready),
             samples: Vec::new(),
             heard_sound: false,
+            noise_reduction: false,
         }
     }
 
@@ -138,7 +142,8 @@ impl CaptureSink {
 
     /// Hands back the recording and the detector. Logs what VAD still held
     /// back when the recording stopped.
-    pub fn finish(self) -> CapturedAudio {
+    pub fn finish(mut self) -> CapturedAudio {
+        let enhanced = self.noise_reduction.then(|| self.enhanced_take());
         // Diagnostic for audio still withheld when capture stopped; it is not
         // conclusive in either direction.
         if self.policy != VadPolicy::Disabled {
@@ -157,10 +162,47 @@ impl CaptureSink {
         }
         CapturedAudio {
             samples: self.samples,
+            enhanced,
             // `ready` is spent on the first chunk, so `None` means audio came.
             input_silent: self.ready.is_none() && !self.heard_sound,
             vad: self.vad,
         }
+    }
+
+    pub fn with_noise_reduction(mut self, enabled: bool) -> Self {
+        self.noise_reduction = enabled;
+        self
+    }
+
+    // Delay VAD until the noise floor can be estimated across the take.
+    // A smoothed speech frame ends at the current frame and may include
+    // pre-roll. Apply the very same ranges to the unfiltered history copy.
+    fn enhanced_take(&mut self) -> Vec<f32> {
+        let mut filtered = crate::audio_toolkit::noise_reduction::prepare(&self.samples);
+        if self.policy == VadPolicy::Disabled {
+            return filtered;
+        }
+        let size = self.vad.frame_samples();
+        let mut kept = 0;
+        let mut last_end = 0;
+        for end in (size..=filtered.len()).step_by(size) {
+            let frame = &filtered[end - size..end];
+            if let VadFrame::Speech(speech) = self
+                .vad
+                .detector
+                .push_frame(frame)
+                .unwrap_or(VadFrame::Speech(frame))
+            {
+                let start = end.saturating_sub(speech.len()).max(last_end);
+                self.samples.copy_within(start..end, kept);
+                filtered.copy_within(start..end, kept);
+                kept += end - start;
+                last_end = end;
+            }
+        }
+        self.samples.truncate(kept);
+        filtered.truncate(kept);
+        filtered
     }
 
     fn emit(samples: &mut Vec<f32>, on_audio: &AudioFrameCallback, frame: &[f32]) {
@@ -184,6 +226,15 @@ impl Sink for CaptureSink {
             (self.on_levels)(levels);
         }
 
+        if self.noise_reduction {
+            self.samples
+                .extend_from_slice(if self.policy == VadPolicy::Disabled {
+                    real
+                } else {
+                    chunk.samples
+                });
+            return;
+        }
         if self.policy == VadPolicy::Disabled {
             Self::emit(&mut self.samples, &self.on_audio, real);
             return;

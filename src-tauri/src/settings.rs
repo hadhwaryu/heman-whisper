@@ -555,6 +555,8 @@ pub struct AppSettings {
     pub extra_recording_buffer_ms: u64,
     #[serde(default = "default_vad_enabled")]
     pub vad_enabled: bool,
+    #[serde(default)]
+    pub noise_reduction: bool,
     /// Experimental detector implementation. Silero remains the stable default.
     #[serde(default)]
     pub vad_backend: VadBackend,
@@ -1133,6 +1135,7 @@ fn settings_defaults(profile: Profile) -> AppSettings {
         transcribe_gpu_device: default_transcribe_gpu_device(),
         extra_recording_buffer_ms: 0,
         vad_enabled: default_vad_enabled(),
+        noise_reduction: false,
         vad_backend: VadBackend::default(),
         long_form_chunking: default_long_form_chunking(),
         language_detection: LanguageDetectionMode::default(),
@@ -1923,6 +1926,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn noise_reduction_is_opt_in_and_persists_across_restarts() {
+        let mut settings = get_default_settings();
+        assert!(!settings.noise_reduction);
+        for enabled in [true, false] {
+            settings.noise_reduction = enabled;
+            let stored = serde_json::to_value(&settings).unwrap();
+            let restored: AppSettings = serde_json::from_value(stored).unwrap();
+            assert_eq!(restored.noise_reduction, enabled);
+        }
+    }
+
+    #[test]
     fn default_cleanup_demonstrates_preserving_a_named_place_and_time() {
         let settings = get_default_settings();
         let prompt = &settings.post_process_prompts[0].prompt;
@@ -2085,6 +2100,7 @@ mod tests {
         assert_eq!(settings.sound_theme, SoundTheme::Pop);
         assert!(settings.filler_word_removal_enabled);
         assert_eq!(settings.vad_backend, VadBackend::Silero);
+        assert!(!settings.noise_reduction);
         assert!(
             settings.long_form_chunking,
             "chunking is on for settings saved before it existed"

@@ -442,6 +442,10 @@
         "average": "Average all channels",
         "channel": "Channel {{n}}"
       },
+      "noiseReduction": {
+        "label": "Noise reduction",
+        "description": "Reduce background noise on your Mac. Text appears after you stop recording. Overlapping voices may still come through."
+      },
       "audioFeedback": {
         "label": "Audio Feedback",
         "description": "Play sound when recording starts and stops"
