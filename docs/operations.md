@@ -13,3 +13,7 @@ The local debug bundle passed signature and architecture checks. The source work
 The regular shortcut checks the loopback model catalog before attempting automatic cleanup. If the selected model is unavailable or the catalog check exceeds 400 ms, it uses Raw for that recording. CLI and SIGUSR2 still start Raw recordings and can stop a recording started by the regular shortcut. Already clean questions ending in a question mark bypass cleanup. For questions with a leading filler or duplicated opening, the app accepts an edit only when it retains the remaining wording.
 
 Live TextEdit insertion and release-to-insertion timing remain open. Evaluation also found that cleanup can remove intentional emphasis or uncertainty in statements. See the [Smart cleanup plan](plans/smart-cleanup.md).
+
+### Recording overlay smoke test
+
+Try the standard Smart shortcut and the one-recording Raw shortcut with both Minimal and Live overlays. The overlay acknowledges the shortcut with “Opening microphone…” and starts the timer when audio arrives. Smart shows “Listening with AI” on a darker background. Raw shows “Listening.” Check both top and bottom placement and cancel once the timer starts.

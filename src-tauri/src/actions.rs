@@ -657,14 +657,6 @@ impl ShortcutAction for TranscribeAction {
 
         let binding_id = binding_id.to_string();
         RECORDING_SESSION.fetch_add(1, Ordering::SeqCst);
-        #[cfg(target_os = "macos")]
-        if let Ok(mut target) = RECORDING_TARGET.lock() {
-            *target = FocusedField::capture();
-        }
-        let tray_started = Instant::now();
-        set_tray_state(app, TrayIconState::Recording);
-        let tray_elapsed = tray_started.elapsed();
-
         // Get the microphone mode to determine audio feedback timing
         let plan_started = Instant::now();
         let settings = get_settings(app);
@@ -681,6 +673,19 @@ impl ShortcutAction for TranscribeAction {
             .as_ref()
             .map(|m| m.supports_streaming)
             .unwrap_or(false);
+        // Sizing the overlay follows the same advertised capability. A model that
+        // doesn't stream (or whose capability is not known yet) gets the compact
+        // pill instead of an oversized transparent live window.
+        let overlay_started = Instant::now();
+        let with_ai = uses_smart_cleanup(&binding_id, &settings);
+        match settings.overlay_style {
+            OverlayStyle::Live if model_supports_streaming => {
+                utils::show_streaming_overlay(app, with_ai)
+            }
+            OverlayStyle::Live | OverlayStyle::Minimal => show_recording_overlay(app, with_ai),
+            OverlayStyle::None => {} // show_overlay_state no-ops on None anyway
+        }
+        let overlay_elapsed = overlay_started.elapsed();
         let vad_policy = if !settings.vad_enabled {
             VadPolicy::Disabled
         } else if model_supports_streaming {
@@ -698,17 +703,16 @@ impl ShortcutAction for TranscribeAction {
         if live_decode(expected_model, settings.long_form_chunking) != LiveDecode::None {
             tm.start_stream();
         }
-        let plan_elapsed = plan_started.elapsed();
+        let plan_elapsed = plan_started.elapsed() - overlay_elapsed;
 
-        // Sizing the overlay follows the same advertised capability. A model that
-        // doesn't stream (or whose capability is not known yet) gets the compact
-        // pill instead of an oversized transparent live window.
-        let overlay_started = Instant::now();
-        match settings.overlay_style {
-            OverlayStyle::Live if model_supports_streaming => utils::show_streaming_overlay(app),
-            OverlayStyle::Live | OverlayStyle::Minimal => show_recording_overlay(app),
-            OverlayStyle::None => {} // show_overlay_state no-ops on None anyway
+        #[cfg(target_os = "macos")]
+        if let Ok(mut target) = RECORDING_TARGET.lock() {
+            *target = FocusedField::capture();
         }
+        let tray_started = Instant::now();
+        set_tray_state(app, TrayIconState::Recording);
+        let tray_elapsed = tray_started.elapsed();
+
         // Everything above runs before capture can begin, so each span here is
         // added keypress->capture latency.
         debug!(
@@ -716,7 +720,7 @@ impl ShortcutAction for TranscribeAction {
             kickoff_elapsed,
             tray_elapsed,
             plan_elapsed,
-            overlay_started.elapsed()
+            overlay_elapsed
         );
         debug!("Microphone mode - always_on: {}", is_always_on);
 
