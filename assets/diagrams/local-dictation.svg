@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="790" viewBox="0 0 480 790" role="img" aria-labelledby="title desc">
   <title id="title">Local dictation on the Mac</title>
-  <desc id="desc">After recording, local recognition can use vocabulary hints. Light applies local rules. Smart uses local Ollama and falls back to the original transcript on failure. Both routes check the destination before pasting.</desc>
+  <desc id="desc">After recording, local recognition can use vocabulary hints. Light applies local rules. Smart uses local Ollama and falls back to Light Cleanup on failure. Both routes check the destination before pasting.</desc>
   <style>
     text { text-anchor: middle; fill: #dcefe7; font: 18px 'Helvetica Neue', Arial, sans-serif }
     .head { fill: #ffffff; font-weight: 700; font-size: 21px }
@@ -30,7 +30,7 @@
   <text class="head" x="360" y="296">Smart</text>
   <text x="360" y="324">Clean up text with</text>
   <text x="360" y="346">local Ollama.</text>
-  <text x="240" y="418" class="warn">Error or timeout → original text</text>
+  <text x="240" y="418" class="warn">Error or timeout → Light Cleanup</text>
   <circle cx="240" cy="446" r="5" fill="#86e3b5"/>
   <rect class="node" x="24" y="472" width="432" height="90" rx="16"/>
   <text class="head" x="240" y="507">Check the destination</text>

@@ -28,7 +28,8 @@ pub(crate) fn light_for_language(text: &str, language: Option<&str>) -> String {
 fn base_verb(word: &str) -> &str {
     match word {
         "went" | "gone" => "go",
-        "saw" | "seen" => "see",
+        // “Saw” can mean cutting wood, so leave it for contextual review.
+        "seen" => "see",
         "did" | "done" => "do",
         "had" => "have",
         "ate" | "eaten" => "eat",
@@ -270,7 +271,8 @@ mod tests {
             ("Didn't went.", "Didn't go."),
             ("did not went", "Did not go."),
             ("It was like thinking aloud.", "It was like thinking aloud."),
-            ("They did not saw it!", "They did not see it!"),
+            ("They did not saw it!", "They did not saw it!"),
+            ("They did not seen it!", "They did not see it!"),
             ("he don't know", "He doesn't know."),
             ("She have completed it", "She has completed it."),
             ("Does she have time?", "Does she have time?"),
@@ -283,6 +285,10 @@ mod tests {
             ("I like thinking", "I like thinking."),
             ("git commit -m I didn't went", "git commit -m I didn't went"),
             ("I didn't read it.", "I didn't read it."),
+            (
+                "I didn’t saw through the board.",
+                "I didn’t saw through the board.",
+            ),
         ] {
             assert_eq!(light(input), expected, "{input}");
         }
