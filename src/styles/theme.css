@@ -310,13 +310,13 @@
 
 /* Shared surfaces for the dictation workspace and floating recording UI. */
 :root {
-  --instrument-background: #eef1ef;
-  --instrument-panel: #fafbf9;
+  --instrument-background: #e8f0f3;
+  --instrument-panel: #f4f8f9;
   --instrument-surface: #ffffff;
-  --instrument-line: #d8e0db;
-  --instrument-text: #192823;
-  --instrument-muted: #52665e;
-  --instrument-accent: #216646;
+  --instrument-line: #c5d6dd;
+  --instrument-text: #192d39;
+  --instrument-muted: #466170;
+  --instrument-accent: #006951;
   --instrument-accent-fill: #dcefe5;
   --instrument-action-text: #ffffff;
   --instrument-success: #176646;
@@ -324,29 +324,29 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --instrument-background: #111817;
-    --instrument-panel: #151d1c;
+    --instrument-background: #0b1a23;
+    --instrument-panel: #10232d;
     --instrument-surface: #1d2826;
-    --instrument-line: #364642;
-    --instrument-text: #eff6f3;
-    --instrument-muted: #afc2bc;
-    --instrument-accent: #a1dbba;
-    --instrument-accent-fill: #24483c;
-    --instrument-action-text: #111817;
+    --instrument-line: #365463;
+    --instrument-text: #f1f8fa;
+    --instrument-muted: #b2cbd5;
+    --instrument-accent: #69e3bb;
+    --instrument-accent-fill: #17483f;
+    --instrument-action-text: #0b1a23;
     --instrument-success: #90dbb4;
   }
 }
 
 :root[data-theme="dark"] {
-  --instrument-background: #111817;
-  --instrument-panel: #151d1c;
+  --instrument-background: #0b1a23;
+  --instrument-panel: #10232d;
   --instrument-surface: #1d2826;
-  --instrument-line: #364642;
-  --instrument-text: #eff6f3;
-  --instrument-muted: #afc2bc;
-  --instrument-accent: #a1dbba;
-  --instrument-accent-fill: #24483c;
-  --instrument-action-text: #111817;
+  --instrument-line: #365463;
+  --instrument-text: #f1f8fa;
+  --instrument-muted: #b2cbd5;
+  --instrument-accent: #69e3bb;
+  --instrument-accent-fill: #17483f;
+  --instrument-action-text: #0b1a23;
   --instrument-success: #90dbb4;
 }
 

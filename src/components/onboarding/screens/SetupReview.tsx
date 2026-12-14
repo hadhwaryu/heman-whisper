@@ -45,6 +45,7 @@ export function SetupReview({
   useEffect(() => {
     if (!preview) void commands.initializeShortcuts().catch(console.error);
   }, [preview]);
+  const light = getSetting("bindings")?.transcribe_raw?.current_binding;
   const shortcut = (
     <div className="setup-shortcut">
       <kbd>{keys}</kbd>
@@ -55,7 +56,11 @@ export function SetupReview({
           else void capture.start();
         }}
       >
-        {t(capture.capturing ? "onboarding.demo.cancel" : "onboarding.demo.change")}
+        {t(
+          capture.capturing
+            ? "onboarding.demo.cancel"
+            : "onboarding.demo.change",
+        )}
       </Button>
       {capture.capturing && (
         <span role="status">{t("onboarding.demo.pressKeys")}</span>
@@ -102,8 +107,18 @@ export function SetupReview({
               {model?.name || t("workspace:chooseModel")}
             </Button>
           </div>
+          {light && (
+            <div>
+              <span>{t("workspace:light")}</span>
+              <kbd>{formatKeyCombination(light, os)}</kbd>
+            </div>
+          )}
           <div>
-            <span>{t("onboarding.done.panel.shortcut")}</span>
+            <span>
+              {getSetting("post_process_enabled")
+                ? t("workspace:smart")
+                : t("onboarding.done.panel.shortcut")}
+            </span>
             {shortcut}
           </div>
           <div>

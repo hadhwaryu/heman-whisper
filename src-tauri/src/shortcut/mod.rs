@@ -11,6 +11,8 @@
 
 mod handler;
 pub mod handy_keys;
+#[cfg(target_os = "macos")]
+mod mac_modifiers;
 pub mod tauri_impl;
 
 use log::{debug, error, info, warn};
@@ -49,6 +51,8 @@ pub fn init_shortcuts(app: &AppHandle) {
                 // Update settings to persist the fallback so we don't retry HandyKeys on next launch
                 let mut settings = settings::get_settings(app);
                 settings.keyboard_implementation = KeyboardImplementation::Tauri;
+                #[cfg(target_os = "macos")]
+                settings::set_mac_shortcut_defaults(&mut settings);
                 settings::write_settings(app, settings);
 
                 tauri_impl::init_shortcuts(app);
@@ -177,12 +181,19 @@ pub fn change_binding(
     id: String,
     binding: String,
 ) -> Result<BindingResponse, String> {
-    let clear_raw = id == "transcribe_raw" && binding.is_empty();
-    if binding.trim().is_empty() && !clear_raw {
+    let clear_optional = (id == "transcribe_raw"
+        || (cfg!(target_os = "macos") && id == "transcribe_with_post_process"))
+        && binding.is_empty();
+    if binding.trim().is_empty() && !clear_optional {
         return Err("Binding cannot be empty".to_string());
     }
 
     let mut settings = settings::get_settings(&app);
+
+    #[cfg(target_os = "macos")]
+    if let Some(other) = settings::shortcut_conflict(&settings, &id, &binding) {
+        return Err(format!("Shortcut already in use by {other}"));
+    }
 
     // Get the binding to modify, or create it from defaults if it doesn't exist
     let binding_to_modify = match settings.bindings.get(&id) {
@@ -234,7 +245,7 @@ pub fn change_binding(
     }
 
     // Validate the new shortcut for the current keyboard implementation
-    if !clear_raw {
+    if !clear_optional {
         if let Err(e) =
             validate_shortcut_for_implementation(&binding, settings.keyboard_implementation)
         {
@@ -391,6 +402,8 @@ pub fn change_keyboard_implementation_setting(
     // Update the setting
     let mut settings = settings::get_settings(&app);
     settings.keyboard_implementation = new_impl;
+    #[cfg(target_os = "macos")]
+    settings::set_mac_shortcut_defaults(&mut settings);
     settings::write_settings(&app, settings);
 
     // Carbon fallback registrations use the Tauri plugin. Remove them before
@@ -506,7 +519,15 @@ fn register_all_shortcuts_for_implementation(
     implementation: KeyboardImplementation,
 ) -> Vec<String> {
     let mut reset_bindings = Vec::new();
-    let default_bindings = settings::get_default_settings().bindings;
+    let defaults = settings::get_default_settings();
+    #[cfg(target_os = "macos")]
+    let defaults = {
+        let mut defaults = defaults;
+        defaults.keyboard_implementation = implementation;
+        settings::set_mac_shortcut_defaults(&mut defaults);
+        defaults
+    };
+    let default_bindings = defaults.bindings;
     let mut current_settings = settings::get_settings(app);
 
     for (id, default_binding) in &default_bindings {
@@ -585,6 +606,8 @@ fn initialize_handy_keys_with_rollback(app: &AppHandle) -> Result<bool, String> 
         // Rollback to Tauri
         let mut settings = settings::get_settings(app);
         settings.keyboard_implementation = KeyboardImplementation::Tauri;
+        #[cfg(target_os = "macos")]
+        settings::set_mac_shortcut_defaults(&mut settings);
         settings::write_settings(app, settings);
         crate::secure_input::reconcile_fallback(app);
         tauri_impl::init_shortcuts(app);

@@ -1,18 +1,15 @@
-/* Hallmark · Ribbon · app · recording overlay · live microphone waveform */
-/* Critique · keep phase text legible beside the meter within the native footprint. */
-@import "../styles/theme.css";
-
+/* Voice score uses the same high-contrast recording band over any desktop. */
 :root {
   --s-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --s-surface: var(--instrument-surface);
+  --s-surface: #142f3d;
   --s-mask: linear-gradient(to bottom, transparent 0, #000 18px);
-  --s-accent: var(--instrument-accent);
-  --s-accent-soft: var(--instrument-accent-fill);
-  --s-muted: var(--instrument-muted);
-  --s-border: var(--instrument-line);
+  --s-accent: #5fe8c6;
+  --s-accent-soft: #205054;
+  --s-muted: #c3d8df;
+  --s-border: #47616d;
   --s-ai-light: linear-gradient(110deg, var(--s-accent-soft), var(--s-surface));
-  --s-hair: var(--instrument-background);
-  --s-text: var(--instrument-text);
+  --s-hair: #294654;
+  --s-text: #f7fcff;
   /* Card geometry — single source of truth for the visible overlay sizes. The
      native overlay window (overlay.rs) is sized from these: it must be at least
      the card's max footprint (--ov-rest-w for compact, --ov-open-w for Live),
@@ -155,10 +152,12 @@ body {
   border-radius: 16px;
 }
 .scard.level-error {
-  --notice: var(--color-error);
+  border-color: var(--notice);
+  --notice: #ff9e99;
 }
 .scard.level-warning {
-  --notice: var(--color-warning);
+  border-color: var(--notice);
+  --notice: #ffd18c;
 }
 .sbase.snotice {
   grid-template-columns: auto minmax(0, max-content);
@@ -167,6 +166,7 @@ body {
   padding: 0 13px;
 }
 .nglyph {
+  --color-background: var(--s-surface);
   display: block;
   width: 16px;
   height: 16px;
@@ -298,16 +298,14 @@ body {
 .stimer strong {
   font-size: 16px;
   font-weight: 800;
-  color: var(--s-text);
+  color: var(--s-accent);
 }
 .stimer-fraction {
   font-size: 10px;
   font-weight: 600;
 }
 
-/* Waveform — reactive only after the first microphone callback. While arming,
-   a muted travelling pulse acknowledges the shortcut without pretending that
-   audio levels are already being received. */
+/* Only real samples drive the meter. */
 .swave {
   display: flex;
   align-items: center;
@@ -324,41 +322,20 @@ body {
   transition: opacity 180ms ease;
 }
 .swave.arming i {
-  height: 6px !important;
+  height: 3px !important;
   background: var(--s-muted);
-  opacity: 0.35;
-  animation: swave-arming 900ms ease-in-out infinite;
+  opacity: 0.55;
 }
-.swave.arming i:nth-child(2),
-.swave.arming i:nth-child(8) {
-  animation-delay: 75ms;
+.sbase.cancelling {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-.swave.arming i:nth-child(3),
-.swave.arming i:nth-child(7) {
-  animation-delay: 150ms;
-}
-.swave.arming i:nth-child(4),
-.swave.arming i:nth-child(6) {
-  animation-delay: 225ms;
-}
-.swave.arming i:nth-child(5) {
-  animation-delay: 300ms;
-}
-@keyframes swave-arming {
-  0%,
-  100% {
-    transform: scaleY(0.55);
-    opacity: 0.25;
-  }
-  50% {
-    transform: scaleY(1.5);
-    opacity: 0.7;
-  }
+.sbase.cancelling .swork-label {
+  color: #ffd18c;
 }
 .sx {
   width: 32px;
   height: 32px;
-  border-radius: 12px;
+  border-radius: 50%;
   flex: none;
   padding: 0;
   border: 0;

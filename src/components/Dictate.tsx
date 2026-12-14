@@ -29,8 +29,8 @@ export function Dictate({
   const primary = bindings?.transcribe?.current_binding;
   const smartEnabled = settings?.post_process_enabled;
   const shortcuts = [
-    { mode: smartEnabled ? "smart" : "raw", keys: primary },
-    { mode: "raw", keys: bindings?.transcribe_raw?.current_binding },
+    { mode: "light", keys: bindings?.transcribe_raw?.current_binding },
+    { mode: smartEnabled ? "smart" : "light", keys: primary },
     {
       mode: "smart",
       keys: smartEnabled
@@ -113,7 +113,10 @@ export function ShortcutSettings() {
     <div className="workspace-page preference-page">
       <h1>{t("workspace:shortcuts")}</h1>
       <SettingsGroup>
-        <ShortcutInput shortcutId="transcribe" grouped={true} />
+        {settings?.bindings?.transcribe_raw && (
+          <ShortcutInput shortcutId="transcribe_raw" grouped />
+        )}
+        <ShortcutInput shortcutId="transcribe" grouped />
         {settings?.post_process_enabled && (
           <ShortcutInput shortcutId="transcribe_with_post_process" grouped />
         )}

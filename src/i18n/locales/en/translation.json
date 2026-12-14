@@ -338,7 +338,7 @@
         "pressKeys": "Press keys...",
         "bindings": {
           "transcribe": {
-            "name": "Auto Dictation Shortcut",
+            "name": "Primary Dictation Shortcut",
             "description": "Record, transcribe, and insert your dictation. Applies AI cleanup when enabled."
           },
           "cancel": {
@@ -346,11 +346,11 @@
             "description": "The keyboard shortcut to cancel the current recording."
           },
           "transcribe_raw": {
-            "name": "Raw Dictation Shortcut",
+            "name": "Light Dictation Shortcut",
             "description": "Dictate once without Smart cleanup. Your saved mode stays selected."
           },
           "transcribe_with_post_process": {
-            "name": "Post-Processing Hotkey",
+            "name": "Additional Smart Shortcut",
             "description": "Optional: A dedicated hotkey that always applies AI post-processing to your transcription."
           }
         },

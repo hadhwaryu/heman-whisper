@@ -97,12 +97,16 @@ async function mockDesktop(
                       current_binding:
                         mode === "raw" || mode === "smart" || mode === "none"
                           ? ""
-                          : "ctrl+shift+space",
+                          : os === "macos"
+                            ? "option+command"
+                            : "ctrl+shift+space",
                     },
                     transcribe_raw: {
                       current_binding:
                         mode === "raw" || mode === "both"
-                          ? "ctrl+alt+space"
+                          ? os === "macos"
+                            ? "option"
+                            : "ctrl+alt+space"
                           : "",
                     },
                     transcribe_with_post_process: {
@@ -184,7 +188,7 @@ test("returning users open Dictate and can reach vocabulary and model setup", as
   await expect(page.getByRole("heading", { name: "Dictate" })).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Dictation shortcuts" }),
-  ).toContainText("Raw");
+  ).toContainText("Light");
   await expect(page.locator(".dictate-keybar kbd")).toHaveCount(0);
   await page.getByRole("button", { name: "Set up a model" }).click();
   await expect(
@@ -455,8 +459,8 @@ test("green brand renders in the browser and in both appearances", async ({
     .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
     .toBe(1024);
   for (const [mode, accent] of [
-    ["light", "#216646"],
-    ["dark", "#a1dbba"],
+    ["light", "#006951"],
+    ["dark", "#69e3bb"],
   ]) {
     await page
       .locator("html")
@@ -644,9 +648,11 @@ for (const mode of [
     if (mode === "primary" || mode === "both")
       await expect(keys).toContainText("Smart");
     if (mode === "plain" || mode === "both")
-      await expect(keys).toContainText("Raw");
+      await expect(keys).toContainText("Light");
     if (mode === "smart" || mode === "raw")
-      await expect(keys).toContainText(new RegExp(mode, "i"));
+      await expect(keys).toContainText(
+        new RegExp(mode === "raw" ? "Light" : mode, "i"),
+      );
   });
 }
 
@@ -657,7 +663,7 @@ test("dark workspace keeps long RTL navigation reachable", async ({ page }) => {
   await expect(page.locator(".dictate-keybar kbd").first()).toBeVisible();
   await expect(page.locator(".dictate-keybar kbd").first()).toHaveCSS(
     "background-color",
-    "rgb(29, 40, 38)",
+    "rgb(16, 35, 45)",
   );
   await page.setViewportSize({ width: 720, height: 600 });
   await page
@@ -842,4 +848,81 @@ test("Dictate keeps history status in the footer without moving readiness", asyn
     .getByRole("button", { name: "Vocabulary", exact: true })
     .click({ timeout: 1500 });
   await expect(page.getByText("History off", { exact: true })).toHaveCount(0);
+});
+
+test("Mac Voice score shows Light before Smart and the bound modifiers", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto("/");
+  await expect(page.getByText("Ready to dictate")).toBeVisible();
+  const rows = page
+    .getByRole("group", { name: "Dictation shortcuts" })
+    .locator(":scope > span");
+  await expect(rows.first()).toContainText("Light");
+  await expect(rows.first().locator("kbd")).toHaveText("Option");
+  await expect(rows.last()).toContainText("Smart");
+  await expect(rows.last().locator("kbd")).toHaveText("Option + Command");
+  await expect(page.locator(".voice-wave")).toBeVisible();
+  await expect(rows.last()).toBeInViewport({ ratio: 1 });
+});
+
+test("Voice score follows live levels and reports cancellation and failure", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "linux", false, true);
+  await page.addInitScript(() => {
+    const api = (window as any).__TAURI_INTERNALS__;
+    if (!api) return;
+    const invoke = api.invoke;
+    const callbacks = new Map<number, (event: unknown) => void>();
+    const handlers = new Map<string, number>();
+    let id = 0;
+    api.transformCallback = (fn: (event: unknown) => void) => {
+      callbacks.set(++id, fn);
+      return id;
+    };
+    api.invoke = (cmd: string, args: any) => {
+      if (cmd === "plugin:event|listen") {
+        handlers.set(args.event, args.handler);
+        return Promise.resolve(args.handler);
+      }
+      return invoke(cmd, args);
+    };
+    (window as any).sendVoice = (event: string, payload: unknown) =>
+      callbacks.get(handlers.get(event)!)?.({ payload, event });
+  });
+  await page.goto("/");
+  const status = page.locator(".dictate-readiness");
+  await expect(status).toHaveText("Ready to dictate");
+  const phase = (phase: string) =>
+    page.evaluate(
+      (value) =>
+        (window as any).sendVoice("recording-state-event", { phase: value }),
+      phase,
+    );
+  await phase("started");
+  await expect(status).toHaveText("Listening");
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        (window as any).sendVoice("mic-level", Array(16).fill(0.5));
+        return document
+          .querySelector(".voice-wave rect")
+          ?.getAttribute("height");
+      }),
+    )
+    .toBe("91");
+  await phase("cancelled");
+  await expect(status).toHaveText("Recording cancelled");
+  await phase("stopped");
+  await expect(status).toHaveAttribute("data-phase", "processing");
+  await page.evaluate(() =>
+    (window as any).sendVoice("transcription-complete-event", {
+      outcome: "failed",
+    }),
+  );
+  await expect(status).toHaveText("Dictation failed", { timeout: 1200 });
 });

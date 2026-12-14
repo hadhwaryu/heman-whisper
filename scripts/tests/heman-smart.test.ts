@@ -9,7 +9,7 @@ test("Smart requests cannot follow redirects or use a non-loopback transport", (
   );
 });
 
-test("normal dictation honors Smart and the coordinator handles a separate Raw override", () => {
+test("normal dictation honors Smart and the coordinator handles a separate Light override", () => {
   const actions = readFileSync("src-tauri/src/actions.rs", "utf8");
   const coordinator = readFileSync(
     "src-tauri/src/transcription_coordinator.rs",
@@ -22,13 +22,21 @@ test("normal dictation honors Smart and the coordinator handles a separate Raw o
   expect(coordinator.includes('"transcribe_raw"')).toBe(true);
 });
 
-test("English shortcut and overlay copy describe automatic cleanup", () => {
+test("English shortcuts name Light and Smart and distinguish the primary binding", () => {
   const translation = JSON.parse(
     readFileSync("src/i18n/locales/en/translation.json", "utf8"),
   );
 
   expect(translation.settings.general.shortcut.bindings.transcribe.name).toBe(
-    "Auto Dictation Shortcut",
+    "Primary Dictation Shortcut",
   );
+  const workspace = JSON.parse(
+    readFileSync("src/i18n/locales/en/workspace.json", "utf8"),
+  );
+  expect(workspace.lightShortcut).toBe("Light Dictation Shortcut");
+  expect(workspace.smartShortcut).toBe("Smart Dictation Shortcut");
+  expect(
+    translation.settings.general.shortcut.bindings.transcribe_raw.name,
+  ).toBe(workspace.lightShortcut);
   expect(translation.overlay.processing).toBe("AI cleanup...");
 });

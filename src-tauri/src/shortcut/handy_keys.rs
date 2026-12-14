@@ -119,7 +119,11 @@ impl HandyKeysState {
         let mut binding_to_hotkey: HashMap<String, HotkeyId> = HashMap::new();
         let mut hotkey_to_binding: HashMap<HotkeyId, (String, String)> = HashMap::new(); // (binding_id, hotkey_string)
 
+        #[cfg(target_os = "macos")]
+        let mut modifiers = super::mac_modifiers::ModifierListener::default();
         loop {
+            #[cfg(target_os = "macos")]
+            modifiers.poll(&app);
             // Check for hotkey events (non-blocking)
             while let Some(event) = manager.try_recv() {
                 if let Some((binding_id, hotkey_string)) = hotkey_to_binding.get(&event.id) {
@@ -140,6 +144,14 @@ impl HandyKeysState {
                         hotkey_string,
                         response,
                     } => {
+                        #[cfg(target_os = "macos")]
+                        match modifiers.register(&binding_id, &hotkey_string) {
+                            Ok(false) => {}
+                            result => {
+                                let _ = response.send(result.map(|_| ()));
+                                continue;
+                            }
+                        }
                         let result = Self::do_register(
                             &manager,
                             &mut binding_to_hotkey,
@@ -153,6 +165,8 @@ impl HandyKeysState {
                         binding_id,
                         response,
                     } => {
+                        #[cfg(target_os = "macos")]
+                        modifiers.unregister(&app, &binding_id);
                         let result = Self::do_unregister(
                             &manager,
                             &mut binding_to_hotkey,
@@ -445,6 +459,16 @@ pub fn init_shortcuts(app: &AppHandle) -> Result<(), String> {
         }
 
         if let Err(e) = state.register(&binding) {
+            // A missing passive listener would leave both displayed default
+            // shortcuts unusable. Let the app fall back to keyed shortcuts.
+            #[cfg(target_os = "macos")]
+            if binding
+                .current_binding
+                .parse::<Hotkey>()
+                .is_ok_and(|key| key.key.is_none())
+            {
+                return Err(e);
+            }
             error!(
                 "Failed to register handy-keys shortcut {} during init: {}",
                 id, e

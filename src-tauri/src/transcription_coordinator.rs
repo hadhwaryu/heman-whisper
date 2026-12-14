@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
+#[cfg(target_os = "macos")]
+const MODIFIER_SOURCE: &str = "modifier";
 const DEBOUNCE: Duration = Duration::from_millis(30);
 const RELEASE_GRACE: Duration = Duration::from_millis(50);
 
@@ -206,8 +208,12 @@ enum Effect {
 
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
+    #[cfg(target_os = "macos")]
+    InterruptModifier(Instant),
     Input(InputEvent),
-    Cancel { recording_was_active: bool },
+    Cancel {
+        recording_was_active: bool,
+    },
     ProcessingFinished,
 }
 
@@ -511,6 +517,29 @@ impl CoordinatorState {
         None
     }
 
+    #[cfg(target_os = "macos")]
+    fn interrupt_modifier(&mut self, pressed_at: Instant) -> bool {
+        // A stale chord must never cancel a locked recording or another take.
+        // Only the active hold has resources for the caller to release.
+        if self
+            .hold
+            .as_ref()
+            .is_some_and(|h| !h.locked && h.pressed_at == pressed_at)
+        {
+            self.on_cancel(true);
+            return true;
+        }
+        if self
+            .pending_press
+            .as_ref()
+            .is_some_and(|p| !p.locked && p.pressed_at == pressed_at)
+        {
+            self.pending_press = None;
+            self.pending_release = None;
+        }
+        false
+    }
+
     fn on_cancel(&mut self, recording_was_active: bool) {
         self.pending_release = None;
         // An explicit cancel abandons any remembered start too — the user
@@ -630,6 +659,13 @@ impl TranscriptionCoordinator {
 
                     let was_locked = state.is_recording_locked();
                     match cmd {
+                        #[cfg(target_os = "macos")]
+                        Command::InterruptModifier(pressed_at) => {
+                            if state.interrupt_modifier(pressed_at) {
+                                crate::utils::cancel_operation_resources(&app);
+                                emit_recording_phase(&app, RecordingPhase::Cancelled);
+                            }
+                        }
                         Command::Input(input) => {
                             // Hold durations are measured edge-to-edge via the
                             // sender's stamp, so time spent blocked in a prior
@@ -689,6 +725,33 @@ impl TranscriptionCoordinator {
             hold_threshold,
             false,
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn interrupt_modifier(&self, pressed_at: Instant) {
+        let _ = self.tx.send(Command::InterruptModifier(pressed_at));
+    }
+
+    // The modifier listener has already distinguished a clean tap from
+    // a hold. The coordinator still owns locking, release and cancellation.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn modifier_input(&self, id: &str, received_at: Instant, pressed: bool, tap: bool) {
+        if pressed && crate::secure_input::is_enabled_now() {
+            return;
+        }
+        let _ = self.tx.send(Command::Input(InputEvent {
+            binding_id: id.into(),
+            hotkey_string: MODIFIER_SOURCE.into(),
+            is_pressed: pressed,
+            mode: if tap {
+                ShortcutActivation::Toggle
+            } else {
+                ShortcutActivation::PushToTalk
+            },
+            hold_threshold: Duration::ZERO,
+            external: false,
+            received_at,
+        }));
     }
 
     /// Send an external trigger (SIGUSR2, CLI flag). Always a toggle press,
@@ -774,6 +837,11 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
 /// Execute a start effect; returns whether recording actually began, so the
 /// state machine can roll back its optimistic transition on failure.
 fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str) -> bool {
+    // A remembered press may have waited for a prior take to drain.
+    #[cfg(target_os = "macos")]
+    if hotkey_string == MODIFIER_SOURCE && crate::secure_input::is_enabled_now() {
+        return false;
+    }
     let Some(action) = ACTION_MAP.get(binding_id) else {
         warn!("No action in ACTION_MAP for '{binding_id}'");
         return false;
@@ -799,6 +867,28 @@ fn stop(app: &AppHandle, binding_id: &str, hotkey_string: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn modifier_interrupt_only_abandons_its_own_unlocked_hold() {
+        let t = Instant::now();
+        let mut state = CoordinatorState::new();
+        state.on_input(ptt_input(true), t);
+        assert!(!state.interrupt_modifier(t + ms(5)));
+        assert!(matches!(state.stage, Stage::Recording(_)));
+        assert!(state.interrupt_modifier(t));
+        assert_eq!(state.stage, Stage::Idle);
+        state.on_input(toggle_input(true), t + ms(100));
+        assert!(!state.interrupt_modifier(t + ms(100)));
+        assert!(state.is_recording_locked());
+        state.on_input(toggle_input(true), t + ms(200));
+        assert_eq!(state.stage, Stage::Processing);
+        state.on_input(ptt_input(true), t + ms(300));
+        assert!(state.pending_press.is_some());
+        assert!(!state.interrupt_modifier(t + ms(300)));
+        assert!(state.pending_press.is_none());
+        assert!(state.on_processing_finished().is_none());
+    }
 
     #[test]
     fn push_to_talk_release_while_recording_defers_release() {

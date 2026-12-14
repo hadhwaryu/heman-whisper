@@ -1,4 +1,4 @@
-import { AudioLines, CircleAlert } from "lucide-react";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { events } from "@/bindings";
@@ -10,24 +10,24 @@ export function DictationStatus({
   shortcuts,
 }: {
   status: string;
-  shortcuts: { mode: "raw" | "smart"; keys: string }[];
+  shortcuts: { mode: "light" | "smart"; keys: string }[];
 }) {
   const { t } = useTranslation();
   const os = useOsType();
-  const [phase, setPhase] = useState<"idle" | "listening" | "processing">(
-    "idle",
-  );
+  const [phase, setPhase] = useState<
+    "idle" | "listening" | "processing" | "cancelled" | "failed"
+  >("idle");
   useEffect(() => {
     let active = true;
     const subscriptions = [
       events.recordingStateEvent.listen(({ payload }) => {
         if (!active) return;
-        if (payload.phase === "cancelled") setPhase("idle");
+        if (payload.phase === "cancelled") setPhase("cancelled");
         else if (payload.phase === "stopped") setPhase("processing");
         else setPhase("listening");
       }),
-      events.transcriptionCompleteEvent.listen(() => {
-        if (active) setPhase("idle");
+      events.transcriptionCompleteEvent.listen(({ payload }) => {
+        if (active) setPhase(payload.outcome === "failed" ? "failed" : "idle");
       }),
     ];
     subscriptions.forEach(
@@ -41,30 +41,42 @@ export function DictationStatus({
       );
     };
   }, []);
+  useEffect(() => {
+    if (phase !== "cancelled" && phase !== "failed") return;
+    const timer = window.setTimeout(
+      () => setPhase("idle"),
+      phase === "failed" ? 3500 : 1400,
+    );
+    return () => window.clearTimeout(timer);
+  }, [phase]);
   const statusText =
-    phase === "listening"
-      ? t("workspace:overlayListening")
-      : phase === "processing"
-        ? t("overlay.transcribing")
-        : t(`workspace:${status}`);
+    phase === "failed"
+      ? t("workspace:dictationFailed")
+      : phase === "cancelled"
+        ? t("workspace:recordingCancelled")
+        : phase === "listening"
+          ? t("workspace:overlayListening")
+          : phase === "processing"
+            ? t("overlay.transcribing")
+            : t(`workspace:${status}`);
   return (
     <div className="dictate-status-strip">
-      <span
-        role="status"
-        className="dictate-readiness"
-        data-ready={status === "ready"}
-        data-phase={phase}
-      >
-        {phase !== "idle" || status === "checking" || status === "ready" ? (
-          <AudioLines aria-hidden="true" size={44} strokeWidth={1.6} />
-        ) : (
-          <CircleAlert aria-hidden="true" size={40} />
-        )}
-        {statusText}
-      </span>
-      {status === "ready" && phase === "idle" && (
-        <p className="dictate-hint">{t("workspace:destinationHint")}</p>
-      )}
+      <div className="voice-band" data-phase={phase}>
+        <div>
+          <span
+            role="status"
+            className="dictate-readiness"
+            data-ready={status === "ready"}
+            data-phase={phase}
+          >
+            {statusText}
+          </span>
+          {status === "ready" && phase === "idle" && (
+            <p className="dictate-hint">{t("workspace:destinationHint")}</p>
+          )}
+        </div>
+        <VoiceWave listening={phase === "listening"} />
+      </div>
       <div
         role="group"
         aria-label={t("workspace:dictationShortcuts")}
@@ -74,11 +86,75 @@ export function DictationStatus({
       >
         {shortcuts.map(({ mode, keys }) => (
           <span key={mode + keys}>
-            {mode === "raw" ? t("workspace:raw") : t("workspace:smart")}{" "}
-            {status === "ready" && <kbd>{formatKeyCombination(keys, os)}</kbd>}
+            <span className="voice-mode">
+              {t(`workspace:${mode}`)}
+              {status === "ready" && (
+                <small>{t(`workspace:${mode}Hint`)}</small>
+              )}
+            </span>
+            {status === "ready" && (
+              <kbd dir="ltr">
+                {formatKeyCombination(keys, os)
+                  .split(" + ")
+                  .map((keyName, index) => (
+                    <span key={index}>
+                      {index > 0 && " + "}
+                      <b>{keyName}</b>
+                    </span>
+                  ))}
+              </kbd>
+            )}
           </span>
         ))}
       </div>
     </div>
+  );
+}
+
+// The still mark is fixed. Only microphone events drive the live bars.
+const mark = Array.from(
+  { length: 61 },
+  (_, i) =>
+    4 +
+    145 *
+      Math.exp(-(((i - 32) / 19) ** 2)) *
+      (0.13 + 0.87 * Math.abs(Math.sin(i * 0.27) * Math.cos(i * 1.07))),
+);
+
+function VoiceWave({ listening }: { listening: boolean }) {
+  const [levels, setLevels] = useState<number[]>([]);
+  useEffect(() => {
+    if (!listening) return;
+    let active = true;
+    const subscription = listen<number[]>("mic-level", ({ payload }) => {
+      if (active && Array.isArray(payload)) setLevels(payload);
+    });
+    void subscription.catch(console.warn);
+    return () => {
+      active = false;
+      void subscription.then((stop) => stop()).catch(console.warn);
+      setLevels([]);
+    };
+  }, [listening]);
+  return (
+    <svg className="voice-wave" viewBox="0 0 430 190" aria-hidden="true">
+      {mark.map((size, i) => {
+        const level =
+          levels[Math.floor((i * levels.length) / mark.length)] || 0;
+        const height = listening
+          ? 5 + 172 * Math.min(1, Math.max(0, level))
+          : size;
+        return (
+          <rect
+            key={i}
+            x={i * 7}
+            y={95 - height / 2}
+            width="4"
+            height={height}
+            rx="2"
+          />
+        );
+      })}
+    </svg>
   );
 }

@@ -190,3 +190,59 @@ test("History pauses without clearing entries and confirms a reduced limit", asy
   await toggle.press("Space");
   await expect(count).toHaveValue("25");
 });
+
+test("History confirms copying an entry while saving is paused", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await openHistory(page, "saved");
+  const copy = page.getByRole("button", {
+    name: "Copy transcription to clipboard",
+  });
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await copy.press("Enter");
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-copied",
+    "The service times out after fifteen seconds.",
+  );
+  await expect(page.getByRole("article").getByRole("status")).toHaveText(
+    "Copied",
+    { timeout: 1500 },
+  );
+});
+
+test("History reports clipboard failure and leaves the transcript available", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw new Error("Clipboard unavailable");
+        },
+      },
+    });
+  });
+  await openHistory(page, "saved");
+  await page
+    .getByRole("button", { name: "Copy transcription to clipboard" })
+    .click();
+  await expect(
+    page
+      .locator("div[data-notices]")
+      .getByText("Failed to copy transcription to clipboard."),
+  ).toBeVisible();
+  await expect(page.getByRole("article").getByRole("status")).toBeEmpty();
+  await expect(
+    page.getByText("The service times out after fifteen seconds."),
+  ).toBeVisible();
+});

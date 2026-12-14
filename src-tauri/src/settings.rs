@@ -580,7 +580,7 @@ fn default_model() -> String {
     "".to_string()
 }
 
-const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 4;
+const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = if cfg!(target_os = "macos") { 5 } else { 4 };
 
 fn default_settings_schema_version() -> u32 {
     CURRENT_SETTINGS_SCHEMA_VERSION
@@ -976,7 +976,7 @@ pub fn get_default_settings() -> AppSettings {
     #[cfg(target_os = "windows")]
     let default_shortcut = "ctrl+space";
     #[cfg(target_os = "macos")]
-    let default_shortcut = "option+space";
+    let default_shortcut = "option+command";
     #[cfg(target_os = "linux")]
     let default_shortcut = "ctrl+alt+space";
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -993,20 +993,25 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: default_shortcut.to_string(),
         },
     );
+    let light_shortcut = if cfg!(target_os = "macos") {
+        "option"
+    } else {
+        ""
+    };
     bindings.insert(
         "transcribe_raw".to_string(),
         ShortcutBinding {
             id: "transcribe_raw".to_string(),
-            name: "Raw Dictation Shortcut".to_string(),
+            name: "Light Dictation Shortcut".to_string(),
             description: "Dictate once without Smart cleanup.".to_string(),
-            default_binding: String::new(),
-            current_binding: String::new(),
+            default_binding: light_shortcut.to_string(),
+            current_binding: light_shortcut.to_string(),
         },
     );
     #[cfg(target_os = "windows")]
     let default_post_process_shortcut = "ctrl+shift+space";
     #[cfg(target_os = "macos")]
-    let default_post_process_shortcut = "option+shift+space";
+    let default_post_process_shortcut = "";
     #[cfg(target_os = "linux")]
     let default_post_process_shortcut = "ctrl+alt+shift+space";
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -1070,7 +1075,7 @@ pub fn get_default_settings() -> AppSettings {
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),
         auto_submit_key: AutoSubmitKey::default(),
-        post_process_enabled: default_post_process_enabled(),
+        post_process_enabled: cfg!(target_os = "macos") || default_post_process_enabled(),
         post_process_provider_id: default_post_process_provider_id(),
         post_process_providers: default_post_process_providers(),
         post_process_api_keys: default_post_process_api_keys(),
@@ -1247,6 +1252,52 @@ fn salvage_settings(stored: &serde_json::Value) -> AppSettings {
     })
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn shortcut_conflict(settings: &AppSettings, id: &str, binding: &str) -> Option<String> {
+    let candidate = binding.parse::<handy_keys::Hotkey>().ok()?;
+    settings.bindings.iter().find_map(|(other, b)| {
+        if other == id {
+            return None;
+        }
+        let key = b.current_binding.parse::<handy_keys::Hotkey>().ok()?;
+        (candidate.key == key.key
+            && (candidate.modifiers.matches(key.modifiers)
+                || key.modifiers.matches(candidate.modifiers)))
+        .then(|| other.clone())
+    })
+}
+
+// Carbon cannot register a bare modifier. Leave explicit customizations alone
+// and select keyed equivalents only for our bundled shortcuts on that backend.
+#[cfg(target_os = "macos")]
+pub(crate) fn set_mac_shortcut_defaults(settings: &mut AppSettings) {
+    let carbon = settings.keyboard_implementation == KeyboardImplementation::Tauri;
+    for (id, old, new) in [
+        ("transcribe", "option+space", "option+command"),
+        ("transcribe_raw", "", "option"),
+        ("transcribe_with_post_process", "option+shift+space", ""),
+    ] {
+        let target = if carbon { old } else { new };
+        let conflict = shortcut_conflict(settings, id, target);
+        let Some(b) = settings.bindings.get_mut(id) else {
+            continue;
+        };
+        if b.current_binding == b.default_binding
+            && (b.default_binding == old || b.default_binding == new)
+        {
+            if let Some(other) = conflict {
+                warn!("Cannot migrate {id}: shortcut already assigned to {other}");
+            } else {
+                b.current_binding = target.into();
+            }
+        }
+        b.default_binding = target.into();
+        if id == "transcribe_raw" {
+            b.name = "Light Dictation Shortcut".into();
+        }
+    }
+}
+
 fn apply_settings_migrations(
     settings: &mut AppSettings,
     settings_value: &serde_json::Value,
@@ -1398,6 +1449,19 @@ fn apply_settings_migrations(
                 }
             }
         }
+        settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
+        updated = true;
+    }
+
+    #[cfg(target_os = "macos")]
+    if stored_schema_version < 5 {
+        for (id, mut binding) in get_default_settings().bindings {
+            if shortcut_conflict(settings, &id, &binding.current_binding).is_some() {
+                binding.current_binding.clear();
+            }
+            settings.bindings.entry(id).or_insert(binding);
+        }
+        set_mac_shortcut_defaults(settings);
         settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
         updated = true;
     }
@@ -1797,6 +1861,110 @@ mod tests {
         assert_eq!(salvaged.paste_delay_ms, default_paste_delay_ms());
         assert_eq!(salvaged.sound_theme, default_sound_theme());
         assert_eq!(salvaged.custom_words, vec!["handy".to_string()]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_modifier_defaults_and_upgrades() {
+        let mut settings = get_default_settings();
+        assert_eq!(
+            settings.bindings["transcribe_raw"].current_binding,
+            "option"
+        );
+        assert_eq!(
+            settings.bindings["transcribe"].current_binding,
+            "option+command"
+        );
+        assert_eq!(
+            settings.bindings["transcribe_with_post_process"].current_binding,
+            ""
+        );
+        settings.settings_schema_version = 4;
+        for (id, old) in [
+            ("transcribe_raw", ""),
+            ("transcribe", "option+space"),
+            ("transcribe_with_post_process", "option+shift+space"),
+        ] {
+            let b = settings.bindings.get_mut(id).unwrap();
+            b.default_binding = old.into();
+            b.current_binding = old.into();
+        }
+        let mut custom = settings.clone();
+        custom
+            .bindings
+            .get_mut("transcribe")
+            .unwrap()
+            .current_binding = "ctrl+7".into();
+        let stored = serde_json::to_value(&settings).unwrap();
+        assert!(apply_settings_migrations(&mut settings, &stored));
+        assert_eq!(
+            settings.bindings["transcribe_raw"].current_binding,
+            "option"
+        );
+        assert_eq!(
+            settings.bindings["transcribe"].current_binding,
+            "option+command"
+        );
+        assert_eq!(
+            settings.bindings["transcribe_with_post_process"].current_binding,
+            ""
+        );
+        settings
+            .bindings
+            .get_mut("transcribe_raw")
+            .unwrap()
+            .current_binding
+            .clear();
+        let restarted = serde_json::to_value(&settings).unwrap();
+        apply_settings_migrations(&mut settings, &restarted);
+        assert_eq!(settings.bindings["transcribe_raw"].current_binding, "");
+        let stored = serde_json::to_value(&custom).unwrap();
+        apply_settings_migrations(&mut custom, &stored);
+        assert_eq!(custom.bindings["transcribe"].current_binding, "ctrl+7");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_modifier_migration_respects_custom_side_and_conflicts() {
+        let mut settings = get_default_settings();
+        settings.settings_schema_version = 4;
+        settings.keyboard_implementation = KeyboardImplementation::Tauri;
+        set_mac_shortcut_defaults(&mut settings);
+        assert_eq!(
+            settings.bindings["transcribe"].current_binding,
+            "option+space"
+        );
+        settings.keyboard_implementation = KeyboardImplementation::HandyKeys;
+        settings
+            .bindings
+            .get_mut("transcribe")
+            .unwrap()
+            .current_binding = "option_left".into();
+        let stored = serde_json::to_value(&settings).unwrap();
+        assert!(apply_settings_migrations(&mut settings, &stored));
+        assert_eq!(
+            settings.bindings["transcribe"].current_binding,
+            "option_left"
+        );
+        assert_eq!(settings.bindings["transcribe_raw"].current_binding, "");
+        assert_eq!(
+            shortcut_conflict(&settings, "transcribe_raw", "option").as_deref(),
+            Some("transcribe")
+        );
+        assert_eq!(
+            shortcut_conflict(&settings, "transcribe_raw", "option_right"),
+            None
+        );
+        assert_eq!(
+            shortcut_conflict(&settings, "transcribe_raw", "option+command"),
+            None
+        );
+        settings
+            .bindings
+            .get_mut("transcribe")
+            .unwrap()
+            .current_binding = "option_left+command".into();
+        assert!(shortcut_conflict(&settings, "transcribe_raw", "command_right+option").is_some());
     }
 
     #[cfg(target_os = "linux")]

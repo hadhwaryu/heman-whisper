@@ -862,15 +862,8 @@ pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
     }
     LAST_MIC_LEVEL_EMIT.store(now, Ordering::Relaxed);
 
-    // Target only the overlay window. In Tauri 2 both `AppHandle::emit`
-    // and `WebviewWindow::emit` broadcast to all webviews; Tauri's
-    // listener filter then skips webviews with no registered listener
-    // for the event, so the settings webview never received `mic-level`.
-    // But the previous dual-call pattern still produced two `eval_script`
-    // calls to the overlay per audio callback (one from each .emit()).
-    // `emit_to` with the overlay's window label produces a single
-    // eval_script call per callback, cutting the per-callback WebKit
-    // dispatch work in half.
+    // Share throttled FFT buckets with the Dictate view and the floating overlay.
+    let _ = app_handle.emit_to("main", "mic-level", levels);
     let _ = app_handle.emit_to("recording_overlay", "mic-level", levels);
 }
 

@@ -1,7 +1,6 @@
 import { useId, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { BookOpen, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { notify } from "@/stores/noticeStore";
 import { useSettings } from "../../hooks/useSettings";
 import { isComposingKeyEvent } from "../../lib/utils/keyboard";
 import { Button } from "../ui/Button";
@@ -22,18 +21,16 @@ export function CustomWords() {
   const customWords = getSetting("custom_words") ?? [];
   const normalizedWord = normalizeCustomWord(newWord);
   const tooLong = normalizedWord.length > 50;
+  const duplicate = !tooLong && customWords.includes(normalizedWord);
+  const error = tooLong
+    ? t("workspace:vocabularyLimit")
+    : duplicate
+      ? t("settings.advanced.customWords.duplicate", { word: normalizedWord })
+      : null;
   const saving = isUpdating("custom_words");
 
   const handleAddWord = () => {
-    if (!normalizedWord || tooLong || saving) return;
-    if (customWords.includes(normalizedWord)) {
-      notify({
-        title: t("settings.advanced.customWords.duplicate", {
-          word: normalizedWord,
-        }),
-      });
-      return;
-    }
+    if (!normalizedWord || error || saving) return;
     void updateSetting("custom_words", [...customWords, normalizedWord]);
     setNewWord("");
     field.current?.focus();
@@ -73,27 +70,30 @@ export function CustomWords() {
             }}
             placeholder={t("settings.advanced.customWords.placeholder")}
             readOnly={saving}
-            aria-invalid={tooLong || undefined}
-            aria-describedby={tooLong ? id + "-error" : undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? id + "-error" : undefined}
           />
           <Button
             type="button"
             onClick={handleAddWord}
-            disabled={!normalizedWord || tooLong || saving}
+            disabled={!normalizedWord || error !== null || saving}
           >
             {t("settings.advanced.customWords.add")}
           </Button>
         </div>
-        {tooLong && (
+        {error && (
           <p className="vocabulary-error" role="status" id={id + "-error"}>
-            {t("workspace:vocabularyLimit")}
+            {error}
           </p>
         )}
       </div>
       <section className="vocabulary-saved" aria-labelledby={id + "-saved"}>
         <h2 id={id + "-saved"}>{t("workspace:vocabularyEntries")}</h2>
         {customWords.length === 0 ? (
-          <p className="vocabulary-empty">{t("workspace:vocabularyEmpty")}</p>
+          <p className="vocabulary-empty">
+            <BookOpen size={26} aria-hidden="true" />
+            {t("workspace:vocabularyEmpty")}
+          </p>
         ) : (
           <ul className="vocabulary-list">
             {customWords.map((word) => (

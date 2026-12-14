@@ -1,0 +1,386 @@
+/* Voice score. Shared contrast surfaces for workspaces, setup and recovery. */
+:root {
+  --panel-navy: #142f3d;
+  --panel-mint: #69e3bb;
+  --panel-light: #d6e7ed;
+  --panel-gutter: clamp(1.1rem, 4vw, 2.4rem);
+}
+.instrument-workspace .workspace-page:has(> .vocabulary-panel),
+.instrument-workspace .history-page {
+  width: min(100%, 62rem);
+  max-width: none;
+  gap: 0;
+  padding-block: 0;
+}
+.instrument-workspace .workspace-page:has(> .vocabulary-panel) > h1,
+.history-page .history-header {
+  padding: 1.35rem var(--panel-gutter);
+  background: var(--panel-navy);
+  color: white;
+}
+.instrument-workspace .history-header h1,
+.instrument-workspace .workspace-page:has(> .vocabulary-panel) > h1 {
+  font-size: clamp(1.75rem, 3.8vw, 2.2rem);
+  color: white;
+  letter-spacing: -0.035em;
+}
+.instrument-workspace .workspace-page:has(> .vocabulary-panel) > h1 {
+  padding-bottom: 0.45rem;
+}
+.vocabulary-panel .vocabulary-description {
+  background: var(--panel-navy);
+  color: var(--panel-light);
+  max-width: none;
+  padding: 0 var(--panel-gutter) 1.4rem;
+  font-size: 0.95rem;
+  text-wrap: pretty;
+}
+.vocabulary-panel :is(.vocabulary-editor, .vocabulary-saved),
+.history-page :is(.history-controls, .history-list) {
+  margin-inline: var(--panel-gutter);
+}
+.vocabulary-panel .vocabulary-editor label,
+.vocabulary-panel .vocabulary-saved h2,
+.history-controls .history-control-row strong {
+  font-size: 1.05rem;
+  letter-spacing: -0.015em;
+  font-weight: 650;
+}
+.vocabulary-panel .vocabulary-field-row input {
+  border-radius: 0.45rem;
+}
+.vocabulary-panel .vocabulary-field-row button {
+  min-width: 5.5rem;
+  color: var(--instrument-action-text);
+  font-weight: 650;
+}
+.vocabulary-panel .vocabulary-list,
+.vocabulary-panel .vocabulary-empty,
+.history-page .history-list,
+.history-page .history-controls {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--instrument-line);
+}
+.vocabulary-panel .vocabulary-list li {
+  padding-inline: 0;
+}
+.history-list .history-state:not(.history-recovery),
+.vocabulary-panel .vocabulary-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.75rem;
+  padding: 2rem 1rem;
+}
+.history-state svg,
+.vocabulary-empty svg,
+.history-page .history-copy-status {
+  color: var(--instrument-accent);
+}
+.history-toolbar .history-toolbar-button {
+  color: var(--panel-light);
+  background: transparent;
+  border: 1px solid #6d8a99;
+  border-radius: 0.45rem;
+  font-size: 0.875rem;
+}
+.history-toolbar .history-toolbar-button:first-child {
+  background: var(--panel-mint);
+  border-color: transparent;
+  color: var(--panel-navy);
+  font-weight: 650;
+}
+.history-toolbar .history-toolbar-button:hover {
+  color: var(--panel-navy);
+  background: white;
+}
+.history-page .history-controls {
+  border-top: none;
+}
+.history-controls .history-control-row {
+  padding: 1rem 0;
+}
+.history-controls .history-control-row > div:first-child {
+  flex: 1 1 19rem;
+}
+.history-controls .history-control-row p {
+  max-width: 62ch;
+  margin-top: 0.15rem;
+}
+.history-page .history-record {
+  padding-inline: 0;
+}
+.history-page .history-copy-status {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.history-copy-status:empty {
+  position: absolute;
+}
+.history-record-header .history-icon-button:last-child {
+  color: var(--color-error);
+}
+.history-record-header .history-icon-button:last-child:hover {
+  background: var(--color-error-wash);
+}
+.history-page .history-player {
+  max-width: 100%;
+  background: var(--instrument-surface);
+}
+
+/* The preference navigation remains fixed while the right pane scrolls. */
+.instrument-workspace .workspace-subnav {
+  padding: 1rem 0.6rem;
+  gap: 0.25rem;
+  background: var(--panel-navy);
+  border-inline-end: 0;
+}
+.instrument-workspace .workspace-subnav .workspace-link {
+  min-height: 2.65rem;
+  background: transparent;
+  border-radius: 0;
+  color: var(--panel-light);
+  border-inline-start: 3px solid transparent;
+  padding-inline: 0.75rem;
+  font-size: 0.92rem;
+}
+.instrument-workspace .workspace-subnav .workspace-link:hover {
+  background: #1c4050;
+  color: white;
+}
+.instrument-workspace .workspace-subnav .workspace-link[aria-current] {
+  background: #214653;
+  border-color: currentColor;
+  color: var(--panel-mint);
+}
+.instrument-workspace :is(.workspace-subnav, .history-header) :focus-visible,
+.instrument-dialog .instrument-dialog-header button:focus-visible {
+  outline-color: var(--panel-mint);
+}
+.instrument-workspace
+  :is(.preference-content, .preference-page:not(.history-page), .voice-models) {
+  padding-inline: clamp(0.25rem, 1.6vw, 1.5rem);
+  padding-block-start: 0.5rem;
+}
+.instrument-workspace
+  :is(.preference-content, .preference-page:not(.history-page), .voice-models)
+  h1 {
+  font-size: clamp(1.6rem, 3.5vw, 2.1rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.instrument-workspace .settings-group-heading h2 {
+  color: var(--instrument-accent);
+  font-size: 1rem;
+}
+.instrument-workspace .settings-group-panel {
+  background: transparent;
+  border-radius: 0;
+  border-width: 1px 0;
+}
+.instrument-workspace .settings-group-panel .setting-row {
+  padding: 1rem 0;
+}
+.instrument-workspace .setting-row h3 {
+  color: var(--instrument-text);
+  font-size: 0.98rem;
+  letter-spacing: -0.015em;
+}
+.instrument-workspace .setting-row h3 + p {
+  font-size: 0.875rem;
+  line-height: 1.48;
+}
+.instrument-workspace .setting-dropdown-trigger,
+.instrument-workspace .setting-dropdown-menu {
+  background: var(--instrument-surface);
+  border: 1px solid var(--instrument-line);
+  border-radius: 0.45rem;
+}
+.instrument-workspace .setting-dropdown-trigger {
+  min-height: 2.3rem;
+}
+.voice-models > div:first-child {
+  padding-inline: 0;
+  flex-wrap: wrap;
+}
+:is(.voice-models, .setup-model-surface) .rounded-panel {
+  border-radius: 0.55rem;
+  background: var(--instrument-surface);
+}
+:is(.voice-models, .setup-model-surface, .setup-migration-list)
+  [role="radio"][aria-checked="true"] {
+  background: var(--instrument-accent-fill);
+  box-shadow: inset 0 0 0 1px var(--instrument-accent);
+}
+.instrument-workspace button.bg-background-ui:not(:disabled) {
+  color: var(--instrument-action-text);
+}
+.instrument-workspace .peer[type="checkbox"]:checked + div::after {
+  background: var(--instrument-action-text);
+  border-color: transparent;
+}
+
+/* Setup uses a compact score of completed, current and remaining tasks. */
+.setup-workspace .setup-frame {
+  font-family: var(--workspace-font);
+  max-width: 56.25rem;
+}
+.setup-workspace .setup-header {
+  border: 0;
+}
+.setup-workspace .setup-header .setup-progress {
+  color: var(--panel-light);
+  background: var(--panel-navy);
+  padding: 0.85rem clamp(1rem, 4vw, 1.8rem);
+  gap: 1.25rem;
+  text-align: start;
+  font-size: 0.9rem;
+}
+.setup-workspace .setup-progress li {
+  gap: 0.55rem;
+}
+.setup-workspace .setup-progress li::after {
+  background: #6d8a99;
+}
+.setup-workspace .setup-progress li[aria-current] {
+  color: white;
+}
+.setup-workspace .setup-progress li[data-complete] {
+  color: var(--panel-mint);
+}
+.setup-workspace .setup-progress li:is([aria-current], [data-complete])::after {
+  background: var(--panel-mint);
+}
+.setup-workspace .setup-title {
+  font-size: clamp(1.6rem, 3.8vw, 2rem);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+}
+.setup-workspace
+  :is(
+    .setup-permissions,
+    .setup-summary,
+    .setup-language-picker,
+    .setup-download-card,
+    .setup-migration-list
+  ) {
+  border-radius: 0.5rem;
+  background: var(--instrument-surface);
+}
+.setup-workspace .setup-permission-icon {
+  color: var(--panel-mint);
+  background: var(--panel-navy);
+  border-radius: 50%;
+}
+.setup-workspace .setup-download-meter {
+  height: 0.5rem;
+  border: none;
+  border-radius: 0.3rem;
+  overflow: hidden;
+}
+.setup-workspace .setup-download-meter::-webkit-progress-bar {
+  background-color: var(--instrument-line);
+}
+.setup-workspace .setup-download-meter::-webkit-progress-value {
+  background-color: var(--instrument-accent);
+}
+.setup-workspace .setup-shortcut kbd {
+  background: var(--instrument-surface);
+  border-radius: 0.45rem;
+  padding: 0.3rem 0.6rem;
+  box-shadow: 0 1px 2px var(--instrument-line);
+  font-family: inherit;
+  font-weight: 650;
+}
+
+/* The dialog portal lives outside the workspace. */
+.instrument-dialog-backdrop {
+  background: rgb(5 21 31 / 54%);
+  backdrop-filter: none;
+}
+.instrument-dialog-backdrop .instrument-dialog {
+  border: none;
+  border-radius: 0.85rem;
+  box-shadow: 0 16px 55px rgb(4 20 30 / 23%);
+}
+.instrument-dialog .instrument-dialog-header {
+  padding: 1.3rem 1.4rem;
+  color: white;
+  background: var(--panel-navy);
+  border: none;
+}
+.instrument-dialog .instrument-dialog-header h2 {
+  letter-spacing: -0.02em;
+  font-size: 1.25rem;
+}
+.instrument-dialog .instrument-dialog-mark {
+  background: transparent;
+  border: none;
+  width: 1.4rem;
+  color: #ffb3ae;
+}
+.instrument-dialog .instrument-dialog-close {
+  color: var(--panel-light);
+}
+.instrument-dialog .instrument-dialog-close:hover {
+  background: #214653;
+  color: white;
+}
+.instrument-dialog .instrument-dialog-actions {
+  background: var(--instrument-panel);
+}
+.instrument-dialog .instrument-dialog-actions button {
+  font-weight: 600;
+  border-radius: 0.45rem;
+}
+div[data-notices] {
+  border-radius: 0.65rem;
+  background: var(--instrument-surface);
+  color: var(--instrument-muted);
+  font-size: 0.875rem;
+  box-shadow: 0 8px 32px rgb(8 30 41 / 16%);
+}
+div[data-notices] > div {
+  padding: 1rem;
+}
+div[data-notices] button[aria-label] {
+  min-width: 2rem;
+  min-height: 2rem;
+  display: grid;
+  place-items: center;
+}
+.voice-file-drop {
+  background: var(--panel-navy);
+  color: white;
+  padding: 1.5rem;
+}
+.voice-file-drop > div {
+  border-color: var(--panel-mint);
+  gap: 0.75rem;
+}
+.voice-file-drop p:first-of-type {
+  font-size: 1.85rem;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+.voice-file-drop p:last-child {
+  color: var(--panel-light);
+  font-size: 1rem;
+}
+.instrument-workspace .peer[type="checkbox"]:not(:checked) + div.rounded-full {
+  background-color: #697d88;
+}
+.instrument-workspace .peer[type="checkbox"]:focus-visible + div.rounded-full {
+  outline: 2px solid var(--instrument-accent);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .instrument-workspace .peer[type="checkbox"] + div.rounded-full::after {
+    transition: none;
+  }
+}

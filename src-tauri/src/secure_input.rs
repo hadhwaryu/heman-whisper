@@ -4,7 +4,8 @@
 //! "Secure Keyboard Entry", a stuck `loginwindow`), CGEventTaps stop receiving
 //! KeyDown/KeyUp events while FlagsChanged still flows. The handy-keys
 //! implementation is tap-based, so keyed shortcuts (e.g. Option+Space) die
-//! silently while modifier-only shortcuts keep working. See issue #1578.
+//! silently. Modifier-only dictation pauses because typing is indistinguishable
+//! from pressing a bare modifier. See issue #1578.
 //!
 //! This module:
 //! - polls `IsSecureEventInputEnabled()` and tracks state transitions
@@ -12,7 +13,7 @@
 //!   API; the IORegistry PID is frequently wrong or absent)
 //! - while secure input is sustained, shadow-registers vulnerable *keyed*
 //!   bindings through the Carbon-backed Tauri global-shortcut path, which is
-//!   not affected by secure input (modifier-only bindings need no fallback)
+//!   not affected by secure input (modifier-only bindings cannot use Carbon)
 //! - dynamically shadows the Cancel binding while recording, so Escape and
 //!   other keyed cancellation shortcuts remain available under secure input
 //! - exposes a count-only keyboard diagnostic for the debug window. Only
@@ -394,7 +395,7 @@ mod imp {
 
     /// Desired fallback for one binding, computed without plugin calls.
     enum ShadowPlan {
-        /// Modifier-only or mouse-based; unaffected by secure input.
+        /// Non-dictation modifier or mouse binding, unaffected by secure input.
         Immune,
         /// Cannot be represented through Carbon.
         Uncovered,
@@ -415,6 +416,10 @@ mod imp {
         };
 
         match &hotkey.key {
+            None if crate::transcription_coordinator::is_transcribe_binding(id) => {
+                // Hidden letters would look indistinguishable from clean taps.
+                return ShadowPlan::Uncovered;
+            }
             None => {
                 debug!(
                     "SecureInput fallback: '{}' ('{}') is modifier-only — immune, no shadow needed",
