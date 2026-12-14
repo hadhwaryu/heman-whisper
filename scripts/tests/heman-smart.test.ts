@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 test("Smart requests cannot follow redirects or use a non-loopback transport", () => {
   const client = readFileSync("src-tauri/src/llm_client.rs", "utf8");
@@ -42,4 +42,15 @@ test("English shortcuts and overlay distinguish Light and Smart Cleanup", () => 
   expect(copy.overlaySmart).toBe("SMART");
   expect(copy.cleaning).toBe("Cleaning up…");
   expect(copy.refining).toBe("Refining…");
+});
+
+test("every live fallback notice identifies Light Cleanup", () => {
+  for (const locale of readdirSync("src/i18n/locales")) {
+    const { errors } = JSON.parse(
+      readFileSync(`src/i18n/locales/${locale}/translation.json`, "utf8"),
+    );
+    expect(errors.postProcessFailedTitle).toContain("Light");
+    expect(errors.postProcessFailed).toContain("Smart");
+    expect(errors.postProcessFailed).toContain("Light");
+  }
 });

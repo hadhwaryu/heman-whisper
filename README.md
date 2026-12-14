@@ -132,7 +132,7 @@ Smart can change emphasis or uncertainty. Choose Light when those details matter
 
 <p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Local recognition feeds Light or optional Smart cleanup. Both paths check the destination before pasting."></p>
 
-Smart Cleanup waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the original transcript goes through the same destination check.
+Smart Cleanup waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the Light Cleanup result goes through the same destination check.
 
 [Architecture](docs/architecture.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
 
