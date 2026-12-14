@@ -69,11 +69,13 @@ export function DictationStatus({
         role="group"
         aria-label={t("workspace:dictationShortcuts")}
         className="dictate-keybar"
+        data-preview={status === "missingModel"}
+        hidden={!shortcuts.length}
       >
         {shortcuts.map(({ mode, keys }) => (
           <span key={mode + keys}>
             {mode === "raw" ? t("workspace:raw") : t("workspace:smart")}{" "}
-            <kbd>{formatKeyCombination(keys, os)}</kbd>
+            {status === "ready" && <kbd>{formatKeyCombination(keys, os)}</kbd>}
           </span>
         ))}
       </div>

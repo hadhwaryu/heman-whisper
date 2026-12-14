@@ -455,7 +455,7 @@ body:has(.instrument-workspace),
 .dictate-readiness {
   display: grid;
   justify-items: center;
-  gap: 20px;
+  gap: 14px;
   font-size: clamp(1.6rem, 3vw, 2rem);
   font-weight: 650;
   line-height: 1.2;
@@ -468,48 +468,52 @@ body:has(.instrument-workspace),
 .dictate-readiness[data-ready="true"] svg {
   color: var(--instrument-success);
 }
-.dictate-hint,
-.dictate-device,
-.dictate-keybar {
-  color: var(--instrument-muted);
-}
 .dictate-hint {
+  color: var(--instrument-muted);
   font-size: 0.98rem;
+  text-wrap: balance;
 }
 .dictate-keybar {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, auto);
+  gap: 12px 18px;
+  max-width: 100%;
+  text-align: start;
+  color: var(--instrument-text);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.dictate-keybar[hidden] {
+  display: none;
+}
+.dictate-keybar[data-preview="true"]:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-items: center;
-  gap: 12px 28px;
+  color: var(--instrument-muted);
 }
-.dictate-keybar {
-  font-size: 0.9rem;
-}
-.dictate-keybar:not(:empty),
-.dictate-lead:not(:empty) {
+.dictate-keybar:not(:empty) {
   margin-top: 18px;
 }
+.dictate-lead:not(:empty) {
+  margin-top: 28px;
+}
 .dictate-keybar > span {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 10px;
 }
 .dictate-keybar kbd {
+  justify-self: start;
+  max-width: 100%;
   font: inherit;
   font-weight: 600;
-  color: var(--instrument-text);
   background: var(--instrument-surface);
   border: 1px solid var(--instrument-line);
   border-radius: 7px;
-  padding: 6px 11px;
-  box-shadow: 0 2px var(--instrument-line);
-}
-.dictate-device {
-  font-size: 0.82rem;
-  margin-top: 32px;
-  padding-top: 16px;
-  border-top: 1px solid var(--instrument-line);
+  padding: 5px 10px;
+  box-shadow: 0 1px 2px var(--instrument-line);
 }
 .preference-page {
   padding-top: 0.65rem;

@@ -14,6 +14,7 @@ import {
 } from "tauri-plugin-macos-permissions-api";
 import "./App.css";
 import SecureInputWarning from "./components/SecureInputWarning";
+import { isHistoryOff } from "./components/settings/history/HistoryControls";
 import Footer from "./components/footer";
 import { initializeMacInput } from "./components/onboarding/usePermissions";
 import { OnboardingFlow } from "./components/onboarding/OnboardingFlow";
@@ -408,7 +409,14 @@ function App() {
           </div>
         </main>
         {/* Fixed footer at bottom */}
-        <Footer onShowHistory={showHistory} />
+        <Footer
+          onShowHistory={showHistory}
+          historyStatus={
+            currentSection === "dictate" && settings && isHistoryOff(settings)
+              ? t("workspace:historyOff")
+              : null
+          }
+        />
         <FileDropOverlay onDropped={showHistory} />
       </div>
     );

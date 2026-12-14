@@ -79,6 +79,7 @@ async function mockDesktop(
                   audio_feedback:
                     localStorage.getItem("test-audio-feedback") === "true",
                   onboarding_completed: onboardingCompleted,
+                  history_paused: sessionStorage.getItem("paused") === "yes",
                   selected_model: installedModel ? model.id : "",
                   post_process_enabled: installedModel && mode !== "plain",
                   post_process_provider_id: "custom",
@@ -184,6 +185,7 @@ test("returning users open Dictate and can reach vocabulary and model setup", as
   await expect(
     page.getByRole("group", { name: "Dictation shortcuts" }),
   ).toContainText("Raw");
+  await expect(page.locator(".dictate-keybar kbd")).toHaveCount(0);
   await page.getByRole("button", { name: "Set up a model" }).click();
   await expect(
     page.getByRole("button", { name: "Models", exact: true }),
@@ -690,11 +692,15 @@ test("model check failure prioritizes retry and recovers", async ({ page }) => {
   await page.goto("/");
   const retry = page.getByRole("button", { name: "Try again" });
   await expect(retry).toBeVisible();
+  await expect(page.locator(".dictate-keybar kbd")).toHaveCount(0, {
+    timeout: 1000,
+  });
   await expect(
     page.getByRole("button", { name: "Focus transcript" }),
   ).toHaveCount(0);
   await page.evaluate(() => sessionStorage.removeItem("modelsOffline"));
   await retry.click();
+  await expect(page.locator(".dictate-keybar kbd")).toHaveCount(2);
   await expect(page.locator(".dictate-readiness")).toHaveText(
     "Ready to dictate",
   );
@@ -791,3 +797,49 @@ for (const returning of [false, true]) {
     },
   );
 }
+
+test("Dictate aligns shortcut rows even with long bindings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await mockDesktop(page, true, "linux", false, true);
+  await page.goto("/");
+  const keys = page.locator(".dictate-keybar kbd");
+  await expect(keys).toHaveCount(2);
+  const first = await keys.first().boundingBox();
+  const second = await keys.last().boundingBox();
+  expect(second!.x).toBeCloseTo(first!.x, 0);
+  expect(second!.y).toBeGreaterThan(first!.y + first!.height);
+  await keys
+    .last()
+    .evaluate(
+      (el) =>
+        (el.textContent =
+          "Control + Option + Shift + Command + ArrowDown".repeat(3)),
+    );
+  await expect(keys.last()).toBeInViewport({ ratio: 1 });
+  expect(
+    await keys.last().evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+});
+
+test("Dictate keeps history status in the footer without moving readiness", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "linux", false, true);
+  await page.goto("/");
+  const heading = page.getByText("Ready to dictate");
+  await expect(heading).toBeVisible();
+  const before = await heading.boundingBox();
+  await page.evaluate(() => sessionStorage.setItem("paused", "yes"));
+  await page.reload();
+  await expect(page.getByText("History off", { exact: true })).toBeVisible();
+  expect(
+    await page.getByRole("contentinfo").getByText("History off").count(),
+  ).toBe(1);
+  expect((await heading.boundingBox())!.y).toBeCloseTo(before!.y, 0);
+  await page
+    .getByRole("button", { name: "Vocabulary", exact: true })
+    .click({ timeout: 1500 });
+  await expect(page.getByText("History off", { exact: true })).toHaveCount(0);
+});
