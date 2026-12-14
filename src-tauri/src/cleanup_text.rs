@@ -112,7 +112,7 @@ fn weekday(word: &str) -> bool {
 // Resolve only unambiguous replacement pairs before the model runs. This
 // leaves the downstream negation check strict, even for standalone "no".
 pub(crate) fn resolve_correction(text: &str) -> String {
-    if text.contains(['?', '？', '؟']) {
+    if text.contains(['?', '？', '؟', '\n', '\r']) {
         return text.into();
     }
     let mut offset = 0;
@@ -126,9 +126,11 @@ pub(crate) fn resolve_correction(text: &str) -> String {
         })
         .collect();
     for span in words.windows(4) {
-        if weekday(span[0].1.trim_end_matches(','))
+        // Without the comma, “no Wednesday appointments” is a negation.
+        // Do not remove either weekday before validation in ambiguous prose.
+        if span[0].1.strip_suffix(',').is_some_and(weekday)
             && span[1].1.eq_ignore_ascii_case("actually")
-            && span[2].1.trim_end_matches(',').eq_ignore_ascii_case("no")
+            && span[2].1.eq_ignore_ascii_case("no,")
             && weekday(span[3].1.trim_end_matches([',', '.', '!']))
         {
             let start = span[0].0;
@@ -264,6 +266,10 @@ mod tests {
             "Tuesday, actually no, do not book it.",
             "Tuesday, actually no, Wednesday?",
             "Tuesday, actually no, Wednesdayish.",
+            "As of Tuesday, actually no Wednesday appointments are available.",
+            "As of Tuesday actually no Wednesday appointments are available.",
+            "Tuesday, actually no Medical appointments.",
+            "Tuesday, actually no,\nWednesday is available.",
         ] {
             assert_eq!(resolve_correction(unchanged), unchanged);
         }
