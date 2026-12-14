@@ -1,19 +1,27 @@
-# Heman Whisper
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
 <div align="center">
-  <img src="public/heman-whisper-green.png" width="104" alt="">
-  <p><strong>Dictate into your Mac apps. Keep your wording or let a local model clean it up.</strong></p>
-  <p><kbd>macOS · Apple Silicon</kbd> <kbd>Development build</kbd> <a href="LICENSE"><kbd>MIT License</kbd></a></p>
+  <p><strong>Dictate into your Mac apps with on-device transcription and optional cleanup.</strong></p>
   <p>
-    <a href="#dictation-preview">Preview</a> ·
-    <a href="#getting-started">Get started</a> ·
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-187553?style=flat-square" alt="License: MIT"></a>
+    <a href="docs/operations.md"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-334155?style=flat-square&amp;logo=apple&amp;logoColor=white" alt="macOS: Apple Silicon"></a>
+    <a href="src-tauri/Cargo.toml"><img src="https://img.shields.io/badge/Rust-AD4924?style=flat-square&amp;logo=rust&amp;logoColor=white" alt="Rust"></a>
+    <a href="src-tauri/tauri.conf.json"><img src="https://img.shields.io/badge/Tauri-2-086C83?style=flat-square&amp;logo=tauri&amp;logoColor=white" alt="Tauri 2"></a>
+    <a href="#roadmap"><img src="https://img.shields.io/badge/Status-In%20development-91570B?style=flat-square" alt="Status: In development"></a>
+  </p>
+  <p>
+    <a href="#getting-started"><strong>Build for macOS</strong></a> ·
+    <a href="#dictation-preview">Raw vs. Smart</a> ·
     <a href="#privacy-and-permissions">Privacy</a> ·
     <a href="#troubleshooting">Troubleshooting</a> ·
     <a href="#contributing">Contribute</a>
   </p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dictate-dark.png">
+    <img src="docs/images/dictate-light.png" width="900" alt="The Dictate workspace with separate Smart and Raw shortcuts and an editable practice transcript">
+  </picture>
+  <p><em>Dictate workspace with synthetic text and custom shortcuts. <a href="site/assets/workspace.png">View the beta example</a>.</em></p>
 </div>
-
-Place the cursor in an editor, browser, or chat app and use a global shortcut to speak. Heman Whisper transcribes your speech locally and checks that the same field still has focus before pasting. After you download the models, you can use the local workflow without a cloud API key.
 
 **Public beta in preparation.** The source is available now. There is no public installer or automatic update channel yet. Choose **Watch → Custom → Releases** on GitHub or check [Releases](https://github.com/hadhwaryu/heman-whisper/releases).
 
@@ -21,9 +29,9 @@ Place the cursor in an editor, browser, or chat app and use a global shortcut to
 
 ## Dictation preview
 
-![Heman Whisper workspace with sample data](site/assets/workspace.png)
+Place the cursor in an editor, browser, or chat app and dictate. **Raw** keeps the recognizer’s wording. **Smart** cleans up the draft locally before pasting it back into the same field. After model setup, neither mode needs a cloud API key.
 
-A synthetic recording produced the following result with Whisper and Qwen3 4B on the same Mac.
+Here’s how Whisper and Qwen3 4B handled one synthetic recording on the same Mac.
 
 | Stage | Text |
 | --- | --- |
@@ -127,3 +135,11 @@ Heman Whisper builds on [Handy](https://github.com/cjpais/Handy) v0.10.3 by CJ P
 [MIT License](LICENSE) · Copyright © 2025 CJ Pais
 
 Downloaded models have their own license terms. Check those terms before redistributing model files.
+
+---
+
+<p align="center">
+  <a href="#getting-started">Build the app</a> ·
+  <a href="docs/operations.md">Developer notes</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
