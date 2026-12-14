@@ -101,6 +101,9 @@ function App() {
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep | null>(
     null,
   );
+  const [inputPending, setInputPending] = useState(
+    () => platform() === "macos",
+  );
   const [accessUnverified, setAccessUnverified] = useState(false);
   const [onboardingPreview, setOnboardingPreview] =
     useState<OnboardingPreviewStep | null>(null);
@@ -145,9 +148,12 @@ function App() {
               commands.initializeEnigo(),
               commands.initializeShortcuts(),
             ]);
-      inputReady.catch((e) => {
-        console.warn("Failed to initialize:", e);
-      });
+      inputReady
+        .catch((e) => {
+          if (platform() === "macos") setAccessUnverified(true);
+          console.warn("Failed to initialize:", e);
+        })
+        .finally(() => setInputPending(false));
       refreshAudioDevices();
       refreshOutputDevices();
     }
@@ -379,6 +385,7 @@ function App() {
                 <SecureInputWarning />
                 {currentSection === "dictate" ? (
                   <Dictate
+                    inputPending={inputPending}
                     accessUnverified={accessUnverified}
                     onReviewAccess={() => setOnboardingStep("permissions")}
                     onSetShortcut={() => setCurrentSection("shortcuts")}

@@ -56,12 +56,10 @@ export function PracticeTranscript({ ready }: { ready: boolean }) {
 
 export function DictationStatus({
   status,
-  raw,
-  smart,
+  shortcuts,
 }: {
   status: string;
-  raw?: string;
-  smart?: string;
+  shortcuts: { mode: "raw" | "smart"; keys: string }[];
 }) {
   const { t } = useTranslation();
   const os = useOsType();
@@ -120,16 +118,12 @@ export function DictationStatus({
         aria-label={t("workspace:dictationShortcuts")}
         className="dictate-keybar"
       >
-        {raw && (
-          <span>
-            {t("workspace:raw")} <kbd>{formatKeyCombination(raw, os)}</kbd>
+        {shortcuts.map(({ mode, keys }) => (
+          <span key={mode + keys}>
+            {mode === "raw" ? t("workspace:raw") : t("workspace:smart")}{" "}
+            <kbd>{formatKeyCombination(keys, os)}</kbd>
           </span>
-        )}
-        {smart && (
-          <span>
-            {t("workspace:smart")} <kbd>{formatKeyCombination(smart, os)}</kbd>
-          </span>
-        )}
+        ))}
       </div>
     </div>
   );

@@ -24,7 +24,7 @@ async function mockDesktop(
   showReleaseNotes = false,
   installedModel = false,
   interruptedDownload = false,
-  mode: "both" | "raw" | "smart" | "none" = "both",
+  mode: "both" | "raw" | "smart" | "none" | "primary" | "plain" = "both",
 ) {
   await page.addInitScript(
     ({
@@ -80,7 +80,7 @@ async function mockDesktop(
                     localStorage.getItem("test-audio-feedback") === "true",
                   onboarding_completed: onboardingCompleted,
                   selected_model: installedModel ? model.id : "",
-                  post_process_enabled: installedModel,
+                  post_process_enabled: installedModel && mode !== "plain",
                   post_process_provider_id: "custom",
                   post_process_providers: [
                     {
@@ -94,15 +94,18 @@ async function mockDesktop(
                   bindings: {
                     transcribe: {
                       current_binding:
-                        mode === "smart" || mode === "none"
+                        mode === "raw" || mode === "smart" || mode === "none"
                           ? ""
                           : "ctrl+shift+space",
                     },
-                    transcribe_with_post_process: {
+                    transcribe_raw: {
                       current_binding:
-                        mode === "raw" || mode === "none"
-                          ? ""
-                          : "ctrl+alt+space",
+                        mode === "raw" || mode === "both"
+                          ? "ctrl+alt+space"
+                          : "",
+                    },
+                    transcribe_with_post_process: {
+                      current_binding: mode !== "smart" ? "" : "ctrl+alt+space",
                     },
                   },
                   custom_words: [],
@@ -144,7 +147,15 @@ async function mockDesktop(
               case "plugin:macos-permissions|check_accessibility_permission":
                 if (sessionStorage.getItem("accessUnknown"))
                   throw new Error("Unavailable");
-                return false;
+                return sessionStorage.getItem("grant") === "yes";
+              case "initialize_enigo":
+                if (sessionStorage.getItem("delayInput")) {
+                  await new Promise<void>((resolve) => {
+                    (window as any).rejectInput = resolve;
+                  });
+                  throw "Input unavailable";
+                }
+                return null;
               default:
                 return [];
             }
@@ -551,7 +562,14 @@ test("preference selection has a visible current marker", async ({ page }) => {
   ).toHaveCSS("border-inline-start-width", "3px", { timeout: 1200 });
 });
 
-for (const mode of ["both", "raw", "smart", "none"] as const) {
+for (const mode of [
+  "both",
+  "raw",
+  "smart",
+  "none",
+  "primary",
+  "plain",
+] as const) {
   test("Dictate reflects configured shortcuts: " + mode, async ({ page }) => {
     await mockDesktop(page, true, "linux", false, true, false, mode);
     await page.goto("/");
@@ -563,6 +581,10 @@ for (const mode of ["both", "raw", "smart", "none"] as const) {
     await expect(keys.locator("kbd")).toHaveCount(
       mode === "none" ? 0 : mode === "both" ? 2 : 1,
     );
+    if (mode === "primary" || mode === "both")
+      await expect(keys).toContainText("Smart");
+    if (mode === "plain" || mode === "both")
+      await expect(keys).toContainText("Raw");
     if (mode === "smart" || mode === "raw")
       await expect(keys).toContainText(new RegExp(mode, "i"));
   });
@@ -671,4 +693,26 @@ test("returning Mac user can grant access externally and input is ready before C
   await page.evaluate(() => (window as any).finishInput());
   await expect(next).toBeEnabled();
   await expect(page.locator("body")).toHaveAttribute("data-keys", "ready");
+});
+
+test("Mac input startup waits for readiness and recovers on retry", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => {
+    sessionStorage.setItem("grant", "yes");
+    sessionStorage.setItem("delayInput", "yes");
+  });
+  await page.goto("/");
+  await page.waitForFunction(() => !!(window as any).rejectInput);
+  await expect(page.getByText("Ready to dictate")).toHaveCount(0);
+  await page.evaluate(() => {
+    sessionStorage.removeItem("delayInput");
+    (window as any).rejectInput();
+  });
+  await page
+    .getByRole("button", { name: "Review access" })
+    .click({ timeout: 4000 });
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Ready to dictate")).toBeVisible();
 });

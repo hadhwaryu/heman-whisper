@@ -14,6 +14,10 @@ export function checkIdentity(details: string) {
   return team;
 }
 
+export function requirementArgs(requirement: string, candidate: string) {
+  return ["--verify", "-R=" + requirement, candidate];
+}
+
 function inspect(path: string) {
   execFileSync("/usr/bin/codesign", ["--verify", "--strict", "--deep", path]);
   const result = Bun.spawnSync([
@@ -39,12 +43,10 @@ if (import.meta.main) {
   if (existsSync(installed)) {
     const previous = inspect(installed);
     if (previous.team !== next.team) throw Error("Signing team changed");
-    execFileSync("/usr/bin/codesign", [
-      "--verify",
-      "-R",
-      previous.requirement,
-      candidate,
-    ]);
+    execFileSync(
+      "/usr/bin/codesign",
+      requirementArgs(previous.requirement, candidate),
+    );
   }
   execFileSync("/usr/sbin/spctl", ["--assess", "--type", "execute", candidate]);
   console.log(

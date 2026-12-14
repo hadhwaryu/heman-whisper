@@ -51,3 +51,12 @@ test("macOS overlay orders the panel without asking for key focus", () => {
     /#\[cfg\(not\(target_os = "macos"\)\)\]\s*let _ = overlay_window.show\(\)/,
   );
 });
+
+test("codesign receives the earlier designated requirement as a literal", async () => {
+  const { requirementArgs } = await import("../mac-update");
+  expect(requirementArgs("identifier app", "/tmp/Test.app")).toEqual([
+    "--verify",
+    "-R=identifier app",
+    "/tmp/Test.app",
+  ]);
+});

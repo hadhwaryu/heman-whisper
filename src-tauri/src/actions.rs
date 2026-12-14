@@ -566,16 +566,34 @@ fn starts_negative(clause: &str) -> bool {
 // Compare the people attached to explicit negatives, allowing grammar changes
 // such as "we wasn't" -> "we weren't" and expansion of contractions.
 fn negative_subjects(text: &str) -> Vec<String> {
-    text.split(CLAUSE_END)
-        .filter_map(|part| {
-            let (subject, rest) = part.trim().split_once(char::is_whitespace)?;
-            let subject = subject.to_ascii_lowercase();
-            (matches!(
+    let mut subjects = Vec::new();
+    for clause in text.split(CLAUSE_END) {
+        let mut words = clause.split_whitespace();
+        while let Some(word) = words.next() {
+            let subject = word
+                .trim_matches(|c: char| !c.is_alphanumeric())
+                .to_ascii_lowercase();
+            if matches!(
                 subject.as_str(),
                 "i" | "we" | "you" | "he" | "she" | "it" | "they"
-            ) && starts_negative(rest))
-            .then_some(subject)
-        })
+            ) {
+                let rest = words.clone().take(2).collect::<Vec<_>>().join(" ");
+                if starts_negative(&rest) {
+                    subjects.push(subject);
+                }
+            }
+        }
+    }
+    subjects
+}
+
+// Keep the noun from the acoustic number check, but allow was/were agreement.
+fn agreement_subjects(text: &str) -> Vec<String> {
+    let words = question_words(text);
+    words
+        .windows(3)
+        .filter(|w| w[0] == "the" && matches!(w[2].as_str(), "was" | "were"))
+        .map(|w| w[1].clone())
         .collect()
 }
 
@@ -635,6 +653,7 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     };
     if fragments(transcription) != fragments(&text)
         || negative_subjects(transcription) != negative_subjects(&text)
+        || agreement_subjects(transcription) != agreement_subjects(&text)
     {
         return PostProcessOutcome::Failed;
     }
@@ -1347,6 +1366,42 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cleanup_preserves_negatives_after_conjunctions() {
+        let speech = "We wasn't ready, so we didn't went to the meeting.";
+        for edit in [
+            "We weren't ready, so we went to the meeting.",
+            "We weren't ready, so they didn't go to the meeting.",
+        ] {
+            assert_eq!(
+                super::validated_cleanup(speech, edit.into()),
+                PostProcessOutcome::Failed
+            );
+        }
+        let safe = "We weren't ready, so we did not go to the meeting.";
+        assert_eq!(
+            super::validated_cleanup(speech, safe.into()),
+            PostProcessOutcome::Done(safe.into())
+        );
+    }
+
+    #[test]
+    fn cleanup_preserves_noun_number() {
+        let speech = "The tests was slow. Didn't finish.";
+        let singular = "The test was slow. Didn't finish.";
+        let plural = "The tests were slow. Didn't finish.";
+        for (input, edit) in [(speech, singular), (singular, plural)] {
+            assert_eq!(
+                super::validated_cleanup(input, edit.into()),
+                PostProcessOutcome::Failed
+            );
+        }
+        assert_eq!(
+            super::validated_cleanup(speech, plural.into()),
+            PostProcessOutcome::Done(plural.into())
+        );
+    }
+
     #[test]
     fn dictation_fix_keeps_explicit_subject_and_negation() {
         for edit in ["He didn't go.", "She went."] {
