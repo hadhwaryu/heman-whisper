@@ -13,3 +13,7 @@ The owner subsequently requested one PR to main for the README and diagram toget
 ## Inline diagrams
 
 Show the illustrated TextEdit steps and the Archify export inline. Verify both in Brave at phone and desktop widths, trace cleanup and History to actions.rs and retain the narrow flow as a separate link.
+
+## Shortcut flow on PR 37
+
+Use Archify workflow mode to show two entry points, a one-way Shift switch while recording and the Smart fallback to Light. Check the arrows against the Mac shortcut handler and live cleanup code, then inspect desktop and phone renders in Brave. The owner requested this update on the open PR.

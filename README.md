@@ -133,11 +133,13 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 ## How dictation works
 
+On a new Mac profile, tap **Option** for Light or **Command** for Smart. To switch from Light to Smart while recording, press **Shift** once. Finish with **Option**, the key you started with. This switch lasts for one recording.
+
 Both modes start with a **Light draft**. Local rules tidy punctuation and correct common English grammar. They leave explicitly detected non-English text unchanged. Smart passes that draft to Ollama for refinement.
 
 <p align="center"><picture>
   <source media="(max-width: 640px)" srcset="assets/diagrams/local-dictation.svg">
-  <img src="assets/diagrams/dictation-architecture.svg" width="847" alt="Light prepares a draft. Smart can refine it or keep the draft. A focus check blocks paste if you switch fields.">
+  <img src="assets/diagrams/dictation-architecture.svg" width="660" alt="Option starts Light. Command starts Smart. Shift switches an active Light recording to Smart. Both use a local Light draft. If Smart fails or times out, the draft still goes through the same focus check before paste.">
 </picture></p>
 
 <p align="center"><a href="assets/diagrams/dictation-architecture.svg">Open the Archify diagram</a> · <a href="assets/diagrams/local-dictation.svg">Phone-friendly flow</a></p>
