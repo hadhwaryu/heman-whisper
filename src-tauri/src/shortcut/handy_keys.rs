@@ -246,6 +246,8 @@ impl HandyKeysState {
         #[cfg(target_os = "macos")]
         let mut modifiers = super::modifier_shortcuts::ModifierShortcuts::default();
         #[cfg(target_os = "macos")]
+        let mut preview = None;
+        #[cfg(target_os = "macos")]
         let mut alias = DictationKeys::default();
         loop {
             while let Some(event) = manager.try_recv() {
@@ -295,6 +297,13 @@ impl HandyKeysState {
                 }
                 if let Some(action) = modifiers.tick(now, secure) {
                     modifiers.dispatch(&app, action, now);
+                }
+                // Drain the whole input batch first so a typing chord that
+                // arrived together never presents a standalone modifier.
+                let pending = modifiers.pending_preview();
+                if pending != preview {
+                    preview = pending;
+                    crate::overlay::preview_shortcut(&app, pending);
                 }
             }
             // Check for commands (non-blocking with timeout)

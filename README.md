@@ -86,7 +86,7 @@ Light keeps the spoken correction. Smart can apply it. Review dates, names and n
 
 </details>
 
-**Listening · Light** is green. **Listening · Smart** is purple. After you stop, the app shows **Cleaning up…** for Light or **Refining…** for Smart. Add recurring names in **Vocabulary** to give supported speech models hints in either mode.
+A green **LIGHT** or purple **SMART** badge appears first. Start speaking when **Listening** appears beside it. After you stop, the app shows **Cleaning up…** for Light or **Refining…** for Smart. Add recurring names in **Vocabulary** to give supported speech models hints in either mode.
 
 ### Optional Smart cleanup
 

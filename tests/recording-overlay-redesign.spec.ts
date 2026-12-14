@@ -86,10 +86,10 @@ test("compact overlay reflects microphone, processing, and error phases", async 
   await page.setViewportSize({ width: 266, height: 50 });
   await openOverlay(page);
   await showOverlay(page, "recording");
-  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+  await expect(page.getByRole("status")).toHaveText("LIGHT");
 
   await emit(page, "recording-ready");
-  await expect(page.getByRole("status")).toHaveText("Listening · Light");
+  await expect(page.getByRole("status")).toHaveText("LIGHT Listening");
   await emit(page, "mic-level", Array(16).fill(1));
   await expect(page.locator(".swave i").first()).not.toHaveCSS("height", "3px");
   await expect(page.locator(".scard")).toBeInViewport();
@@ -131,7 +131,7 @@ test("live overlay retains the transcript when finishing", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 120 });
   await openOverlay(page);
   await showOverlay(page, "streaming");
-  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+  await expect(page.getByRole("status")).toHaveText("LIGHT");
   await emit(page, "recording-ready");
   await emit(page, "stream-text-event", {
     committed: "The kitchen timer",
@@ -157,14 +157,14 @@ test("the overlay responds before settings resolve and identifies Smart Cleanup"
   await page.setViewportSize({ width: 266, height: 50 });
   await openOverlay(page, true);
   await showOverlay(page, "recording");
-  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+  await expect(page.getByRole("status")).toHaveText("LIGHT");
 
   await showOverlay(page, "recording", true);
-  await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+  await expect(page.getByRole("status")).toHaveText("SMART");
   await expect(page.locator(".stimer")).toHaveCount(0);
 
   await emit(page, "recording-ready");
-  await expect(page.getByRole("status")).toHaveText("Listening · Smart");
+  await expect(page.getByRole("status")).toHaveText("SMART Listening");
   const aiBackground = await page
     .locator(".scard")
     .evaluate((card) => getComputedStyle(card).backgroundColor);
@@ -172,7 +172,7 @@ test("the overlay responds before settings resolve and identifies Smart Cleanup"
 
   await showOverlay(page, "recording", false);
   await emit(page, "recording-ready");
-  await expect(page.getByRole("status")).toHaveText("Listening · Light");
+  await expect(page.getByRole("status")).toHaveText("LIGHT Listening");
   await expect(page.locator(".scard")).not.toHaveCSS(
     "background-color",
     aiBackground,
@@ -238,8 +238,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       "none",
     );
     await emit(page, "recording-ready");
-    await expect(page.getByRole("status")).toHaveText("Listening · Smart");
+    await expect(page.getByRole("status")).toHaveText("SMART Listening");
     const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+    const badge = page.locator(".smode");
+    await expect(badge).toHaveText("SMART");
+    await expect(badge).toHaveCSS("font-weight", "800");
+    await expect(badge).toBeInViewport({ ratio: 1 });
     const bounds = await cancel.boundingBox();
     expect(bounds?.width).toBeGreaterThanOrEqual(32);
     expect(bounds?.height).toBeGreaterThanOrEqual(32);
@@ -289,7 +293,7 @@ for (const state of ["recording", "streaming"]) {
     await emit(page, "hide-overlay");
     await expect(page.getByRole("status")).toHaveCount(0);
     await showOverlay(page, state);
-    await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+    await expect(page.getByRole("status")).toHaveText("LIGHT");
   });
 
   test(`${state} upgrades to Smart without restarting the timer`, async ({
@@ -301,13 +305,13 @@ for (const state of ["recording", "streaming"]) {
     await showOverlay(page, state);
     await emit(page, "recording-ready");
     await page.clock.runFor(1300);
-    await expect(page.getByRole("status")).toHaveText("Listening · Light");
+    await expect(page.getByRole("status")).toHaveText("LIGHT Listening");
     const wave = page.locator(".swave i").first();
     const green = await wave.evaluate(
       (el) => getComputedStyle(el).backgroundColor,
     );
     await emit(page, "upgrade-cleanup", true);
-    await expect(page.getByRole("status")).toHaveText("Listening · Smart");
+    await expect(page.getByRole("status")).toHaveText("SMART Listening");
     await expect(page.getByRole("timer")).toHaveText("00:01.3");
     await expect(wave).not.toHaveCSS("background-color", green);
     if (state === "streaming") {
@@ -322,6 +326,37 @@ for (const state of ["recording", "streaming"]) {
     await expect(page.getByRole("status")).toHaveText("Refining…");
     await showOverlay(page, state);
     await emit(page, "recording-ready");
-    await expect(page.getByRole("status")).toHaveText("Listening · Light");
+    await expect(page.getByRole("status")).toHaveText("LIGHT Listening");
   });
+}
+
+for (const smart of [false, true]) {
+  for (const state of ["recording", "streaming"] as const) {
+    test(`${state} keeps ${smart ? "Smart" : "Light"} still across microphone startup`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({
+        width: state === "recording" ? 266 : 400,
+        height: 120,
+      });
+      await openOverlay(page);
+      await showOverlay(page, "recording", smart);
+      const mode = smart ? "SMART" : "LIGHT";
+      const positions = () =>
+        page.locator(".smode, .swave, .sx").evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { x, y } = node.getBoundingClientRect();
+            return [x, y];
+          }),
+        );
+      const before = await positions();
+      expect(before).toHaveLength(3);
+      await expect(page.getByRole("status")).toHaveText(mode);
+      await showOverlay(page, state, smart);
+      await expect(page.getByRole("timer")).toHaveCount(0);
+      await emit(page, "recording-ready");
+      await expect(page.getByRole("status")).toHaveText(mode + " Listening");
+      expect(await positions()).toEqual(before);
+    });
+  }
 }

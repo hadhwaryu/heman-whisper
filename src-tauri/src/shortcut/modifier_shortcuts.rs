@@ -36,6 +36,9 @@ struct Gesture {
 pub(super) struct ModifierShortcuts {
     bindings: HashMap<&'static str, (Modifiers, String)>,
     gesture: Option<Gesture>,
+    // Preserve the preview across the coordinator handoff. The overlay
+    // generation protects actual capture. Expire if start was rejected.
+    preview_handoff: Option<(bool, Instant)>,
     light_registered: bool,
     // A typing chord owns its modifiers until release, even after key-up.
     typing_chord: bool,
@@ -141,6 +144,7 @@ impl ModifierShortcuts {
     // Secure Event Input hides ordinary keys. A visible Option edge may be
     // part of typing, so quarantine the entire chord through its last release.
     fn interrupt(&mut self) -> Option<Action> {
+        self.preview_handoff = None;
         self.typing_chord = false;
         let gesture = self.gesture.take()?;
         gesture
@@ -166,13 +170,26 @@ impl ModifierShortcuts {
             self.wait_for_release |= self.gesture.is_some() || self.typing_chord;
             return self.interrupt();
         }
+        if self.preview_handoff.is_some_and(|(_, until)| now >= until) {
+            self.preview_handoff = None;
+        }
         self.flush(now)
+    }
+
+    // Visual acknowledgement only. Audio still waits for a confirmed gesture.
+    pub(super) fn pending_preview(&self) -> Option<bool> {
+        self.gesture
+            .as_ref()
+            .filter(|g| !g.started && g.hold_after.is_some())
+            .map(|g| g.id == SMART)
+            .or_else(|| self.preview_handoff.map(|(smart, _)| smart))
     }
 
     fn flush(&mut self, now: Instant) -> Option<Action> {
         let gesture = self.gesture.as_mut()?;
         if !gesture.started && now.duration_since(gesture.pressed) >= gesture.hold_after? {
             gesture.started = true;
+            self.preview_handoff = Some((gesture.id == SMART, now + Duration::from_secs(1)));
             return Some(Action::Down(gesture.id, gesture.pressed));
         }
         None
@@ -204,10 +221,14 @@ impl ModifierShortcuts {
             return Some(if g.started {
                 Action::Up(g.id)
             } else {
+                if g.hold_after.is_some() {
+                    self.preview_handoff = Some((g.id == SMART, now + Duration::from_secs(1)));
+                }
                 Action::Tap(g.id, g.pressed)
             });
         }
 
+        self.preview_handoff = None;
         if self.gesture.as_ref().is_some_and(|g| g.started) {
             let smart_chord = event.key.is_none()
                 && self.gesture.as_ref().is_some_and(|g| g.id == LIGHT)
@@ -606,6 +627,53 @@ mod tests {
                 Some(Action::Tap(LIGHT, at))
             );
         }
+    }
+
+    #[test]
+    fn preview_survives_confirmed_tap_and_hold_until_capture_or_timeout() {
+        for hold in [false, true] {
+            let mut keys = defaults();
+            let at = Instant::now();
+            keys.observe(event(M::OPT_LEFT, M::OPT_LEFT, true), at, false);
+            keys.arm(
+                ShortcutActivation::HoldOrToggle,
+                Duration::from_millis(300),
+                false,
+                None,
+            );
+            let now = at + Duration::from_millis(if hold { 300 } else { 60 });
+            let action = if hold {
+                keys.tick(now, false)
+            } else {
+                keys.observe(event(M::empty(), M::OPT_LEFT, false), now, false)
+            };
+            assert!(matches!(action, Some(Action::Tap(..) | Action::Down(..))));
+            assert_eq!(keys.pending_preview(), Some(false));
+            keys.tick(now + Duration::from_secs(2), false);
+            assert_eq!(keys.pending_preview(), None);
+        }
+    }
+
+    #[test]
+    fn pending_preview_tracks_mode_without_starting_capture() {
+        let now = Instant::now();
+        let mut keys = defaults();
+        for (mods, changed, smart) in [
+            (M::OPT_LEFT, M::OPT_LEFT, false),
+            (M::OPT_LEFT | M::SHIFT_LEFT, M::SHIFT_LEFT, true),
+        ] {
+            assert_eq!(keys.observe(event(mods, changed, true), now, false), None);
+            keys.arm(
+                ShortcutActivation::HoldOrToggle,
+                Duration::from_millis(300),
+                false,
+                None,
+            );
+            assert_eq!(keys.pending_preview(), Some(smart));
+            assert_eq!(keys.tick(now, false), None);
+        }
+        assert_eq!(keys.tick(now, true), None);
+        assert_eq!(keys.pending_preview(), None);
     }
 
     fn defaults() -> ModifierShortcuts {

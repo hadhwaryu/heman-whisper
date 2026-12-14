@@ -359,12 +359,11 @@ const RecordingOverlay: React.FC = () => {
   const listeningRow = (
     <div className="sbase slistening">
       <span className="swork-label" role="status">
-        {t(
-          captureReady
-            ? smart
-              ? "workspace:overlaySmart"
-              : "workspace:overlayLight"
-            : "workspace:overlayConnecting",
+        <span className="smode">
+          {t(smart ? "workspace:overlaySmart" : "workspace:overlayLight")}
+        </span>{" "}
+        {captureReady && (
+          <span className="sready">{t("workspace:overlayListening")}</span>
         )}
       </span>
       {waveform}

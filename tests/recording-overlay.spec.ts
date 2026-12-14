@@ -85,14 +85,14 @@ for (const state of ["recording", "streaming"] as const) {
     });
     await openOverlay(page);
     await emit(page, "show-overlay", { state, withAi: true, position: "top" });
-    await expect(page.getByRole("status")).toHaveText("Opening microphone…");
+    await expect(page.getByRole("status")).toHaveText("SMART");
     await expect(page.locator(".scard")).toBeVisible();
     await expect(page.locator(".ov-stage")).toHaveClass(/\btop\b/);
     await expect(page.locator(".stimer")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Cancel" })).toBeDisabled();
 
     await emit(page, "recording-ready");
-    await expect(page.getByRole("status")).toHaveText("Listening · Smart");
+    await expect(page.getByRole("status")).toHaveText("SMART Listening");
     await expect(page.locator(".scard")).toHaveCSS("opacity", "1");
     await expect(page.locator(".stimer")).toHaveText(/^00:00\.\d$/);
     const cancel = page.getByRole("button", { name: "Cancel" });
@@ -117,7 +117,7 @@ for (const state of ["recording", "streaming"] as const) {
       position: "bottom",
     });
     await emit(page, "recording-ready");
-    await expect(page.getByRole("status")).toHaveText("Listening · Light");
+    await expect(page.getByRole("status")).toHaveText("LIGHT Listening");
     await expect(page.locator(".scard")).not.toHaveCSS(
       "background-image",
       aiBackground,
