@@ -1,6 +1,6 @@
 # Build Heman Whisper on Apple Silicon
 
-This guide targets local development on an Apple Silicon Mac. Intel Macs, Windows and Linux are outside this beta. For the original cross-platform project, see [Handy](https://github.com/cjpais/Handy).
+This guide targets local development on an Apple Silicon Mac. Intel Macs, Windows and Linux are outside this beta.
 
 ## Prerequisites
 
@@ -54,3 +54,11 @@ bun run test:playwright
 ```
 
 The browser suite uses a simulated desktop bridge. For native changes, follow the [first dictation check](README.md#try-your-first-dictation) with synthetic content. Development builds may share local settings with an installed app. Use a separate test account for clean setup, permissions and retention checks.
+
+## Secure Input
+
+If shortcuts stop responding, leave the password field or finish the secure prompt. Retry in a normal text field. If the warning persists, quit and reopen the app holding Secure Input.
+
+## Linux shortcuts and paste
+
+Linux is outside the supported Mac beta. If you are testing a source build, check that the desktop has not already assigned your shortcut. On Wayland, use your desktop’s global shortcut settings to run `heman-whisper --toggle-transcription`. If automatic paste fails, use **Copy Last Transcript** in the tray menu and paste manually.

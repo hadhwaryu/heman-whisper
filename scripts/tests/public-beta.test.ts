@@ -14,7 +14,7 @@ test("require the app identity, expected signing team and hardened runtime", () 
   for (const invalid of [
     "",
     details.replace("Developer ID Application", "Local"),
-    details.replace("hemanwhisper", "handy"),
+    details.replace("hemanwhisper", "differentapp"),
     details.replace("runtime", "none"),
     details.replace("TeamIdentifier=A", "TeamIdentifier=B"),
   ]) {
