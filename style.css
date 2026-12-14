@@ -1,0 +1,283 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #152f28;
+  --green: #116449;
+  --line: #cbd6cc;
+  --paper: #faf9f3;
+  --mint: #c4f5b9;
+  --muted: #486159;
+}
+body {
+  margin: 0 auto;
+  width: min(90%, 1160px);
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    17px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    Arial,
+    sans-serif;
+}
+a {
+  color: inherit;
+  text-underline-offset: 5px;
+}
+a:hover,
+button:hover {
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 3px solid #ae5411;
+  outline-offset: 4px;
+}
+header,
+footer,
+.brand,
+nav,
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header,
+footer {
+  padding: 24px 0;
+  font-weight: 600;
+}
+.brand,
+nav a,
+.cta {
+  text-decoration: none;
+}
+.brand {
+  letter-spacing: -0.04em;
+  font-size: 21px;
+}
+nav {
+  gap: 32px;
+  font-size: 15px;
+}
+section {
+  padding: 72px 0;
+  border-top: 1px solid var(--line);
+}
+.hero,
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6%;
+}
+small {
+  display: block;
+  font:
+    600 13px/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--green);
+}
+h1,
+h2 {
+  font:
+    normal clamp(56px, 7.1vw, 94px) / 0.99 Georgia,
+    serif;
+  letter-spacing: -0.06em;
+  margin: 24px 0;
+}
+em {
+  color: var(--green);
+}
+h2 {
+  font-size: clamp(38px, 5vw, 60px);
+  margin: 0 0 40px;
+}
+p,
+li {
+  color: var(--muted);
+}
+.hero > div:first-child p,
+#beta p {
+  font-size: 20px;
+  max-width: 45ch;
+  margin: 24px 0 32px;
+}
+.cta,
+.source {
+  display: inline-block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.cta {
+  background: var(--green);
+  color: white;
+  padding: 15px 22px;
+  border-radius: 10px;
+  margin-right: 20px;
+}
+.cta:hover {
+  background: var(--ink);
+}
+.source {
+  padding: 14px 0;
+}
+.demo {
+  padding: 28px 32px 12px;
+  background: var(--ink);
+  color: white;
+  border-radius: 24px;
+}
+.bar {
+  font-weight: 600;
+  font-size: 16px;
+}
+.bar > span {
+  font-size: 14px;
+  color: #cee0d6;
+  font-weight: 400;
+}
+svg {
+  color: var(--mint);
+  display: block;
+  margin: 12px 0;
+  width: 100%;
+}
+.paper {
+  background: white;
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 28px;
+}
+.paper p,
+output {
+  display: block;
+  font-size: clamp(20px, 1.8vw, 25px);
+  line-height: 1.32;
+  letter-spacing: -0.025em;
+  margin: 8px 0 0;
+  min-height: 2.65em;
+}
+.paper p,
+.paper small:first-child {
+  color: #64726e;
+}
+output {
+  font-weight: 550;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 20px 0;
+}
+button {
+  border: 0;
+  background: transparent;
+  color: var(--mint);
+  font: inherit;
+  padding: 16px 0;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline-color: white;
+}
+.split {
+  grid-template-columns: 1.65fr 1fr;
+}
+.split img {
+  width: 100%;
+  border-radius: 12px;
+  box-shadow: 0 12px 36px #142e261a;
+}
+ol {
+  margin: 0;
+  padding-left: 24px;
+}
+li {
+  padding-left: 8px;
+}
+li + li {
+  margin-top: 24px;
+}
+strong {
+  display: block;
+  color: var(--ink);
+  font-size: 20px;
+}
+details {
+  border-top: 1px solid var(--line);
+}
+summary {
+  font-weight: 600;
+  cursor: pointer;
+  padding: 20px 0;
+}
+details p {
+  max-width: 68ch;
+  margin: 0 0 24px;
+}
+#beta {
+  text-align: center;
+  background: #e1efdc;
+  border: 0;
+  border-radius: 20px;
+  padding-inline: 20px;
+}
+#beta h2 {
+  margin: 24px 0;
+}
+#beta p {
+  margin-inline: auto;
+}
+@media (max-width: 970px) {
+  .hero,
+  .split {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  section {
+    padding: 44px 0;
+  }
+  h1 {
+    font-size: clamp(48px, 11vw, 84px);
+  }
+  .demo {
+    max-width: 640px;
+  }
+}
+@media (max-width: 600px) {
+  header {
+    flex-direction: column;
+    padding: 16px 0;
+  }
+  .demo,
+  .paper {
+    padding: 18px;
+  }
+  .demo {
+    padding-bottom: 4px;
+  }
+  .bar,
+  .bar > span {
+    font-size: 13px;
+  }
+  .bar:last-child > span {
+    max-width: 48%;
+  }
+  .hero > div:first-child p,
+  #beta p {
+    font-size: 18px;
+  }
+  .paper p,
+  output {
+    min-height: 4em;
+  }
+  h2 {
+    margin-bottom: 24px;
+  }
+  footer {
+    font-size: 14px;
+  }
+}
