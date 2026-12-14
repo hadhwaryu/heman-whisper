@@ -33,6 +33,16 @@ class Policy(unittest.TestCase):
     def test_wrong_product(self):
         for value in (self.before,self.after):value['identifier']='other'
         self.assertFalse(self.result()['configuration_only_label'])
+    def test_invalid_valid_shape(self):
+        raw=enc(self.before)
+        for bad,reason in [
+            (b'{"productName":"ignored",'+raw[1:], 'duplicate configuration key'),
+            (b'{"extra":NaN,'+raw[1:], 'unsupported numeric value'),
+            (raw+b' '*262144,'invalid configuration size'),
+        ]:
+            with self.assertRaisesRegex(ValueError,reason):
+                assess(bad,enc(self.after))
+
     def test_malformed(self):
         for bad in (b'{"a":1,"a":2}',b'{"a":NaN}',b'{}',b'x'*1000000,b'[]'):
             with self.assertRaises(ValueError):assess(bad,enc(self.after))
@@ -42,6 +52,19 @@ class Policy(unittest.TestCase):
         self.assertFalse(self.result()['configuration_only_label'])
 
 class Commits(unittest.TestCase):
+    def test_missing_object_offline(self):
+        from unittest.mock import patch
+        import subprocess
+        from policy import inspect
+        missing=subprocess.CalledProcessError(128, 'git')
+        with patch('policy.subprocess.run',side_effect=missing) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                inspect('a'*40,'b'*40)
+            run.assert_called_once()
+            env=run.call_args.kwargs.get('env',{})
+            self.assertEqual(env.get('GIT_ALLOW_PROTOCOL'),'')
+            self.assertEqual(env.get('GIT_NO_LAZY_FETCH'),'1')
+
     def test_git(self):
         from pathlib import Path
         from policy import inspect,CONFIG

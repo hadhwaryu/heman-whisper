@@ -1,5 +1,6 @@
 """Candidate policy for Heman Whisper. No signing, credentials or GitHub writes."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -57,9 +58,11 @@ def assess(before,after):
 def inspect(base,head):
     for oid in (base,head):
         require(re.fullmatch('[a-f0-9]{40}',oid),'full commit SHA required')
+    # Older Git versions ignore GIT_NO_LAZY_FETCH. Deny every transport too.
+    env=dict(os.environ, GIT_ALLOW_PROTOCOL='', GIT_NO_LAZY_FETCH='1')
     def git(*args):
         return subprocess.run(['/usr/bin/git','--no-replace-objects','--no-optional-locks',*args],
-                              stdout=subprocess.PIPE,check=True,timeout=15).stdout
+                              env=env,stdout=subprocess.PIPE,check=True,timeout=15).stdout
     require(git('merge-base',base,head).strip().decode()==base,'stale base')
     def config(commit):
         row=git('ls-tree',commit,'--',CONFIG)
