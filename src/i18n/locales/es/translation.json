@@ -337,21 +337,9 @@
         "notFound": "Atajo no encontrado",
         "pressKeys": "Presiona teclas...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "Atajo de dictado Raw",
-            "description": "Dicta una vez sin las correcciones de Smart. El modo guardado sigue seleccionado."
-          },
-          "transcribe": {
-            "name": "Atajo de transcripción",
-            "description": "El atajo de teclado para grabar y transcribir tu voz."
-          },
           "cancel": {
             "name": "Atajo de cancelar",
             "description": "El atajo de teclado para cancelar la grabación actual."
-          },
-          "transcribe_with_post_process": {
-            "name": "Tecla de post procesamiento",
-            "description": "Opcional: Una tecla de acceso rápido dedicada que siempre aplica post procesamiento con IA a tu transcripción."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "Micrófono en modo clamshell",
         "description": "Micrófono a usar cuando la tapa del portátil está cerrada"
       },
-      "postProcessingToggle": {
-        "label": "Post procesamiento",
-        "description": "Habilitar refinamiento de texto impulsado por IA después de la transcripción"
-      },
       "muteWhileRecording": {
         "label": "Silenciar durante la grabación",
         "description": "Silenciar el audio del sistema durante la grabación"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "Transcribiendo...",
-    "processing": "Procesando...",
     "loadingModel": "Cargando modelo..."
   },
   "secureInput": {

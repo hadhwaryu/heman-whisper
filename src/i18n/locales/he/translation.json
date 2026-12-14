@@ -337,21 +337,9 @@
         "notFound": "קיצור הדרך לא נמצא",
         "pressKeys": "לחץ על המקשים...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "קיצור דרך להכתבה גולמית",
-            "description": "הכתבה חד־פעמית ללא תיקוני Smart. המצב השמור נשאר מסומן."
-          },
-          "transcribe": {
-            "name": "קיצור מקשים לתמלול",
-            "description": "קיצור המקלדת להקלטה ולתמלול הקול שלך."
-          },
           "cancel": {
             "name": "קיצור מקשים לביטול",
             "description": "קיצור המקלדת לביטול ההקלטה הנוכחית."
-          },
-          "transcribe_with_post_process": {
-            "name": "קיצור לעיבוד משלים",
-            "description": "אופציונלי: קיצור מקשים ייעודי שתמיד מפעיל עיבוד AI על התמלול."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "מיקרופון במצב clamshell",
         "description": "המיקרופון שישמש כשהמחשב הנייד סגור"
       },
-      "postProcessingToggle": {
-        "label": "עיבוד משלים",
-        "description": "הפעל שיפור טקסט מבוסס AI אחרי התמלול"
-      },
       "muteWhileRecording": {
         "label": "השתק בזמן הקלטה",
         "description": "השתק את שמע המערכת בזמן הקלטה"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "מתמלל...",
-    "processing": "מעבד...",
     "loadingModel": "טוען מודל..."
   },
   "secureInput": {

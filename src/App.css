@@ -475,7 +475,7 @@ body:has(.instrument-workspace),
 }
 .dictate-keybar {
   display: grid;
-  grid-template-columns: fit-content(40%) minmax(0, auto);
+  grid-template-columns: fit-content(12rem) minmax(0, auto);
   gap: 12px 18px;
   max-width: 100%;
   text-align: start;
@@ -503,6 +503,12 @@ body:has(.instrument-workspace),
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
+}
+.dictate-keybar [data-mode="light"] {
+  color: var(--instrument-accent);
+}
+.dictate-keybar [data-mode="smart"] {
+  color: var(--instrument-smart);
 }
 .dictate-keybar kbd {
   justify-self: start;

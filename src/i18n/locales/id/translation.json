@@ -337,21 +337,9 @@
         "notFound": "Pintasan tidak ditemukan",
         "pressKeys": "Tekan tombol...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "Pintasan dikte mentah",
-            "description": "Diktekan sekali tanpa koreksi Smart. Mode tersimpan tetap dipilih."
-          },
-          "transcribe": {
-            "name": "Pintasan Transkripsi",
-            "description": "Pintasan keyboard untuk merekam dan mentranskripsikan suara Anda."
-          },
           "cancel": {
             "name": "Pintasan Batal",
             "description": "Pintasan keyboard untuk membatalkan perekaman saat ini."
-          },
-          "transcribe_with_post_process": {
-            "name": "Pintasan Pascaproses",
-            "description": "Opsional: pintasan khusus yang selalu menerapkan pascaproses AI pada transkripsi Anda."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "Mikrofon Saat Laptop Ditutup",
         "description": "Mikrofon yang digunakan saat laptop ditutup"
       },
-      "postProcessingToggle": {
-        "label": "Pascaproses",
-        "description": "Aktifkan penyempurnaan teks berbasis AI setelah transkripsi"
-      },
       "muteWhileRecording": {
         "label": "Bisukan Saat Merekam",
         "description": "Bisukan audio sistem selama perekaman"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "Mentranskripsikan...",
-    "processing": "Memproses...",
     "loadingModel": "Memuat model..."
   },
   "secureInput": {

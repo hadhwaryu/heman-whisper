@@ -337,21 +337,9 @@
         "notFound": "No s'ha trobat la drecera",
         "pressKeys": "Premeu les tecles...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "Drecera de dictat Raw",
-            "description": "Dicta una vegada sense les correccions de Smart. El mode desat continua seleccionat."
-          },
-          "transcribe": {
-            "name": "Drecera de transcripció",
-            "description": "La drecera de teclat per enregistrar i transcriure la vostra veu."
-          },
           "cancel": {
             "name": "Drecera de cancel·lació",
             "description": "La drecera de teclat per cancel·lar l'enregistrament actual."
-          },
-          "transcribe_with_post_process": {
-            "name": "Drecera de postprocessament",
-            "description": "Opcional: una drecera específica que sempre aplica postprocessament amb IA a la transcripció."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "Micròfon amb la tapa tancada",
         "description": "Micròfon que s'utilitzarà quan la tapa del portàtil estigui tancada"
       },
-      "postProcessingToggle": {
-        "label": "Postprocessament",
-        "description": "Activa la millora del text amb IA després de la transcripció"
-      },
       "muteWhileRecording": {
         "label": "Silencia durant l'enregistrament",
         "description": "Silencia l'àudio del sistema durant l'enregistrament"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "S'està transcrivint...",
-    "processing": "S'està processant...",
     "loadingModel": "S'està carregant el model..."
   },
   "secureInput": {

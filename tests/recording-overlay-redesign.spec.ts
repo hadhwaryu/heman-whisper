@@ -89,7 +89,7 @@ test("compact overlay reflects microphone, processing, and error phases", async 
   await expect(page.getByRole("status")).toHaveText("Opening microphone…");
 
   await emit(page, "recording-ready");
-  await expect(page.getByRole("status")).toHaveText("Listening");
+  await expect(page.getByRole("status")).toHaveText("Listening · Light");
   await emit(page, "mic-level", Array(16).fill(1));
   await expect(page.locator(".swave i").first()).not.toHaveCSS("height", "3px");
   await expect(page.locator(".scard")).toBeInViewport();
@@ -103,7 +103,7 @@ test("compact overlay reflects microphone, processing, and error phases", async 
   await showOverlay(page, "transcribing");
   await expect(page.getByRole("status")).toHaveText("Transcribing...");
   await showOverlay(page, "processing");
-  await expect(page.getByRole("status")).toHaveText("AI cleanup...");
+  await expect(page.getByRole("status")).toHaveText("Cleaning up…");
 
   await emit(page, "overlay-notice", {
     code: "MicPermissionDenied",
@@ -112,6 +112,19 @@ test("compact overlay reflects microphone, processing, and error phases", async 
   await showOverlay(page, "notice");
   await expect(page.getByRole("status")).toHaveText("Microphone Access Denied");
   await expect(page.locator(".scard")).toBeInViewport();
+});
+
+test("cleanup failure identifies original transcript fallback", async ({
+  page,
+}) => {
+  await openOverlay(page);
+  await showOverlay(page, "recording", true);
+  await emit(page, "overlay-notice", {
+    code: "PostProcessFailed",
+    level: "warning",
+  });
+  await showOverlay(page, "notice");
+  await expect(page.getByRole("status")).toHaveText("Used original transcript");
 });
 
 test("live overlay retains the transcript when finishing", async ({ page }) => {
@@ -131,14 +144,14 @@ test("live overlay retains the transcript when finishing", async ({ page }) => {
     phase: "working",
     kind: "polishing",
   });
-  await expect(page.getByRole("status")).toHaveText("AI cleanup...");
+  await expect(page.getByRole("status")).toHaveText("Cleaning up…");
   await expect(page.locator(".stext")).toContainText(
     "The kitchen timer is fifteen minutes.",
   );
   await expect(page.locator(".scard")).toBeInViewport();
 });
 
-test("the overlay responds before settings resolve and identifies AI listening", async ({
+test("the overlay responds before settings resolve and identifies Smart Cleanup", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 266, height: 50 });
@@ -151,7 +164,7 @@ test("the overlay responds before settings resolve and identifies AI listening",
   await expect(page.locator(".stimer")).toHaveCount(0);
 
   await emit(page, "recording-ready");
-  await expect(page.getByRole("status")).toHaveText("Listening with AI");
+  await expect(page.getByRole("status")).toHaveText("Listening · Smart");
   const aiBackground = await page
     .locator(".scard")
     .evaluate((card) => getComputedStyle(card).backgroundColor);
@@ -159,7 +172,7 @@ test("the overlay responds before settings resolve and identifies AI listening",
 
   await showOverlay(page, "recording", false);
   await emit(page, "recording-ready");
-  await expect(page.getByRole("status")).toHaveText("Listening");
+  await expect(page.getByRole("status")).toHaveText("Listening · Light");
   await expect(page.locator(".scard")).not.toHaveCSS(
     "background-color",
     aiBackground,
@@ -225,7 +238,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       "none",
     );
     await emit(page, "recording-ready");
-    await expect(page.getByRole("status")).toHaveText("Listening with AI");
+    await expect(page.getByRole("status")).toHaveText("Listening · Smart");
     const cancel = page.getByRole("button", { name: "Cancel", exact: true });
     const bounds = await cancel.boundingBox();
     expect(bounds?.width).toBeGreaterThanOrEqual(32);
@@ -236,7 +249,42 @@ for (const colorScheme of ["light", "dark"] as const) {
       true,
     );
     await showOverlay(page, "processing");
-    await expect(page.getByRole("status")).toHaveText("AI cleanup...");
+    await expect(page.getByRole("status")).toHaveText("Refining…");
     await expect(page.locator(".sspinner")).toHaveCSS("animation-name", "none");
+  });
+}
+
+for (const state of ["recording", "streaming"]) {
+  test(`${state} upgrades to Smart without restarting the timer`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await openOverlay(page);
+    await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+    await showOverlay(page, state);
+    await emit(page, "recording-ready");
+    await page.clock.runFor(1300);
+    await expect(page.getByRole("status")).toHaveText("Listening · Light");
+    const wave = page.locator(".swave i").first();
+    const green = await wave.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    );
+    await emit(page, "upgrade-cleanup", true);
+    await expect(page.getByRole("status")).toHaveText("Listening · Smart");
+    await expect(page.getByRole("timer")).toHaveText("00:01.3");
+    await expect(wave).not.toHaveCSS("background-color", green);
+    if (state === "streaming") {
+      await emit(page, "stream-phase-event", {
+        phase: "working",
+        kind: "polishing",
+      });
+    } else {
+      await showOverlay(page, "transcribing");
+      await showOverlay(page, "processing");
+    }
+    await expect(page.getByRole("status")).toHaveText("Refining…");
+    await showOverlay(page, state);
+    await emit(page, "recording-ready");
+    await expect(page.getByRole("status")).toHaveText("Listening · Light");
   });
 }

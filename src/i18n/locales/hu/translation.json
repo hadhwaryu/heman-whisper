@@ -337,21 +337,9 @@
         "notFound": "A billentyűparancs nem található",
         "pressKeys": "Nyomd meg a billentyűket...",
         "bindings": {
-          "transcribe_raw": {
-            "name": "Nyers diktálás billentyűparancsa",
-            "description": "Diktáljon egyszer Smart-javítás nélkül. A mentett mód marad kiválasztva."
-          },
-          "transcribe": {
-            "name": "Átírás billentyűparancsa",
-            "description": "Billentyűparancs a hangod rögzítéséhez és átírásához."
-          },
           "cancel": {
             "name": "Megszakítás billentyűparancsa",
             "description": "Billentyűparancs az aktuális felvétel megszakításához."
-          },
-          "transcribe_with_post_process": {
-            "name": "Utófeldolgozás billentyűparancsa",
-            "description": "Opcionális: külön billentyűparancs, amely az átiratra mindig AI-alapú utófeldolgozást alkalmaz."
           }
         },
         "errors": {
@@ -810,10 +798,6 @@
         "title": "Mikrofon lecsukott fedélnél",
         "description": "A laptop lecsukott fedele mellett használt mikrofon"
       },
-      "postProcessingToggle": {
-        "label": "Utófeldolgozás",
-        "description": "AI-alapú szövegfinomítás engedélyezése az átírás után"
-      },
       "muteWhileRecording": {
         "label": "Némítás felvétel közben",
         "description": "A rendszerhang némítása a felvétel alatt"
@@ -989,7 +973,6 @@
   },
   "overlay": {
     "transcribing": "Átírás...",
-    "processing": "Feldolgozás...",
     "loadingModel": "Modell betöltése..."
   },
   "secureInput": {

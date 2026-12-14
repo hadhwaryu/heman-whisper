@@ -318,6 +318,8 @@
   --instrument-muted: #52665e;
   --instrument-accent: #216646;
   --instrument-accent-fill: #dcefe5;
+  --instrument-smart: #6637a5;
+  --instrument-smart-fill: #efe5fc;
   --instrument-action-text: #ffffff;
   --instrument-success: #176646;
 }
@@ -332,6 +334,8 @@
     --instrument-muted: #afc2bc;
     --instrument-accent: #a1dbba;
     --instrument-accent-fill: #24483c;
+    --instrument-smart: #dbbcff;
+    --instrument-smart-fill: #3a2a4c;
     --instrument-action-text: #111817;
     --instrument-success: #90dbb4;
   }
@@ -346,6 +350,8 @@
   --instrument-muted: #afc2bc;
   --instrument-accent: #a1dbba;
   --instrument-accent-fill: #24483c;
+  --instrument-smart: #dbbcff;
+  --instrument-smart-fill: #3a2a4c;
   --instrument-action-text: #111817;
   --instrument-success: #90dbb4;
 }

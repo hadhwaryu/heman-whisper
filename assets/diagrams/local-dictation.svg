@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="790" viewBox="0 0 480 790" role="img" aria-labelledby="title desc">
   <title id="title">Local dictation on the Mac</title>
-  <desc id="desc">After recording, local recognition can use vocabulary hints. Raw skips cleanup. Smart uses local Ollama and falls back to Raw on failure. Both routes check the destination before pasting.</desc>
+  <desc id="desc">After recording, local recognition can use vocabulary hints. Light applies local rules. Smart uses local Ollama and falls back to the original transcript on failure. Both routes check the destination before pasting.</desc>
   <style>
     text { text-anchor: middle; fill: #dcefe7; font: 18px 'Helvetica Neue', Arial, sans-serif }
     .head { fill: #ffffff; font-weight: 700; font-size: 21px }
@@ -15,7 +15,6 @@
     <path d="M240 83v29m-6 -7 6 7 6 -7 M240 218v19 H121q-9 0 -9 9v15m-6 -7 6 7 6 -7 M240 237h119q9 0 9 9v15m-6 -7 6 7 6 -7"/>
     <path d="M120 365v71q0 10 10 10h220q10 0 10 -10v-71 M240 446v22l-6 -7m6 7 6 -7"/>
     <path d="M240 562v18H130q-10 0 -10 10v16m-6 -7 6 7 6 -7"/>
-    <path stroke="#ffda90" d="M240 580h110q10 0 10 10v16m-6 -7 6 7 6 -7"/>
   </g>
   <text class="head" x="240" y="47">Microphone</text>
   <text x="240" y="71">With permission</text>
@@ -25,16 +24,13 @@
   <text x="240" y="198">before either route.</text>
   <rect class="node" x="20" y="265" width="200" height="100" rx="16"/>
   <rect class="node" x="260" y="265" width="200" height="100" rx="16"/>
-  <text class="head" x="120" y="296">Raw</text>
-  <text x="120" y="324">Keep the original</text>
-  <text x="120" y="346">transcript.</text>
+  <text class="head" x="120" y="296">Light</text>
+  <text x="120" y="324">Apply light edits</text>
+  <text x="120" y="346">with local rules.</text>
   <text class="head" x="360" y="296">Smart</text>
   <text x="360" y="324">Clean up text with</text>
   <text x="360" y="346">local Ollama.</text>
-  <!-- The amber return path carries the original transcript. -->
-  <path class="line" stroke-dasharray="5 5" style="stroke:#ffda90" d="M359 387H122"/>
-  <path class="line" style="stroke:#ffda90" d="M130 380l-9 7 9 7"/>
-  <text x="240" y="418" class="warn">Error or timeout</text>
+  <text x="240" y="418" class="warn">Error or timeout → original text</text>
   <circle cx="240" cy="446" r="5" fill="#86e3b5"/>
   <rect class="node" x="24" y="472" width="432" height="90" rx="16"/>
   <text class="head" x="240" y="507">Check the destination</text>

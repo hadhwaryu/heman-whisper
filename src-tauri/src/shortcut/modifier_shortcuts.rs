@@ -1,0 +1,662 @@
+//! Observe modifier-only shortcuts passively so Option and Shift still reach
+//! other apps. Defer taps until release and cancel holds that become chords.
+//! Only modifier state is retained, never ordinary keys.
+use crate::{
+    settings::{get_settings, ShortcutActivation},
+    TranscriptionCoordinator,
+};
+use ::handy_keys::{Hotkey, KeyEvent, Modifiers};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
+
+const LIGHT: &str = "transcribe";
+const SMART: &str = "transcribe_with_post_process";
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Action {
+    Tap(&'static str, Instant),
+    Down(&'static str, Instant),
+    Up(&'static str),
+    Upgrade,
+    CancelChord(Instant),
+}
+
+struct Gesture {
+    id: &'static str,
+    release: Modifiers,
+    pressed: Instant,
+    selected_at: Instant,
+    started: bool,
+    hold_after: Option<Duration>,
+    alias: Option<Modifiers>,
+}
+
+#[derive(Default)]
+pub(super) struct ModifierShortcuts {
+    bindings: HashMap<&'static str, (Modifiers, String)>,
+    gesture: Option<Gesture>,
+    light_registered: bool,
+    // A typing chord owns its modifiers until release, even after key-up.
+    typing_chord: bool,
+    wait_for_release: bool,
+}
+
+impl ModifierShortcuts {
+    pub(super) fn register(&mut self, id: &str, shortcut: &str) -> bool {
+        let id = match id {
+            LIGHT => LIGHT,
+            SMART => SMART,
+            _ => return false,
+        };
+        let Ok(key) = shortcut.parse::<Hotkey>() else {
+            return false;
+        };
+        if id == LIGHT {
+            self.light_registered = true;
+        }
+        if key.key.is_some() {
+            return false;
+        }
+        self.bindings
+            .insert(id, (key.modifiers, shortcut.to_string()));
+        true
+    }
+
+    pub(super) fn unregister(&mut self, id: &str) -> Option<Action> {
+        if id == LIGHT {
+            self.light_registered = false;
+        }
+        self.bindings.remove(id);
+        // Suspension can hide the release from this binding. Cancel only
+        // its active hold, and ignore the rest of this chord after rebinding.
+        if self
+            .gesture
+            .as_ref()
+            .is_some_and(|g| g.id == id || (id == LIGHT && g.alias.is_some()))
+        {
+            self.wait_for_release = true;
+            return self.interrupt();
+        }
+        None
+    }
+
+    pub(super) fn arm_new_gesture(&mut self, app: &AppHandle, now: Instant) {
+        if !self.gesture.as_ref().is_some_and(|g| g.selected_at == now) {
+            return;
+        }
+        let settings = get_settings(app);
+        let recording = app
+            .try_state::<std::sync::Arc<crate::managers::audio::AudioRecordingManager>>()
+            .is_some_and(|audio| audio.is_recording());
+        self.arm(
+            settings.shortcut_activation,
+            Duration::from_millis(settings.hold_threshold_ms),
+            recording,
+            settings
+                .bindings
+                .get("cancel")
+                .map(|b| b.current_binding.as_str()),
+        );
+    }
+
+    fn arm(
+        &mut self,
+        mode: ShortcutActivation,
+        threshold: Duration,
+        recording: bool,
+        cancel: Option<&str>,
+    ) {
+        let Some(g) = self.gesture.as_mut() else {
+            return;
+        };
+        if let Some(alias) = g.alias {
+            if cancel
+                .and_then(|s| s.parse::<Hotkey>().ok())
+                .is_some_and(|k| k.key.is_none() && k.modifiers.matches(alias))
+            {
+                self.gesture = None;
+                return;
+            }
+        }
+        // Never use an in-progress Option chord to end an existing locked take.
+        g.hold_after = match mode {
+            _ if recording => None,
+            ShortcutActivation::Toggle => None,
+            ShortcutActivation::PushToTalk => Some(Duration::ZERO),
+            ShortcutActivation::HoldOrToggle => Some(threshold),
+        };
+    }
+
+    // Secure Event Input hides ordinary keys. A visible Option edge may be
+    // part of typing, so quarantine the entire chord through its last release.
+    fn interrupt(&mut self) -> Option<Action> {
+        self.typing_chord = false;
+        let gesture = self.gesture.take()?;
+        gesture
+            .started
+            .then_some(Action::CancelChord(gesture.pressed))
+    }
+
+    pub(super) fn observe(
+        &mut self,
+        event: KeyEvent,
+        now: Instant,
+        secure: bool,
+    ) -> Option<Action> {
+        if secure || self.wait_for_release {
+            self.wait_for_release = !event.modifiers.is_empty();
+            return self.interrupt();
+        }
+        self.input(event, now)
+    }
+
+    pub(super) fn tick(&mut self, now: Instant, secure: bool) -> Option<Action> {
+        if secure {
+            self.wait_for_release |= self.gesture.is_some() || self.typing_chord;
+            return self.interrupt();
+        }
+        self.flush(now)
+    }
+
+    fn flush(&mut self, now: Instant) -> Option<Action> {
+        let gesture = self.gesture.as_mut()?;
+        if !gesture.started && now.duration_since(gesture.pressed) >= gesture.hold_after? {
+            gesture.started = true;
+            return Some(Action::Down(gesture.id, gesture.pressed));
+        }
+        None
+    }
+
+    fn input(&mut self, event: KeyEvent, now: Instant) -> Option<Action> {
+        let shift = self.light_registered
+            && event
+                .changed_modifier
+                .is_some_and(|m| m.intersects(Modifiers::SHIFT));
+        // Ignore further presses until the typing chord has fully ended.
+        // A nonmodifier Light hotkey is owned by the physical key handler,
+        // so let Shift upgrade that take without arming a new gesture.
+        if self.typing_chord {
+            self.typing_chord = !event.modifiers.is_empty();
+            return (shift && event.is_key_down && !self.bindings.contains_key(LIGHT))
+                .then_some(Action::Upgrade);
+        }
+        self.typing_chord = event.key.is_some() && event.is_key_down && !event.modifiers.is_empty();
+        if !event.is_key_down {
+            let g = self.gesture.as_ref()?;
+            if !event
+                .changed_modifier
+                .is_some_and(|m| g.release.intersects(m))
+            {
+                return None;
+            }
+            let g = self.gesture.take()?;
+            return Some(if g.started {
+                Action::Up(g.id)
+            } else {
+                Action::Tap(g.id, g.pressed)
+            });
+        }
+
+        if self.gesture.as_ref().is_some_and(|g| g.started) {
+            if shift {
+                return Some(Action::Upgrade);
+            }
+            return self.gesture.take().map(|g| Action::CancelChord(g.pressed));
+        }
+        if event.key.is_some() {
+            self.gesture = None;
+            return None;
+        }
+        // Legacy bindings can overlap. Match Light first in the same
+        // order as keyed shortcuts, independent of hash iteration order.
+        let explicit = [LIGHT, SMART].into_iter().find_map(|id| {
+            let (mods, _) = self.bindings.get(id)?;
+            mods.matches(event.modifiers).then_some((id, *mods, None))
+        });
+        // Shift + base remains available when a legacy custom secondary key
+        // was migrated. An explicit assignment always has priority.
+        let matched = explicit.or_else(|| {
+            let (base, _) = self.bindings.get(LIGHT)?;
+            let alias = *base | Modifiers::SHIFT;
+            (!base.intersects(Modifiers::SHIFT) && alias.matches(event.modifiers)).then_some((
+                SMART,
+                alias,
+                Some(event.modifiers),
+            ))
+        });
+        if let Some((id, mods, alias)) = matched {
+            let release = if id == SMART && !(mods - Modifiers::SHIFT).is_empty() {
+                mods - Modifiers::SHIFT
+            } else {
+                mods
+            };
+            // Adding Shift changes the mode, not the start of the hold.
+            // Keep selection time separate for conflict and activation checks.
+            let pressed = self
+                .gesture
+                .as_ref()
+                .filter(|g| g.id == LIGHT && id == SMART && shift && g.release.intersects(release))
+                .map_or(now, |g| g.pressed);
+            self.gesture = Some(Gesture {
+                id,
+                release,
+                pressed,
+                selected_at: now,
+                started: false,
+                hold_after: None,
+                alias,
+            });
+            return None;
+        }
+        self.gesture = None;
+        shift.then_some(Action::Upgrade)
+    }
+
+    pub(super) fn dispatch(&self, app: &AppHandle, action: Action, now: Instant) {
+        let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() else {
+            return;
+        };
+        let id = match action {
+            Action::Upgrade => {
+                coordinator.upgrade();
+                return;
+            }
+            Action::CancelChord(at) => {
+                coordinator.cancel_chord(at);
+                return;
+            }
+            Action::Down(id, _) | Action::Tap(id, _) | Action::Up(id) => id,
+        };
+        let shortcut = match self.bindings.get(id) {
+            Some((_, key)) => key.clone(),
+            None if id == SMART => {
+                let Some((_, base)) = self.bindings.get(LIGHT) else {
+                    return;
+                };
+                format!("shift+{base}")
+            }
+            _ => return,
+        };
+        let settings = get_settings(app);
+        let send = |pressed, at| {
+            coordinator.send_input_at(
+                id,
+                &shortcut,
+                pressed,
+                settings.shortcut_activation,
+                Duration::from_millis(settings.hold_threshold_ms),
+                at,
+            )
+        };
+        match action {
+            Action::Tap(_, at) => {
+                send(true, at);
+                send(false, now);
+            }
+            Action::Down(_, at) => send(true, at),
+            Action::Up(_) => send(false, now),
+            Action::Upgrade | Action::CancelChord(_) => unreachable!(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ::handy_keys::Key;
+    use Modifiers as M;
+
+    fn event(modifiers: M, changed: M, down: bool) -> KeyEvent {
+        KeyEvent {
+            modifiers,
+            key: None,
+            is_key_down: down,
+            changed_modifier: Some(changed),
+        }
+    }
+
+    #[test]
+    fn suspension_cancels_only_the_started_modifier_hold_once() {
+        let at = Instant::now();
+        for (owner, other, mods) in [
+            (LIGHT, SMART, M::OPT_LEFT),
+            (SMART, LIGHT, M::OPT_LEFT | M::SHIFT_RIGHT),
+        ] {
+            let mut keys = defaults();
+            keys.observe(event(mods, M::OPT_LEFT, true), at, false);
+            keys.arm(ShortcutActivation::PushToTalk, Duration::ZERO, false, None);
+            assert_eq!(keys.tick(at, false), Some(Action::Down(owner, at)));
+            assert_eq!(keys.unregister(other), None);
+            assert_eq!(keys.unregister(owner), Some(Action::CancelChord(at)));
+            assert_eq!(keys.unregister(owner), None);
+            keys.register(LIGHT, "option");
+            keys.register(SMART, "option+shift");
+            assert_eq!(
+                keys.observe(event(M::empty(), M::OPT_LEFT, false), at, false),
+                None
+            );
+            keys.observe(event(M::OPT_LEFT, M::OPT_LEFT, true), at, false);
+            assert_eq!(
+                keys.observe(event(M::empty(), M::OPT_LEFT, false), at, false),
+                Some(Action::Tap(LIGHT, at))
+            );
+        }
+    }
+
+    #[test]
+    fn cleanup_shortcuts_suspension_discards_pending_input_and_shift() {
+        let mut keys = defaults();
+        let now = Instant::now();
+        keys.input(event(M::OPT_LEFT, M::OPT_LEFT, true), now);
+        assert_eq!(keys.unregister(LIGHT), None);
+        assert_eq!(keys.unregister(SMART), None);
+        assert_eq!(keys.flush(now + Duration::from_secs(1)), None);
+        assert_eq!(keys.input(event(M::empty(), M::OPT_LEFT, false), now), None);
+        assert_eq!(
+            keys.input(event(M::SHIFT_LEFT, M::SHIFT_LEFT, true), now),
+            None
+        );
+    }
+
+    #[test]
+    fn cleanup_shortcuts_shift_alias_survives_custom_smart_in_either_order() {
+        let at = Instant::now();
+        let opt = M::OPT_RIGHT;
+        let shift = M::SHIFT_LEFT;
+        for (first, second) in [(opt, shift), (shift, opt)] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(LIGHT, "option");
+            keys.register(SMART, "f14");
+            keys.input(event(first, first, true), at);
+            assert_eq!(keys.input(event(first | second, second, true), at), None);
+            assert_eq!(
+                keys.input(event(shift, opt, false), at),
+                Some(Action::Tap(SMART, at))
+            );
+        }
+    }
+
+    #[test]
+    fn cleanup_shortcuts_delayed_option_letter_must_not_lock_a_recording() {
+        let mut keys = defaults();
+        let now = Instant::now();
+        keys.input(event(M::OPT_LEFT, M::OPT_LEFT, true), now);
+        keys.arm(
+            ShortcutActivation::HoldOrToggle,
+            Duration::from_millis(300),
+            false,
+            None,
+        );
+        let later = now + Duration::from_millis(150);
+        assert_eq!(keys.flush(later), None);
+        assert_eq!(keys.input(letter(), later), None);
+        assert_eq!(
+            keys.input(
+                event(M::empty(), M::OPT_LEFT, false),
+                now + Duration::from_millis(200)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn typing_chord_cannot_rearm_until_option_is_released() {
+        let mut keys = defaults();
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        let shift = M::SHIFT_LEFT;
+        for input in [
+            event(opt, opt, true),
+            letter(),
+            KeyEvent {
+                is_key_down: false,
+                ..letter()
+            },
+            event(opt | shift, shift, true),
+            event(shift, opt, false),
+            event(M::empty(), shift, false),
+        ] {
+            assert_eq!(keys.input(input, at), None);
+        }
+        keys.input(event(opt, opt, true), at);
+        assert_eq!(
+            keys.input(event(M::empty(), opt, false), at),
+            Some(Action::Tap(LIGHT, at))
+        );
+    }
+
+    #[test]
+    fn held_nonmodifier_shortcut_still_accepts_shift_upgrade() {
+        let mut keys = ModifierShortcuts::default();
+        let at = Instant::now();
+        assert!(!keys.register(LIGHT, "ctrl+a"));
+        keys.input(
+            KeyEvent {
+                modifiers: M::CTRL_LEFT,
+                ..letter()
+            },
+            at,
+        );
+        assert_eq!(
+            keys.input(
+                event(M::CTRL_LEFT | M::SHIFT_RIGHT, M::SHIFT_RIGHT, true),
+                at
+            ),
+            Some(Action::Upgrade)
+        );
+    }
+
+    #[test]
+    fn pending_shift_upgrade_preserves_original_hold_threshold() {
+        let at = Instant::now();
+        let delay = Duration::from_millis;
+        let opt = M::OPT_LEFT;
+        let shift = M::SHIFT_RIGHT;
+        for custom in [false, true] {
+            let mut keys = defaults();
+            if custom {
+                assert_eq!(keys.unregister(SMART), None);
+                keys.register(SMART, "f14");
+            }
+            keys.input(event(opt, opt, true), at);
+            keys.arm(ShortcutActivation::HoldOrToggle, delay(300), false, None);
+            keys.input(event(opt | shift, shift, true), at + delay(250));
+            keys.arm(ShortcutActivation::HoldOrToggle, delay(300), false, None);
+            assert_eq!(keys.flush(at + delay(299)), None);
+            assert_eq!(keys.flush(at + delay(300)), Some(Action::Down(SMART, at)));
+            assert_eq!(keys.input(event(opt, shift, false), at + delay(350)), None);
+            assert_eq!(
+                keys.input(event(M::empty(), opt, false), at + delay(450)),
+                Some(Action::Up(SMART))
+            );
+        }
+    }
+
+    #[test]
+    fn secure_input_hides_letters_so_modifier_edges_must_not_start_or_upgrade() {
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        let shift = M::SHIFT_RIGHT;
+        let mut keys = defaults();
+        // Option+A looks like an Option tap when macOS hides the letter.
+        assert_eq!(keys.observe(event(opt, opt, true), at, true), None);
+        assert_eq!(keys.tick(at + Duration::from_secs(1), true), None);
+        assert_eq!(
+            keys.observe(event(opt | shift, shift, true), at, true),
+            None
+        );
+        assert_eq!(keys.observe(event(opt, shift, false), at, false), None);
+        assert_eq!(keys.observe(event(M::empty(), opt, false), at, false), None);
+        assert_eq!(keys.observe(event(opt, opt, true), at, false), None);
+        assert_eq!(
+            keys.observe(event(M::empty(), opt, false), at, false),
+            Some(Action::Tap(LIGHT, at))
+        );
+    }
+
+    #[test]
+    fn secure_input_interrupts_pending_and_started_modifier_holds() {
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        for started in [false, true] {
+            let mut keys = defaults();
+            keys.observe(event(opt, opt, true), at, false);
+            keys.arm(ShortcutActivation::PushToTalk, Duration::ZERO, false, None);
+            if started {
+                assert_eq!(keys.tick(at, false), Some(Action::Down(LIGHT, at)));
+            }
+            assert_eq!(
+                keys.tick(at, true),
+                started.then_some(Action::CancelChord(at))
+            );
+            assert_eq!(keys.tick(at, true), None);
+            assert_eq!(
+                keys.observe(event(opt | M::SHIFT_LEFT, M::SHIFT_LEFT, true), at, false),
+                None
+            );
+            assert_eq!(keys.observe(event(M::empty(), opt, false), at, false), None);
+        }
+    }
+
+    fn letter() -> KeyEvent {
+        KeyEvent {
+            modifiers: M::OPT_LEFT,
+            key: Some(Key::A),
+            is_key_down: true,
+            changed_modifier: None,
+        }
+    }
+
+    #[test]
+    fn cleanup_shortcuts_held_chords_cancel_only_the_started_take() {
+        for mode in [
+            ShortcutActivation::PushToTalk,
+            ShortcutActivation::HoldOrToggle,
+            ShortcutActivation::Toggle,
+        ] {
+            for active in [true, false] {
+                let mut keys = defaults();
+                let now = Instant::now();
+                keys.input(event(M::OPT_LEFT, M::OPT_LEFT, true), now);
+                keys.arm(mode, Duration::from_millis(300), active, None);
+                let later = now + Duration::from_secs(1);
+                let started = !active && mode != ShortcutActivation::Toggle;
+                assert_eq!(
+                    keys.flush(later),
+                    started.then_some(Action::Down(LIGHT, now))
+                );
+                assert_eq!(
+                    keys.input(letter(), later),
+                    started.then_some(Action::CancelChord(now))
+                );
+                assert_eq!(
+                    keys.input(event(M::empty(), M::OPT_LEFT, false), later),
+                    None
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cleanup_shortcuts_cancel_has_priority_over_derived_alias() {
+        let mut keys = defaults();
+        assert_eq!(keys.unregister(SMART), None);
+        keys.register(SMART, "f14");
+        let now = Instant::now();
+        keys.input(event(M::SHIFT_LEFT | M::OPT_LEFT, M::OPT_LEFT, true), now);
+        keys.arm(
+            ShortcutActivation::HoldOrToggle,
+            Duration::from_millis(300),
+            false,
+            Some("shift+alt"),
+        );
+        assert_eq!(
+            keys.input(event(M::SHIFT_LEFT, M::OPT_LEFT, false), now),
+            None
+        );
+    }
+
+    #[test]
+    fn physical_overlap_in_migrated_bindings_prefers_light() {
+        let at = Instant::now();
+        for (side, key) in [("option_left", M::OPT_LEFT), ("option_right", M::OPT_RIGHT)] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(SMART, side);
+            keys.register(LIGHT, "option");
+            keys.input(event(key, key, true), at);
+            assert_eq!(
+                keys.input(event(M::empty(), key, false), at),
+                Some(Action::Tap(LIGHT, at))
+            );
+        }
+    }
+
+    fn defaults() -> ModifierShortcuts {
+        let mut keys = ModifierShortcuts::default();
+        assert!(keys.register(LIGHT, "option"));
+        assert!(keys.register(SMART, "option+shift"));
+        keys
+    }
+
+    #[test]
+    fn cleanup_shortcuts_modifier_order_and_ordinary_typing() {
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        let shift = M::SHIFT_RIGHT;
+        for (first, second) in [(opt, shift), (shift, opt)] {
+            let mut keys = defaults();
+            keys.input(event(first, first, true), at);
+            keys.input(event(first | second, second, true), at);
+            let action = keys.input(event(opt, shift, false), at);
+            assert_eq!(action, None);
+            assert_eq!(
+                keys.input(event(M::empty(), opt, false), at),
+                Some(Action::Tap(SMART, at))
+            );
+        }
+        let mut keys = defaults();
+        keys.input(event(opt, opt, true), at);
+        keys.input(
+            KeyEvent {
+                modifiers: opt,
+                key: Some(Key::A),
+                is_key_down: true,
+                changed_modifier: None,
+            },
+            at,
+        );
+        assert_eq!(keys.input(event(M::empty(), opt, false), at), None);
+        assert_eq!(keys.flush(at + Duration::from_secs(1)), None);
+    }
+
+    #[test]
+    fn cleanup_shortcuts_upgrade_does_not_restart_or_release_held_option() {
+        let mut keys = defaults();
+        let at = Instant::now();
+        let opt = M::OPT_RIGHT;
+        let shift = M::SHIFT_LEFT;
+        keys.input(event(opt, opt, true), at);
+        keys.arm(
+            ShortcutActivation::PushToTalk,
+            Duration::from_millis(300),
+            false,
+            None,
+        );
+        let held = at + Duration::from_millis(200);
+        assert_eq!(keys.flush(held), Some(Action::Down(LIGHT, at)));
+        assert_eq!(
+            keys.input(event(opt | shift, shift, true), held),
+            Some(Action::Upgrade)
+        );
+        assert_eq!(keys.input(event(opt, shift, false), held), None);
+        assert_eq!(
+            keys.input(event(M::empty(), opt, false), held),
+            Some(Action::Up(LIGHT))
+        );
+        assert_eq!(
+            keys.input(event(shift, shift, true), held),
+            Some(Action::Upgrade)
+        );
+    }
+}

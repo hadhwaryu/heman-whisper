@@ -36,6 +36,8 @@ export function SetupReview({
     inert: preview,
     escapeCancels: true,
   });
+  const smartKeys =
+    getSetting("bindings")?.transcribe_with_post_process?.current_binding;
   const keys = formatKeyCombination(
     capture.partial ||
       getSetting("bindings")?.transcribe?.current_binding ||
@@ -55,7 +57,11 @@ export function SetupReview({
           else void capture.start();
         }}
       >
-        {t(capture.capturing ? "onboarding.demo.cancel" : "onboarding.demo.change")}
+        {t(
+          capture.capturing
+            ? "onboarding.demo.cancel"
+            : "onboarding.demo.change",
+        )}
       </Button>
       {capture.capturing && (
         <span role="status">{t("onboarding.demo.pressKeys")}</span>
@@ -85,7 +91,12 @@ export function SetupReview({
         header={
           <ScreenHeader
             title={t("onboarding.done.title")}
-            sub={t("workspace:setupComplete")}
+            sub={t(
+              os === "macos" &&
+                getSetting("keyboard_implementation") === "handy_keys"
+                ? "workspace:upgradeHint"
+                : "workspace:setupComplete",
+            )}
           />
         }
       >
@@ -103,8 +114,18 @@ export function SetupReview({
             </Button>
           </div>
           <div>
-            <span>{t("onboarding.done.panel.shortcut")}</span>
+            <span>{t("workspace:light")}</span>
             {shortcut}
+          </div>
+          <div>
+            <span>{t("workspace:smart")}</span>
+            <div className="setup-shortcut">
+              {smartKeys ? (
+                <kbd>{formatKeyCombination(smartKeys, os)}</kbd>
+              ) : (
+                t("settings.general.shortcut.none")
+              )}
+            </div>
           </div>
           <div>
             <span>{t("onboarding.done.atLogin")}</span>

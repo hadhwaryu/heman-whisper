@@ -1049,11 +1049,11 @@ opened. The complete license is preserved in
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
           <path data-graph-role="automatic-crossover-underlay" d="M 169 492 L 169 560" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="mode" data-edge-to="refine" data-edge-label="Smart mode" data-edge-key="4" data-edge-id="path-4" data-composition-points="169,492;169,560" data-composition-crossover="halo" data-composition-independent="true" d="M 169 492 L 169 560" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="mode" data-edge-to="refine" data-edge-label="Smart Cleanup" data-edge-key="4" data-edge-id="path-4" data-composition-points="169,492;169,560" data-composition-crossover="halo" data-composition-independent="true" d="M 169 492 L 169 560" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
           <path data-graph-role="automatic-crossover-underlay" d="M 88 476 L 47 476 Q 39 476 39 484 L 39 696 Q 39 704 47 704 L 55 704" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="mode" data-edge-to="insert" data-edge-label="Raw mode" data-edge-key="5" data-edge-id="path-5" data-composition-points="88,476;39,476;39,704;55,704" data-composition-crossover="halo" data-composition-independent="true" d="M 88 476 L 47 476 Q 39 476 39 484 L 39 696 Q 39 704 47 704 L 55 704" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-edge-from="mode" data-edge-to="insert" data-edge-label="Light Cleanup" data-edge-key="5" data-edge-id="path-5" data-composition-points="88,476;39,476;39,704;55,704" data-composition-crossover="halo" data-composition-independent="true" d="M 88 476 L 47 476 Q 39 476 39 484 L 39 696 Q 39 704 47 704 L 55 704" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
           <path data-graph-role="automatic-crossover-underlay" d="M 176 620 L 176 688" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -1116,15 +1116,15 @@ opened. The complete license is preserved in
         <text x="176" y="348" class="t-muted" font-size="10.5" text-anchor="middle">Audio to raw transcript</text>
         </g>
 
-        <g id="node-mode" data-node-id="mode" data-node-label="Raw transcript" tabindex="0" role="button" aria-label="Focus Raw transcript, Select Raw or Smart, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Select Raw or Smart" data-node-context="Architecture component">
-          <title>Raw transcript · Select Raw or Smart · Architecture component</title>
+        <g id="node-mode" data-node-id="mode" data-node-label="Raw transcript" tabindex="0" role="button" aria-label="Focus Raw transcript, Light or Smart Cleanup, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Light or Smart Cleanup" data-node-context="Architecture component">
+          <title>Raw transcript · Light or Smart Cleanup · Architecture component</title>
           <rect x="88" y="432" width="176" height="60" rx="8" class="c-mask"/>
           <rect x="88" y="432" width="176" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 4; --flow-node-name: archify-relay-node-4;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(94 438) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" x="176" y="460" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Raw transcript</text>
-        <text x="176" y="476" class="t-muted" font-size="10.5" text-anchor="middle">Select Raw or Smart</text>
+        <text x="176" y="476" class="t-muted" font-size="10.5" text-anchor="middle">Light or Smart Cleanup</text>
         </g>
 
         <g id="node-refine" data-node-id="refine" data-node-label="Smart refinement" tabindex="0" role="button" aria-label="Focus Smart refinement, Local cleanup and custom vocabulary, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Local cleanup and custom vocabulary" data-node-context="Architecture component">
@@ -1179,13 +1179,13 @@ opened. The complete license is preserved in
           <rect x="68.80000000000001" y="391" width="101.2" height="14" rx="3" class="c-mask"/>
           <text x="119.4" y="401" class="t-edge-emphasis" font-size="10" font-weight="500" textLength="97.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">Keep raw transcript</text>
         </g>
-        <g data-edge-from="mode" data-edge-to="refine" data-edge-label="Smart mode" data-edge-key="4" data-edge-id="path-4">
+        <g data-edge-from="mode" data-edge-to="refine" data-edge-label="Smart Cleanup" data-edge-key="4" data-edge-id="path-4">
           <rect x="105" y="519" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="134" y="529" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">Smart mode</text>
+          <text x="134" y="529" class="t-edge-default" font-size="10" font-weight="500" textLength="54" lengthAdjust="spacingAndGlyphs" text-anchor="middle">Smart Cleanup</text>
         </g>
-        <g data-edge-from="mode" data-edge-to="insert" data-edge-label="Raw mode" data-edge-key="5" data-edge-id="path-5">
+        <g data-edge-from="mode" data-edge-to="insert" data-edge-label="Light Cleanup" data-edge-key="5" data-edge-id="path-5">
           <rect x="40" y="541.0645161290329" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="64.2" y="551.0645161290329" class="t-edge-default" font-size="10" font-weight="500" textLength="44.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">Raw mode</text>
+          <text x="64.2" y="551.0645161290329" class="t-edge-default" font-size="10" font-weight="500" textLength="44.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">Light Cleanup</text>
         </g>
         <g data-edge-from="refine" data-edge-to="insert" data-edge-label="On success: refined text" data-edge-key="6" data-edge-id="path-6">
           <rect x="177.82251655629167" y="647" width="125.19999999999999" height="14" rx="3" class="c-mask"/>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="414" viewBox="0 0 480 414" role="img" aria-labelledby="title desc">
   <title id="title">Your first sentence in TextEdit</title>
-  <desc id="desc">Click in a blank document. Hold Option and Space while speaking. Release the keys and keep the document focused until the sentence appears.</desc>
+  <desc id="desc">Click in a blank document. Hold Option while speaking. Release the key and keep the document focused until the sentence appears.</desc>
   <style>
     text { font: 18px 'Helvetica Neue', Arial, sans-serif; fill: #31594f }
     .title { font-weight: 700; font-size: 23px; fill: #0c3831 }
@@ -34,7 +34,7 @@
     </g>
     <path class="wave" d="M-57 -8v8m9 -20v31m9 -23v14 M40 -9V4m10 -26v34m10 -21v11"/>
   </g>
-  <text x="176" y="182" class="title">Hold Option + Space</text>
+  <text x="176" y="182" class="title">Hold Option</text>
   <text x="176" y="211">“Meet me at the library</text>
   <text x="176" y="234">at three.”</text>
   <g class="ink" transform="translate(87 344) rotate(-6)">
@@ -45,7 +45,7 @@
     <path stroke="white" stroke-width="4" d="M20 20l7 8 16 -16"/>
     <path d="M-53 -26l-10 -5m14 -3 -5 -11"/>
   </g>
-  <text x="176" y="320" class="title">Release the keys</text>
+  <text x="176" y="320" class="title">Release the key</text>
   <text x="176" y="349">Stay in the document until</text>
   <text x="176" y="372">your sentence appears.</text>
 </svg>

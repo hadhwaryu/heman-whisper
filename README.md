@@ -1,16 +1,16 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
 <p align="center"><strong>Dictate into Mac apps with on-device speech recognition.</strong><br>
-Hold <kbd>Option</kbd> + <kbd>Space</kbd>, speak, then release to insert text at your cursor.<br>
+Hold <kbd>Option</kbd>, speak, then release to insert text at your cursor.<br>
 <strong>Apple silicon Macs · Beta · Build from source</strong></p>
 
-<p align="center"><a href="#getting-started">Build the app</a> · <a href="#dictation-preview">Compare Raw and Smart</a> · <a href="BUILD.md#build-and-run">Run in development</a> · <a href="#troubleshooting">Get help</a></p>
+<p align="center"><a href="#getting-started">Build the app</a> · <a href="#dictation-preview">Compare Light and Smart</a> · <a href="BUILD.md#build-and-run">Run in development</a> · <a href="#troubleshooting">Get help</a></p>
 
-[![Watch a captioned walkthrough of dictation into a sample document](docs/images/tour/poster.png)](docs/images/tour/dictation.mp4)
+![Dictate with Light and Smart Cleanup](docs/images/dictate-light.png)
 
-[24-second walkthrough (MP4)](docs/images/tour/dictation.mp4) · [Follow along in text](#try-your-first-dictation) · [Try the interactive demo](https://hadhwaryu.github.io/heman-whisper/)
+[Earlier captioned tour (MP4)](docs/images/tour/dictation.mp4) · [Current shortcuts](#try-your-first-dictation) · [Interactive demo](https://hadhwaryu.github.io/heman-whisper/)
 
-The walkthrough uses the app’s interface with simulated recording and text insertion.
+The video shows an earlier version with different shortcuts and labels.
 
 ## Getting started
 
@@ -34,15 +34,22 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 ### Try your first dictation
 
-1. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting. You can review both in **System Settings → Privacy & Security**.
-2. Choose a speech model for your language and download it. Wait for the download to finish. In **Dictate**, check your shortcut.
-3. Click in a blank TextEdit document. Hold **Option + Space** (the default), say “Meet me at the library at three,” then release the keys. Keep TextEdit focused until the sentence appears.
+1. Grant **Microphone** and **Accessibility** access in System Settings → Privacy & Security.
+2. Download a speech model and select it in the app. Check your shortcut in **Dictate**.
+3. Place the cursor in a blank TextEdit document. Say “Meet me at the library at three” using either gesture below. Keep the document focused until the sentence appears.
 
-**Seeing Smart on the Dictate screen?** You can start speaking right away. If the cleanup model isn’t ready, the app inserts the original transcript.
+| With the default Option shortcut | Start | Finish |
+| --- | --- | --- |
+| Tap to toggle | Tap once | Tap again |
+| Hold to talk | Hold while speaking | Release |
 
-<p align="center"><img src="assets/diagrams/first-dictation.svg" width="480" alt="Click in TextEdit, hold Option and Space while speaking, then release to insert the sentence."></p>
+Start with **Option** for Light Cleanup or **Shift + Option** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
 
-Prefer tapping? Tap once to start and again to stop. To change the keys or how they work, open **Preferences → Shortcuts**.
+Existing installations may have custom bindings. A saved Smart shortcut takes priority over a former Raw shortcut. If only a Raw shortcut was customized, it now starts Smart Cleanup.
+
+The default macOS shortcut handler watches modifier changes locally. Press Shift during a Light recording to upgrade it. The fallback shortcut handler uses **Option + Space** and **Option + Shift + Space** and requires choosing the mode at the start.
+
+![Hold Option while speaking in TextEdit, then release](assets/diagrams/first-dictation.svg)
 
 <details>
 <summary>See setup, recording and the result</summary>
@@ -50,18 +57,6 @@ Prefer tapping? Tap once to start and again to stop. To change the keys or how t
 **First launch** · Follow the setup prompts to enable dictation.
 
 ![Setup on a new profile](docs/images/tour/setup.png)
-
-**Ready** · Check your model and keys here. Your shortcuts may differ.
-
-![Dictate screen](docs/images/tour/ready.png)
-
-**While you speak** · The timer shows how long you’ve been recording.
-
-![Listening overlay](docs/images/tour/listening.png)
-
-**After you release** · Keep the document in focus while the app processes your speech.
-
-![Processing overlay](docs/images/tour/processing.png)
 
 **Result** · Review the sentence before sharing it.
 
@@ -89,26 +84,34 @@ Check names, numbers and words like “not.” Cleanup can change emphasis or re
 
 ### Optional Smart cleanup
 
-1. Install and start [Ollama](https://ollama.com/) on your Mac.
-2. Download the cleanup model in Terminal.
+Start [Ollama](https://ollama.com/) on your Mac and download the local cleanup model.
 
 ```sh
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
+The default endpoint is `http://127.0.0.1:11434/v1`. Light Cleanup works without Ollama. Its grammar rules target English prose. It leaves explicitly detected non-English text unchanged.
+
+## Dictation preview
+
+The green **Listening · Light** indicator means the app will tidy your wording locally without a language model. Purple **Listening · Smart** means the local model can also resolve spoken corrections and reorganize the draft. During cleanup you’ll see **Cleaning up…** or **Refining…** respectively. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
+
+For example, say “Schedule the meeting for Tuesday, actually no, Wednesday at three.”
 Try the same shortcut in TextEdit and say “Can you, can you move lunch to Friday, not Thursday?” With the default settings, Auto Dictation checks for the local model and can remove the repeated opening.
 
-### Customize dictation
+| Mode | Example output |
+| --- | --- |
+| **Light Cleanup** | Schedule the meeting for Tuesday, actually no, Wednesday at three. |
+| **Smart Cleanup** | Schedule the meeting for Wednesday at three. |
 
-- **Skip cleanup once.** Open **Preferences → Smart** and assign a **Raw Dictation Shortcut**. It starts unassigned. Use it for one recording without changing your usual shortcut.
-- **Help the recognizer with names.** Add frequently missed terms in **Vocabulary**. Supported speech models use these hints in both modes.
+Light keeps the spoken correction. Smart can act on it. Review dates, names and numbers before sending.
 
 <details>
-<summary>See Vocabulary and Preferences</summary>
+<summary>Timing and limitations</summary>
 
-![Vocabulary screen for adding custom terms](docs/images/tour/vocabulary.png)
+In a previous synthetic benchmark using Whisper and Qwen3 4B, cleanup took 2.50 seconds on a cold request. The median across ten warm requests was 264 ms. These measurements cover only the cleanup step.
 
-![Preferences in the Mac interface](docs/images/tour/preferences.png)
+In other trials, Smart sometimes removed emphasis or uncertainty. Choose Light when those details matter. See the [cleanup evaluation](docs/plans/smart-cleanup.md).
 
 </details>
 
@@ -125,7 +128,7 @@ Try the same shortcut in TextEdit and say “Can you, can you move lunch to Frid
 | What happened | What to try |
 | --- | --- |
 | The build stops with “command not found” | [Check the tools](BUILD.md#prerequisites), reopen Terminal and return to the project folder. |
-| Nothing happens when I press the keys | Check the keys in Dictate. If another app uses them, change them in **Preferences → Shortcuts**. |
+| Nothing happens when I press the keys | Leave password fields and release all keys. Secure Input pauses modifier-only shortcuts. Check the keys in Dictate. If another app uses them, change them in **Preferences → Shortcuts**. |
 | The app hears silence | Check **System Settings → Sound → Input** for a moving level meter and confirm Microphone access. |
 | The sentence never appears | Check Accessibility for the copy you opened. Try a blank TextEdit document and keep it focused. Secure fields, terminals and focus changes can block insertion. |
 | Smart leaves my words unchanged | Check that Ollama is running and `ollama list` shows the downloaded model. Clean sentences may need no changes. |
@@ -133,9 +136,9 @@ Try the same shortcut in TextEdit and say “Can you, can you move lunch to Frid
 
 ## How dictation works
 
-<p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Local recognition feeds Raw or optional Smart cleanup. Both paths check the destination before pasting."></p>
+<p align="center"><img src="assets/diagrams/local-dictation.svg" width="480" alt="Local recognition feeds Light or optional Smart cleanup. Both paths check the destination before pasting."></p>
 
-Auto Dictation waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the original transcript goes through the same destination check.
+Smart Cleanup waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the original transcript goes through the same destination check.
 
 [Architecture](docs/architecture.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
 
