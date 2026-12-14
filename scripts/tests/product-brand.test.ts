@@ -76,7 +76,7 @@ test("project-owned paths and code use current names", () => {
       // Keep existing external controls and serialized values readable.
       const compatible = line
         .replace(
-          /\bHANDY_(?:DEBUG_MIC_READY_DELAY_MS|DISABLE_UPDATER|FORCE_AI_STUB|FORCE_TRANSCRIPTION_FAILURE|GDK_BACKEND|KEEP_VULKAN_IMPLICIT_LAYERS|METAL_RESIDENCY|NO_GTK_LAYER_SHELL|TEST_MODEL|TEST_WAV|TRANSCRIBE_WORKER_(?:EXE|LOG)|VC_REDIST_DIRS|WORKER_FAULT(?:_GPU_ONLY|_ONCE)?)\b/g,
+          /\bHANDY_(?:DEBUG_MIC_READY_DELAY_MS|DISABLE_UPDATER|FORCE_AI_STUB|FORCE_TRANSCRIPTION_FAILURE|GDK_BACKEND|KEEP_VULKAN_IMPLICIT_LAYERS|METAL_RESIDENCY|NO_GTK_LAYER_SHELL|TEST_MODEL|TEST_WAV|TRANSCRIBE_WORKER_EXE|VC_REDIST_DIRS|WORKER_FAULT(?:_GPU_ONLY|_ONCE)?)\b/g,
           "",
         )
         .replace(
@@ -97,4 +97,11 @@ test("project-owned paths and code use current names", () => {
     });
   }
   expect(violations).toEqual([]);
+});
+
+test("the Windows signing description is a single product-name argument", () => {
+  const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+  const { cmd, args } = config.bundle.windows.signCommand;
+  expect(cmd).toBe("trusted-signing-cli");
+  expect(args.slice(-3)).toEqual(["-d", config.productName, "%1"]);
 });
