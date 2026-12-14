@@ -79,8 +79,8 @@
               alt="The Dictate screen shows the shortcuts saved on your Mac."
             />
             <figcaption>
-              This example uses a custom <kbd>Command</kbd> shortcut for Smart.
-              Check Dictate for your own shortcuts.
+              These shortcuts apply to new Mac profiles. If you’ve used Heman
+              Whisper before, check Dictate for your saved shortcuts.
             </figcaption>
           </figure>
           <ol>
@@ -99,16 +99,13 @@
               sentence appears.
             </li>
             <li>
-              <strong>Try a sentence</strong>Place the cursor in TextEdit. Hold
-              <kbd>Option</kbd> for Light Cleanup or <kbd>Command</kbd>
-              for Smart Cleanup. Speak, then release to insert your words.
               <strong>Try Smart Cleanup</strong>After you
               <a
                 href="https://github.com/hadhwaryu/heman-whisper#optional-smart-cleanup"
                 >set up the extra model</a
-              >, hold <kbd>Option + Command</kbd> by default. Already speaking
-              in Light? Press <kbd>Shift</kbd> to switch just that recording to
-              Smart.
+              >, hold <kbd>Command</kbd> and wait for Listening before you
+              speak. Release to insert the text. Already speaking in Light?
+              Press <kbd>Shift</kbd> to switch to Smart for this recording.
             </li>
           </ol>
         </div>
@@ -135,9 +132,13 @@
         <details>
           <summary>What if cleanup fails?</summary>
           <p>
-            If Smart times out or the model is unavailable, the app uses the
-            original transcript. Check that Ollama is running and the cleanup
-            model is installed. Review the text before sending it.
+            If Smart fails, times out or can’t reach the model, the app uses the
+            Light Cleanup result. Review the text before sending it. To try
+            Smart again, check that Ollama is running and the
+            <a
+              href="https://github.com/hadhwaryu/heman-whisper#optional-smart-cleanup"
+              >cleanup model is installed</a
+            >.
           </p>
         </details>
       </section>

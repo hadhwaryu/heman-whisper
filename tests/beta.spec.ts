@@ -21,6 +21,15 @@ for (const width of [320, 768, 1024, 1440]) {
     await expect(page.getByText("Command", { exact: true })).toBeVisible();
     await page.getByText("Does it remember what I said?").click();
     await expect(page.getByText(/50 unstarred dictations/)).toBeVisible();
+    const fallback = page
+      .locator("details")
+      .filter({ hasText: "What if cleanup fails?" });
+    await fallback.locator("summary").press("Enter");
+    await expect(fallback.locator("p")).toBeVisible();
+    await expect(fallback.locator("p")).toContainText("Light Cleanup result");
+    await expect(fallback.locator("p")).not.toContainText(
+      "original transcript",
+    );
     const action = page.getByRole("button", { name: "Next example" });
     await action.focus();
     await page.keyboard.press("Enter");
