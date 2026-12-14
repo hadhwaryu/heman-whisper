@@ -107,7 +107,8 @@ const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 /// Deadline for the whole post-processing step, retries included. The HTTP
 /// client only bounds connecting, so an endpoint that accepts the request and
 /// never answers would otherwise hold the dictation until a proxy gives up.
-const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(8);
+const LIVE_CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
 const SMART_READINESS_TIMEOUT: Duration = Duration::from_millis(400);
 
 /// Bumped per recording session, so a late paste from an earlier session
@@ -560,6 +561,7 @@ pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
     post_process: bool,
+    cleanup_timeout: Duration,
 ) -> ProcessedTranscription {
     let settings = get_settings(app);
     let mut final_text = transcription.to_string();
@@ -570,7 +572,7 @@ pub(crate) async fn process_transcription_output(
     if post_process {
         // A reply that's blank once cleaned is no better than none.
         let outcome = match tokio::time::timeout(
-            POST_PROCESS_TIMEOUT,
+            cleanup_timeout,
             post_process_transcription(&settings, &final_text),
         )
         .await
@@ -580,7 +582,7 @@ pub(crate) async fn process_transcription_output(
             Err(_) => {
                 warn!(
                     "Post-processing timed out after {:?}; pasting the original transcription",
-                    POST_PROCESS_TIMEOUT
+                    cleanup_timeout
                 );
                 PostProcessOutcome::Failed
             }
@@ -962,7 +964,12 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(&ah, &transcription, post_process),
+                                process_transcription_output(
+                                    &ah,
+                                    &transcription,
+                                    post_process,
+                                    LIVE_CLEANUP_TIMEOUT,
+                                ),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await
