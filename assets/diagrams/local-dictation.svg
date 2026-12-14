@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="790" viewBox="0 0 480 790" role="img" aria-labelledby="title desc">
+  <title id="title">Local dictation on the Mac</title>
+  <desc id="desc">After recording, local recognition can use vocabulary hints. Raw skips cleanup. Smart uses local Ollama and falls back to Raw on failure. Both routes check the destination before pasting.</desc>
+  <style>
+    text { text-anchor: middle; fill: #dcefe7; font: 18px 'Helvetica Neue', Arial, sans-serif }
+    .head { fill: #ffffff; font-weight: 700; font-size: 21px }
+    .line { fill: none; stroke: #86e3b5; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+    .node { fill: #164940; stroke: #468475; stroke-width: 1.5 }
+    .warn { fill: #ffda90 }
+  </style>
+  <rect width="480" height="790" rx="26" fill="#0b302d"/>
+  <g class="line">
+    <path d="M120 52v6m8 -15v24m8 -33v42m8 -34v25m8 -18v10"/>
+    <path d="M326 52v6m8 -15v24m8 -33v42m8 -34v25m8 -18v10"/>
+    <path d="M240 83v29m-6 -7 6 7 6 -7 M240 218v19 H121q-9 0 -9 9v15m-6 -7 6 7 6 -7 M240 237h119q9 0 9 9v15m-6 -7 6 7 6 -7"/>
+    <path d="M120 365v71q0 10 10 10h220q10 0 10 -10v-71 M240 446v22l-6 -7m6 7 6 -7"/>
+    <path d="M240 562v18H130q-10 0 -10 10v16m-6 -7 6 7 6 -7"/>
+    <path stroke="#ffda90" d="M240 580h110q10 0 10 10v16m-6 -7 6 7 6 -7"/>
+  </g>
+  <text class="head" x="240" y="47">Microphone</text>
+  <text x="240" y="71">With permission</text>
+  <rect class="node" x="24" y="116" width="432" height="102" rx="16"/>
+  <text class="head" x="240" y="147">Local speech recognition</text>
+  <text x="240" y="175">Supported models can use Custom Words</text>
+  <text x="240" y="198">before either route.</text>
+  <rect class="node" x="20" y="265" width="200" height="100" rx="16"/>
+  <rect class="node" x="260" y="265" width="200" height="100" rx="16"/>
+  <text class="head" x="120" y="296">Raw</text>
+  <text x="120" y="324">Keep the original</text>
+  <text x="120" y="346">transcript.</text>
+  <text class="head" x="360" y="296">Smart</text>
+  <text x="360" y="324">Clean up text with</text>
+  <text x="360" y="346">local Ollama.</text>
+  <!-- The amber return path carries the original transcript. -->
+  <path class="line" stroke-dasharray="5 5" style="stroke:#ffda90" d="M359 387H122"/>
+  <path class="line" style="stroke:#ffda90" d="M130 380l-9 7 9 7"/>
+  <text x="240" y="418" class="warn">Error or timeout</text>
+  <circle cx="240" cy="446" r="5" fill="#86e3b5"/>
+  <rect class="node" x="24" y="472" width="432" height="90" rx="16"/>
+  <text class="head" x="240" y="507">Check the destination</text>
+  <text x="240" y="536">Is the original field still focused and safe?</text>
+  <rect x="20" y="610" width="200" height="100" rx="16" fill="#b8f1cf"/>
+  <text class="head" x="120" y="644" style="fill:#0b302d">Yes</text>
+  <text x="120" y="672" style="fill:#0b302d">Paste into the</text>
+  <text x="120" y="694" style="fill:#0b302d">original field.</text>
+  <rect x="260" y="610" width="200" height="100" rx="16" fill="#423b29" stroke="#ffda90"/>
+  <text class="head warn" x="360" y="644">No</text>
+  <text x="360" y="672">Stop without</text>
+  <text x="360" y="694">pasting.</text>
+  <text x="240" y="744">After paste, the app tries to restore the clipboard</text>
+  <text x="240" y="766">if it still owns it.</text>
+</svg>
