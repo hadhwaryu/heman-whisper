@@ -1,9 +1,11 @@
+from pathlib import Path
 import copy,json,unittest
 from policy import assess
 def enc(x):return json.dumps(x).encode()
 class Policy(unittest.TestCase):
     def setUp(self):
-        self.args=['-e','https://eus.codesigning.azure.net/','-a','CJ-Signing','-c','cjpais-dev','-d','Handy','%1']
+        historical=Path(__file__).with_name('historical-command.txt').read_text(encoding='utf-8')
+        self.args=historical.strip().split()[1:]
         self.before={'productName':'Heman Whisper','identifier':'com.hadhwaryu.hemanwhisper','bundle':{'windows':{'signCommand':'trusted-signing-cli '+' '.join(self.args)},'macOS':{'signingIdentity':'-'}}}
         self.after=copy.deepcopy(self.before)
         self.cmd={'cmd':'trusted-signing-cli','args':self.args[:-2]+['Heman Whisper','%1']}
@@ -66,6 +68,17 @@ class Commits(unittest.TestCase):
             self.assertEqual(env.get('GIT_NO_LAZY_FETCH'),'1')
 
     def test_git(self):
+        import os
+        from unittest.mock import patch
+
+        # Isolate the entire fixture, including inspect() and its CLI child.
+        clean = {key: value for key, value in os.environ.items()
+                 if not key.startswith('GIT_')}
+        clean.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        with patch.dict(os.environ, clean, clear=True):
+            self._exercise_git()
+
+    def _exercise_git(self):
         from pathlib import Path
         from policy import inspect,CONFIG
         import tempfile,os,subprocess
@@ -110,3 +123,15 @@ class Commits(unittest.TestCase):
                 with self.assertRaises(ValueError):inspect(base,git('rev-parse','HEAD'))
             finally:
                 os.chdir(cwd)
+
+    def test_fixture_leaves_inherited_index_untouched(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as outside:
+            index = Path(outside) / 'external-index'
+            with patch.dict(os.environ, {'GIT_INDEX_FILE': str(index)}):
+                self.test_git()
+            self.assertFalse(index.exists())

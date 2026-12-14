@@ -1,4 +1,5 @@
 """Candidate policy for Heman Whisper. No signing, credentials or GitHub writes."""
+import hashlib
 import json
 import os
 import re
@@ -9,7 +10,8 @@ CONFIG = 'src-tauri/tauri.conf.json'
 PRODUCT = 'Heman Whisper'
 TOOL = 'trusted-signing-cli'
 PREFIX = ['-e','https://eus.codesigning.azure.net/','-a','CJ-Signing','-c','cjpais-dev','-d']
-OLD = ' '.join([TOOL,*PREFIX,'Handy','%1'])
+# Exact historical command, preserved in historical-command.txt for tests.
+OLD_SHA256 = 'adbb3bd56b1c8361ea2871de7aa09c40eb802006802d56a44aeb5a28248a7728'
 NEW = {'cmd': TOOL, 'args': [*PREFIX,PRODUCT,'%1']}
 
 def require(value, message):
@@ -50,7 +52,8 @@ def assess(before,after):
               x.get('identifier')=='com.hadhwaryu.hemanwhisper' for x in (old,new))
     a=old['bundle']['windows'].pop('signCommand')
     b=new['bundle']['windows'].pop('signCommand')
-    label=exact and a==OLD and b==NEW
+    label=(exact and type(a) is str and b==NEW and
+           hashlib.sha256(a.encode('utf-8')).hexdigest()==OLD_SHA256)
     residual=list(changes(old,new))
     return dict(description_only=label,other_configuration_changes=residual,
                 configuration_only_label=label and not residual)
