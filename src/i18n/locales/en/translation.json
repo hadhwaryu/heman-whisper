@@ -736,7 +736,7 @@
       "updateChecks": {
         "label": "Check for Updates",
         "description": "Automatically check for new versions of Heman Whisper",
-        "lockedDescription": "Disabled by system configuration (HANDY_DISABLE_UPDATER)"
+        "lockedDescription": "Disabled by system configuration"
       },
       "whatsNewPreview": {
         "title": "Preview What's New",
@@ -874,11 +874,6 @@
         "title": "Source Code",
         "description": "View source code and contribute",
         "button": "View on GitHub"
-      },
-      "supportDevelopment": {
-        "title": "Support Development",
-        "description": "Support development of Handy, the upstream project",
-        "button": "Donate"
       },
       "acknowledgments": {
         "title": "Acknowledgments",
