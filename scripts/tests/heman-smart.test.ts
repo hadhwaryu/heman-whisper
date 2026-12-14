@@ -21,3 +21,14 @@ test("normal dictation honors Smart and the coordinator handles a separate Raw o
   expect(actions.includes('"transcribe_raw".to_string()')).toBe(true);
   expect(coordinator.includes('"transcribe_raw"')).toBe(true);
 });
+
+test("English shortcut and overlay copy describe automatic cleanup", () => {
+  const translation = JSON.parse(
+    readFileSync("src/i18n/locales/en/translation.json", "utf8"),
+  );
+
+  expect(translation.settings.general.shortcut.bindings.transcribe.name).toBe(
+    "Auto Dictation Shortcut",
+  );
+  expect(translation.overlay.processing).toBe("AI cleanup...");
+});
