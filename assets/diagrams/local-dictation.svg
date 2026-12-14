@@ -1,9 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="790" viewBox="0 0 480 790" role="img" aria-labelledby="title desc">
-  <title id="title">Local dictation on the Mac</title>
-  <desc id="desc">After recording, local recognition can use vocabulary hints. Light applies local rules. Smart uses local Ollama and falls back to Light Cleanup on failure. Both routes check the destination before pasting.</desc>
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="786" viewBox="0 0 480 786" role="img" aria-labelledby="title desc">
   <title id="title">Local dictation on your Mac</title>
-  <desc id="desc">With microphone access, a local speech model turns audio into text. Supported models use vocabulary hints. Light uses local rules. Smart uses local Ollama and keeps the original transcript on failure or timeout. Both paths check that the original field is still focused and safe before pasting. Otherwise the app stops. After pasting, it tries to restore the clipboard if it still owns it.</desc>
+  <desc id="desc">With microphone access, a local speech model turns audio into text. Supported models use vocabulary hints. Light uses local rules. Smart uses local Ollama and keeps the Light Cleanup result on failure or timeout. Both paths check that the original field is still focused and safe before pasting. Otherwise the app stops. After pasting, it tries to restore the clipboard if it still owns it.</desc>
   <style>
     text { text-anchor: middle; fill: #deebf0; font: 22px 'Helvetica Neue', Arial, sans-serif }
     .head { fill: #fff; font-weight: 700; font-size: 25px }
@@ -22,35 +19,6 @@
     <path d="M116 379v15q0 9 9 9h230q9 0 9-9v-15 M240 403v26m-7-7 7 7 7-7"/>
     <path d="M240 545v18H125q-9 0-9 9v13m-7-7 7 7 7-7 M240 563h115q9 0 9 9v13m-7-7 7 7 7-7"/>
   </g>
-  <text class="head" x="240" y="47">Microphone</text>
-  <text x="240" y="71">With permission</text>
-  <rect class="node" x="24" y="116" width="432" height="102" rx="16"/>
-  <text class="head" x="240" y="147">Local speech recognition</text>
-  <text x="240" y="175">Supported models can use Custom Words</text>
-  <text x="240" y="198">before either route.</text>
-  <rect class="node" x="20" y="265" width="200" height="100" rx="16"/>
-  <rect class="node" x="260" y="265" width="200" height="100" rx="16"/>
-  <text class="head" x="120" y="296">Light</text>
-  <text x="120" y="324">Apply light edits</text>
-  <text x="120" y="346">with local rules.</text>
-  <text class="head" x="360" y="296">Smart</text>
-  <text x="360" y="324">Clean up text with</text>
-  <text x="360" y="346">local Ollama.</text>
-  <text x="240" y="418" class="warn">Error or timeout → Light Cleanup</text>
-  <circle cx="240" cy="446" r="5" fill="#86e3b5"/>
-  <rect class="node" x="24" y="472" width="432" height="90" rx="16"/>
-  <text class="head" x="240" y="507">Check the destination</text>
-  <text x="240" y="536">Is the original field still focused and safe?</text>
-  <rect x="20" y="610" width="200" height="100" rx="16" fill="#b8f1cf"/>
-  <text class="head" x="120" y="644" style="fill:#0b302d">Yes</text>
-  <text x="120" y="672" style="fill:#0b302d">Paste into the</text>
-  <text x="120" y="694" style="fill:#0b302d">original field.</text>
-  <rect x="260" y="610" width="200" height="100" rx="16" fill="#423b29" stroke="#ffda90"/>
-  <text class="head warn" x="360" y="644">No</text>
-  <text x="360" y="672">Stop without</text>
-  <text x="360" y="694">pasting.</text>
-  <text x="240" y="744">After paste, the app tries to restore the clipboard</text>
-  <text x="240" y="766">if it still owns it.</text>
   <text class="head" x="240" y="44">Microphone</text>
   <text x="240" y="72">With permission</text>
   <rect fill="#224555" x="16" y="118" width="448" height="102" rx="14"/>
@@ -73,6 +41,6 @@
   <text class="head amber" x="364" y="619">No</text>
   <text x="364" y="651">Skip the paste.</text>
   <path d="M24 685H456" stroke="#456575" stroke-width="2"/>
-  <text x="240" y="725">If Smart fails or times out, the original</text>
-  <text x="240" y="754">transcript goes through the same check.</text>
+  <text x="240" y="725">If Smart fails or times out, the Light</text>
+  <text x="240" y="754">result goes through the same check.</text>
 </svg>

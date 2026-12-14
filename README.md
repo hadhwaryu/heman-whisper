@@ -127,7 +127,7 @@ Smart can change emphasis or uncertainty. Choose Light when those details matter
 | Nothing happens when I press the keys | Leave password fields and release all keys. Secure Input pauses modifier-only shortcuts. Check the keys in Dictate. If another app uses them, change them in **Preferences → Shortcuts**. |
 | The app hears silence | Check **System Settings → Sound → Input** for a moving level meter and confirm Microphone access. |
 | The sentence never appears | Check Accessibility for the copy you opened. Try a blank TextEdit document and keep it focused. Secure fields, terminals and focus changes can block insertion. |
-| Smart leaves my words unchanged | Try the [lunch correction](#dictation-preview). Clean sentences may stay the same. Check that Ollama is running and `ollama list` shows the [cleanup model](#optional-smart-cleanup). If cleanup fails or times out, the app uses the original transcript. |
+| Smart leaves my words unchanged | Try the [lunch correction](#dictation-preview). Clean sentences may stay the same. Check that Ollama is running and `ollama list` shows the [cleanup model](#optional-smart-cleanup). If cleanup fails or times out, the app uses the Light Cleanup result. |
 | Dictation fails offline | Reconnect and finish downloading the speech model. Only Smart needs the extra cleanup model. |
 
 ## How dictation works
