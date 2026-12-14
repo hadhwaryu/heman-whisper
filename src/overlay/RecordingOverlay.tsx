@@ -76,6 +76,7 @@ function ListeningTimer({ startedAt }: { startedAt: number }) {
 
 const RecordingOverlay: React.FC = () => {
   const { t } = useTranslation();
+  const [cancellation, setCancellation] = useState<Promise<void> | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [state, setState] = useState<OverlayState>("recording");
   // `Stream::play()` returning does not mean hardware callbacks are flowing.
@@ -134,6 +135,7 @@ const RecordingOverlay: React.FC = () => {
       const unlistenShow = await listen<OverlayPresentation>(
         "show-overlay",
         ({ payload }) => {
+          setCancellation(null);
           const { state: overlayState, withAi, position } = payload;
           clearTimeout(fadeTimerRef.current);
           if (!isNoticeState(overlayState)) setNotice(null);
@@ -325,7 +327,14 @@ const RecordingOverlay: React.FC = () => {
       className="sx"
       disabled={disabled}
       aria-label={t("tray.cancel")}
-      onClick={() => commands.cancelOperation()}
+      onClick={() => {
+        const request = commands.cancelOperation();
+        setCancellation(request);
+        // Native hide confirms cancellation. Allow retry if the command fails.
+        void request.catch(() => {
+          setCancellation((active) => (active === request ? null : active));
+        });
+      }}
     >
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path
@@ -336,6 +345,15 @@ const RecordingOverlay: React.FC = () => {
         />
       </svg>
     </button>
+  );
+
+  const cancellingRow = (
+    <div className="sbase cancelling">
+      <span className="swork-label" role="status">
+        {t("workspace:overlayCancelling")}
+      </span>
+      {cancelButton(true)}
+    </div>
   );
 
   const listeningRow = (
@@ -440,20 +458,23 @@ const RecordingOverlay: React.FC = () => {
                   <span className="tentative">{streamText.tentative}</span>
                   {/* Drop the blinking caret once finalizing — it's no longer
                       capturing, and a static spinner conveys the work. */}
-                  {!working && !loadingNotice && !liveNotice && (
-                    <span className="scaret" />
-                  )}
+                  {!working &&
+                    !loadingNotice &&
+                    !liveNotice &&
+                    !cancellation && <span className="scaret" />}
                 </p>
               </div>
             </div>
           </div>
           {liveNotice
             ? noticeRow
-            : working
-              ? workingRow(
-                  workKind === "polishing" ? cleanupLabel : transcribingLabel,
-                )
-              : listeningRow}
+            : cancellation
+              ? cancellingRow
+              : working
+                ? workingRow(
+                    workKind === "polishing" ? cleanupLabel : transcribingLabel,
+                  )
+                : listeningRow}
         </div>
       </div>
     );
@@ -476,9 +497,11 @@ const RecordingOverlay: React.FC = () => {
       >
         {shownNotice
           ? noticeRow
-          : working
-            ? workingRow(workLabel)
-            : listeningRow}
+          : cancellation
+            ? cancellingRow
+            : working
+              ? workingRow(workLabel)
+              : listeningRow}
       </div>
     </div>
   );

@@ -20,7 +20,7 @@ On macOS the default HandyKeys backend observes modifier events locally. Check o
 
 ### Recording overlay smoke test
 
-Try Option and Shift + Option in Minimal and Live overlays. Verify green “Listening · Light” and purple “Listening · Smart”. Press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
+Try Option and Option + Command in Minimal and Live overlays. Verify green “Listening · Light” and purple “Listening · Smart”. Press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
 
 ## macOS update verification
 

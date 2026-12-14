@@ -1,4 +1,4 @@
-//! Observe modifier-only shortcuts passively so Option and Shift still reach
+//! Observe modifier-only shortcuts passively so modifier keys still reach
 //! other apps. Defer taps until release and cancel holds that become chords.
 //! Only modifier state is retained, never ordinary keys.
 use crate::{
@@ -123,6 +123,16 @@ impl ModifierShortcuts {
         g.hold_after = match mode {
             _ if recording => None,
             ShortcutActivation::Toggle => None,
+            // Give the second key a chance to select Smart before Option
+            // starts a push-to-talk take. Shift upgrades remain immediate.
+            ShortcutActivation::PushToTalk
+                if g.id == LIGHT
+                    && self.bindings.get(SMART).is_some_and(|(mods, _)| {
+                        mods.intersects(Modifiers::CMD) && (*mods - Modifiers::CMD) == g.release
+                    }) =>
+            {
+                Some(Duration::from_millis(150))
+            }
             ShortcutActivation::PushToTalk => Some(Duration::ZERO),
             ShortcutActivation::HoldOrToggle => Some(threshold),
         };
@@ -199,7 +209,13 @@ impl ModifierShortcuts {
         }
 
         if self.gesture.as_ref().is_some_and(|g| g.started) {
-            if shift {
+            let smart_chord = event.key.is_none()
+                && self.gesture.as_ref().is_some_and(|g| g.id == LIGHT)
+                && self
+                    .bindings
+                    .get(SMART)
+                    .is_some_and(|(mods, _)| mods.matches(event.modifiers));
+            if shift || smart_chord {
                 return Some(Action::Upgrade);
             }
             return self.gesture.take().map(|g| Action::CancelChord(g.pressed));
@@ -597,6 +613,38 @@ mod tests {
         assert!(keys.register(LIGHT, "option"));
         assert!(keys.register(SMART, "option+shift"));
         keys
+    }
+
+    #[test]
+    fn cleanup_shortcuts_command_chord_works_either_way_without_light() {
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        let cmd = M::CMD_RIGHT;
+        for (first, second) in [(opt, cmd), (cmd, opt)] {
+            for (up, last) in [(opt, cmd), (cmd, opt)] {
+                let mut keys = defaults();
+                keys.register(SMART, "option+command");
+                assert_eq!(keys.input(event(first, first, true), at), None);
+                keys.arm(ShortcutActivation::PushToTalk, Duration::ZERO, false, None);
+                assert_eq!(keys.flush(at + Duration::from_millis(40)), None);
+                let next = at + Duration::from_millis(60);
+                assert_eq!(keys.input(event(first | second, second, true), next), None);
+                keys.arm(ShortcutActivation::PushToTalk, Duration::ZERO, false, None);
+                assert!(matches!(keys.flush(next), Some(Action::Down(SMART, _))));
+                assert_eq!(
+                    keys.input(event(last, up, false), next),
+                    Some(Action::Up(SMART))
+                );
+                assert_eq!(keys.input(event(M::empty(), last, false), next), None);
+                keys.input(event(first, first, true), at);
+                keys.input(event(first | second, second, true), at);
+                assert_eq!(
+                    keys.input(event(last, up, false), at),
+                    Some(Action::Tap(SMART, at))
+                );
+                assert_eq!(keys.input(event(M::empty(), last, false), at), None);
+            }
+        }
     }
 
     #[test]

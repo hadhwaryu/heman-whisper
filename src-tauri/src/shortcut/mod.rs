@@ -182,7 +182,7 @@ pub(super) fn overlaps(a: &::handy_keys::Hotkey, b: &::handy_keys::Hotkey) -> bo
 
 /// Automatic Smart follows a change to Light until the user assigns an
 /// independent Smart shortcut. Compare parsed keys so aliases cannot collide.
-fn paired_binding(
+pub(crate) fn paired_binding(
     settings: &settings::AppSettings,
     id: &str,
     proposed: &str,
@@ -200,12 +200,12 @@ fn paired_binding(
         if let (Some(light), Some(smart)) =
             (settings.bindings.get(id), settings.bindings.get(SMART))
         {
-            if settings::shifted_shortcut(&light.current_binding).is_some_and(|key| {
+            if settings::automatic_smart_shortcut(&light.current_binding).is_some_and(|key| {
                 let expected = key.parse::<::handy_keys::Hotkey>();
                 let assigned = smart.current_binding.parse::<::handy_keys::Hotkey>();
                 matches!((expected,assigned), (Ok(a),Ok(b)) if a == b)
             }) {
-                if let Some(key) = settings::shifted_shortcut(proposed) {
+                if let Some(key) = settings::automatic_smart_shortcut(proposed) {
                     let mut next = smart.clone();
                     next.current_binding = key;
                     paired = Some(next);
@@ -1672,7 +1672,10 @@ fn cleanup_shortcuts_reject_collisions_and_follow_only_automatic_smart() {
     let mut settings = settings::get_default_settings();
     let smart = "transcribe_with_post_process";
     assert!(paired_binding(&settings, smart, "alt").is_err());
-    assert!(paired_binding(&settings, "cancel", "shift+option").is_err());
+    assert!(paired_binding(&settings, "cancel", "command+option").is_err());
+    let mut legacy = settings.clone();
+    legacy.bindings.get_mut(smart).unwrap().current_binding = "option+shift".into();
+    assert!(paired_binding(&legacy, "cancel", "shift+option").is_err());
     assert_eq!(
         paired_binding(&settings, "transcribe", "f13")
             .unwrap()

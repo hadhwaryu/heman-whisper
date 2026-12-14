@@ -43,7 +43,7 @@ The last command opens the local debug app using Cargo’s default build folder.
 | Tap to toggle | Tap once | Tap again |
 | Hold to talk | Hold while speaking | Release |
 
-Start with **Option** for Light Cleanup or **Shift + Option** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
+Start with **Option** for Light Cleanup or **Option + Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
 
 Existing installations may have custom bindings. A saved Smart shortcut takes priority over a former Raw shortcut. If only a Raw shortcut was customized, it now starts Smart Cleanup.
 
@@ -71,7 +71,7 @@ Say “Lunch on Tuesday, actually no, Wednesday at three.” Here’s how the tw
 | Mode | Shortcut | Example result |
 | --- | --- | --- |
 | Light Cleanup | Option | Lunch on Tuesday, actually no, Wednesday at three. |
-| Smart Cleanup | Shift + Option | Lunch on Wednesday at three. |
+| Smart Cleanup | Option + Command | Lunch on Wednesday at three. |
 
 Light keeps the spoken correction. Smart can apply it. Review dates, names and numbers before sending.
 

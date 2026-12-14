@@ -36,6 +36,7 @@ import {
   SidebarSection,
   SECTIONS_CONFIG,
 } from "./components/Sidebar";
+import { useDictationPhase } from "./components/DictationStatus";
 import { Dictate, Vocabulary } from "./components/Dictate";
 import { WhatsNewGate } from "./components/whats-new";
 import { useSettings } from "./hooks/useSettings";
@@ -111,6 +112,7 @@ function App() {
   // Set when a returning user's selected model is a retired (ONNX) model that
   // is still on disk: they must update it before the app can transcribe.
   const [migrationModelId, setMigrationModelId] = useState<string | null>(null);
+  const phase = useDictationPhase();
   const [currentSection, setCurrentSection] =
     useState<SidebarSection>("dictate");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
@@ -381,11 +383,12 @@ function App() {
             <div ref={settingsScrollRef} className="flex-1 overflow-y-auto">
               {/* Models fills the window: its table scrolls, not the page. */}
               <div
-                className={`flex flex-col items-center p-4 gap-4 ${currentSection === "models" ? "h-full" : currentSection === "dictate" ? "min-h-full justify-center" : ""}`}
+                className={`flex flex-col items-center ${currentSection === "dictate" ? "min-h-full" : currentSection === "history" || currentSection === "vocabulary" ? "" : "p-4 gap-4"} ${currentSection === "models" ? "h-full" : ""}`}
               >
                 <SecureInputWarning />
                 {currentSection === "dictate" ? (
                   <Dictate
+                    phase={phase}
                     inputPending={inputPending}
                     accessUnverified={accessUnverified}
                     onReviewAccess={() => setOnboardingStep("permissions")}

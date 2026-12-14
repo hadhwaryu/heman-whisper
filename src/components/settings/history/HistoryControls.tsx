@@ -64,7 +64,13 @@ export function HistoryControls({
       <div className="history-control-row">
         <div>
           <strong>{t("workspace:historyCapture")}</strong>
-          <p>{t("workspace:historyEnableHelp")}</p>
+          <p>
+            {t(
+              enabled
+                ? "workspace:historyEnableHelp"
+                : "workspace:historyOffDescription",
+            )}
+          </p>
         </div>
         <Switch
           checked={enabled}
@@ -124,6 +130,7 @@ export function HistoryControls({
       <Dialog
         open={confirm}
         onOpenChange={setConfirm}
+        tone="danger"
         initialFocusRef={cancel}
         closeLabel={t("common.close")}
         title={t("workspace:historyLimitConfirm")}

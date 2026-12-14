@@ -835,19 +835,16 @@ pub fn update_overlay_enabled_cache(enabled: bool) {
     OVERLAY_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
-pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
-    // Skip emission when the overlay is disabled. The recording_overlay
-    // window is created at boot regardless of overlay_style, so without this
-    // guard a hidden overlay's WebKit subprocess still
-    // processes every event. Each event drives some kind of WebKit
-    // C++ allocation that accumulates without bound (mechanism not
-    // directly characterized; see issue #1279 for the investigation).
-    // For users with `overlay_style: none` (the Linux default) this skip
-    // eliminates the upstream driver of that accumulation.
-    if !OVERLAY_ENABLED.load(Ordering::Relaxed) {
-        return;
-    }
+fn level_targets(main_visible: bool, overlay_enabled: bool) -> impl Iterator<Item = &'static str> {
+    [
+        main_visible.then_some("main"),
+        overlay_enabled.then_some("recording_overlay"),
+    ]
+    .into_iter()
+    .flatten()
+}
 
+pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
     // Throttle to ~30 FPS. Even with the overlay enabled, the raw audio
     // callback fires far faster than the UI needs; capping emission rate
     // cuts the per-frame `eval_script`/IPC volume that drives the wry
@@ -862,21 +859,32 @@ pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
     }
     LAST_MIC_LEVEL_EMIT.store(now, Ordering::Relaxed);
 
-    // Target only the overlay window. In Tauri 2 both `AppHandle::emit`
-    // and `WebviewWindow::emit` broadcast to all webviews; Tauri's
-    // listener filter then skips webviews with no registered listener
-    // for the event, so the settings webview never received `mic-level`.
-    // But the previous dual-call pattern still produced two `eval_script`
-    // calls to the overlay per audio callback (one from each .emit()).
-    // `emit_to` with the overlay's window label produces a single
-    // eval_script call per callback, cutting the per-callback WebKit
-    // dispatch work in half.
-    let _ = app_handle.emit_to("recording_overlay", "mic-level", levels);
+    // Query visibility on the UI thread so the audio callback never waits
+    // for a window. Avoid feeding disabled WebKit overlays (issue #1279).
+    let app = app_handle.clone();
+    let levels = levels.to_vec();
+    let _ = app_handle.run_on_main_thread(move || {
+        let visible = app
+            .get_webview_window("main")
+            .is_some_and(|window| window.is_visible().unwrap_or(false));
+        for target in level_targets(visible, OVERLAY_ENABLED.load(Ordering::Relaxed)) {
+            let _ = app.emit_to(target, "mic-level", &levels);
+        }
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dictate_levels_are_independent_of_overlay_visibility() {
+        let targets = |main, overlay| level_targets(main, overlay).collect::<Vec<_>>();
+        assert_eq!(targets(true, false), ["main"]);
+        assert_eq!(targets(false, true), ["recording_overlay"]);
+        assert!(targets(false, false).is_empty());
+        assert_eq!(targets(true, true), ["main", "recording_overlay"]);
+    }
 
     #[test]
     fn a_notice_keeps_the_size_of_its_session() {
