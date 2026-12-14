@@ -13,7 +13,18 @@
   </p>
 </div>
 
-> **In development.** Heman Whisper is designed for Apple Silicon Macs. Installation instructions will appear here when a verified build is available.
+> **Apple Silicon development build.** The Smart cleanup source packages as a local macOS app. Live microphone-to-insertion testing of this revision is pending.
+
+### Smart cleanup example
+
+In a synthetic audio test, Whisper transcribed the recording locally. The configured Qwen3 4B model then cleaned up the transcript on the same Mac.
+
+| Stage | Text |
+| --- | --- |
+| Speech recognition | Can you, can you explain how temporal handles retries? I think the timeout is 15 seconds, not 50. |
+| Smart cleanup | Can you explain how Temporal handles retries? I think the timeout is 15 seconds, not 50. |
+
+The warm median for local cleanup was 264 ms over ten requests, with a 2.50 s cold request. These timings cover model cleanup. Release-to-insertion timing is still open. Other examples showed that cleanup can remove intentional emphasis or uncertainty.
 
 ## How dictation works
 
