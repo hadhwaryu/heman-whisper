@@ -3,7 +3,7 @@
 <p align="center"><strong>Dictate straight into the Mac app you’re using.</strong><br>
 Apple silicon · Local speech recognition · Build from source · Beta · MIT</p>
 
-<p align="center"><a href="#getting-started"><strong>Build for Mac</strong></a> · <a href="https://hadhwaryu.github.io/heman-whisper/">Try the demo</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="#how-dictation-works">Architecture</a> · <a href="#troubleshooting">Help</a></p>
+<p align="center"><a href="#getting-started"><strong>Build for Mac</strong></a> · <a href="https://hadhwaryu.github.io/heman-whisper/">Try the demo</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="#how-dictation-works">Workflow</a> · <a href="#developer-architecture">Architecture</a> · <a href="#troubleshooting">Help</a></p>
 
 Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Choose whether to keep the correction or just the final plan.
 
@@ -62,7 +62,7 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 ### Optional Smart cleanup
 
-For Smart Cleanup, start [Ollama](https://ollama.com/) on your Mac and download the model.
+For the default Smart setup, start [Ollama](https://ollama.com/) on your Mac and download the model.
 
 ```sh
 ollama pull qwen3:4b-instruct-2507-q4_K_M
@@ -133,22 +133,40 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 ## How dictation works
 
-On a new Mac profile, tap **Option** for Light or **Command** for Smart. To switch from Light to Smart while recording, press **Shift** once. Finish with **Option**, the key you started with. This switch lasts for one recording.
+Tap **Option** for Light or **Command** for Smart on a new Mac profile. To switch from Light to Smart mid-sentence, press **Shift** once. Tap **Option** again to finish that recording. The next one starts with whichever shortcut you choose.
 
-Both modes start with a **Light draft**. Local rules tidy punctuation and correct common English grammar. They leave explicitly detected non-English text unchanged. Smart passes that draft to Ollama for refinement.
+Both modes use the same on-device speech model. Supported models use names and terms from **Vocabulary** as hints. Local rules then produce a **Light draft**, correcting punctuation and common English grammar while leaving explicitly detected non-English text unchanged.
 
 <p align="center"><picture>
   <source media="(max-width: 640px)" srcset="assets/diagrams/local-dictation.svg">
-  <img src="assets/diagrams/dictation-architecture.svg" width="660" alt="Option starts Light. Command starts Smart. Shift switches an active Light recording to Smart. Both use a local Light draft. If Smart fails or times out, the draft still goes through the same focus check before paste.">
+  <img src="assets/diagrams/dictation-architecture.svg" width="800" alt="Option starts Light. Command starts Smart. Shift upgrades Light during recording. Smart checks its proposed edit and falls back to Light if needed. Both paths check the original field before paste. Failed recognition can be retried from saved audio.">
 </picture></p>
 
-<p align="center"><a href="assets/diagrams/dictation-architecture.svg">Open the Archify diagram</a> · <a href="assets/diagrams/local-dictation.svg">Phone-friendly flow</a></p>
+<p align="center"><a href="assets/diagrams/dictation-architecture.svg">Open the full workflow</a> · <a href="assets/diagrams/local-dictation.svg">Phone-friendly view</a></p>
 
-**Why can a recording appear in History without appearing in your document?** If audio was saved, Heman Whisper tries to store the transcript before it checks the destination. Switching fields can stop the paste while leaving the saved entry available to copy.
+**What happens if something goes wrong?**
 
-Smart Cleanup waits up to 400 ms for the local model check. If the model is unavailable, cleanup fails or cleanup takes longer than two seconds, the Light Cleanup result goes through the same destination check.
+| What happened | What to expect |
+| --- | --- |
+| Speech recognition failed | If History saved the audio and entry, choose **History → Re-transcribe**. A successful retry updates the entry. Copy the text from there. |
+| Smart skipped an edit, failed or timed out | The app keeps the Light Cleanup result. The default Ollama setup allows 400 ms for the model check and up to two seconds for live refinement. |
+| Smart changed a detail | The app checks for changes to details such as names, numbers and negation. If a check fails, it keeps the Light draft. Review the result before sending. |
+| You switched fields | The app skips the paste. It may already have saved the transcript in History, where you can copy it. |
 
-[Cleanup evaluation](docs/plans/smart-cleanup.md) · [Architecture](docs/architecture.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
+## Developer architecture
+
+Follow **Mac shortcuts** down the middle for live dictation. The left side shows how the React interface sends Vocabulary changes and History retries to Rust through Tauri. The right side shows the optional Smart provider.
+
+<p align="center"><a href="assets/diagrams/developer-architecture.svg"><img src="assets/diagrams/developer-architecture.svg" width="850" alt="React invokes Tauri commands for saved words and retry jobs. The Rust coordinator controls microphone capture. Local recognition feeds cleanup, which validates optional Smart edits. Rust handles History and checks the macOS field before pasting."></a></p>
+
+[Open the developer diagram](assets/diagrams/developer-architecture.svg) · [Architecture notes](docs/architecture.md) · [Build and test](BUILD.md#build-and-run)
+
+- **Recognition.** The [transcription manager](src-tauri/src/managers/transcription.rs) uses a live result when available or processes the recorded samples in a batch.
+- **Refinement.** The [Rust cleanup code](src-tauri/src/actions.rs) sends text to the configured provider. The [default setup](#optional-smart-cleanup) uses Ollama on this Mac. The backend also supports Apple Intelligence when configured and available on Apple silicon.
+- **Storage.** When saving is enabled, the app writes WAV files separately from the SQLite [History index](src-tauri/src/managers/history.rs). A [retry job](src-tauri/src/managers/transcription_jobs.rs) reads the saved file and updates the entry without pasting.
+- **Insertion.** The [macOS paste code](src-tauri/src/paste_tx/macos.rs) checks focus and attempts to restore the clipboard if it still owns it.
+
+[Cleanup evaluation](docs/plans/smart-cleanup.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
 
 ## Troubleshooting
 

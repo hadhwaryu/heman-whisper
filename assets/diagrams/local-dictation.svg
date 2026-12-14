@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="962" viewBox="0 0 480 962" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="1150" viewBox="0 0 480 1150" role="img" aria-labelledby="title desc">
   <title id="title">Local dictation on your Mac</title>
-  <desc id="desc">Tap Option for Light or Command for Smart. Press Shift during Light to switch to Smart for this recording. Finish with the starting key. With microphone access, a local speech model turns audio into text. Supported models use vocabulary hints. Local rules produce a Light draft for both modes. Smart refines it with local Ollama and keeps the Light Cleanup result on failure or timeout. Both paths check that the original field is still focused and safe before pasting. Otherwise the app stops. After pasting, it tries to restore the clipboard if it still owns it.</desc>
+  <desc id="desc">Tap Option for Light or Command for Smart. Press Shift during Light to switch to Smart for this recording. Finish with the starting key. With microphone access, a local speech model turns audio into text. Supported models use vocabulary hints. Local rules produce a Light draft for both modes. Smart checks edits from Ollama or Apple Intelligence and keeps the Light draft on failure, timeout or rejection. Retry failed recognition from a saved History entry. Both paths check that the original field is still focused and safe before pasting. Otherwise the app stops. After pasting, it tries to restore the clipboard if it still owns it.</desc>
   <style>
     text { text-anchor: middle; fill: #deebf0; font: 22px 'Helvetica Neue', Arial, sans-serif }
     .head { fill: #fff; font-weight: 700; font-size: 25px }
@@ -9,7 +9,7 @@
     .ink { fill: #142f3d }
     .amber { fill: #ffda90 }
   </style>
-  <rect width="480" height="962" rx="22" fill="#142f3d"/>
+  <rect width="480" height="1150" rx="22" fill="#142f3d"/>
   <text class="head mint" x="116" y="43">Tap Option</text>
   <text class="head" x="364" y="43" style="fill:#decaff">Tap Command</text>
   <text x="116" y="74">Light Cleanup</text>
@@ -31,14 +31,14 @@
   <text x="240" y="72">Speak, then tap the same key again.</text>
   <rect fill="#224555" x="16" y="118" width="448" height="102" rx="14"/>
   <text class="head" x="240" y="150">Local speech recognition</text>
-  <text x="240" y="180">Both modes use local rules</text>
-  <text x="240" y="206">to make a Light draft.</text>
+  <text x="240" y="180">Vocabulary can guide recognition.</text>
+  <text x="240" y="206">Both modes get a Light draft.</text>
   <text class="head mint" x="116" y="294">Light</text>
   <text x="116" y="328">Keep the draft</text>
   <text x="116" y="356">as written.</text>
   <text class="head" x="364" y="294" style="fill:#decaff">Smart</text>
-  <text x="364" y="328">Optional model</text>
-  <text x="364" y="356">refines the draft.</text>
+  <text x="364" y="328">Check the edit</text>
+  <text x="364" y="356">before using it.</text>
   <circle cx="240" cy="403" r="5" class="mint"/>
   <rect fill="#f2f7f8" x="16" y="438" width="448" height="107" rx="14"/>
   <text class="head ink" style="fill:#142f3d" x="240" y="473">Check the destination</text>
@@ -49,7 +49,12 @@
   <text class="head amber" x="364" y="619">No</text>
   <text x="364" y="651">Skip the paste.</text>
   <path d="M24 685H456" stroke="#456575" stroke-width="2"/>
-  <text x="240" y="725">If Smart fails or times out, use the</text>
-  <text x="240" y="754">Light draft and check the destination.</text>
+  <text x="240" y="725">Smart uses Ollama or Apple Intelligence.</text>
+  <text x="240" y="754">If an edit fails, takes too long or</text>
+  <text x="240" y="783">fails a check, the Light draft is used.</text>
+  <path d="M24 819H456" stroke="#456575" stroke-width="2"/>
+  <text x="240" y="861" class="head">No transcript?</text>
+  <text x="240" y="896">If History saved your recording,</text>
+  <text x="240" y="927">choose Re-transcribe to try again.</text>
   </g>
 </svg>

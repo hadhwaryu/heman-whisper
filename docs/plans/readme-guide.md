@@ -17,3 +17,7 @@ Show the illustrated TextEdit steps and the Archify export inline. Verify both i
 ## Shortcut flow on PR 37
 
 Use Archify workflow mode to show two entry points, a one-way Shift switch while recording and the Smart fallback to Light. Check the arrows against the Mac shortcut handler and live cleanup code, then inspect desktop and phone renders in Brave. The owner requested this update on the open PR.
+
+## Workflow and developer views
+
+Show Vocabulary, Smart provider choices, edit validation and saved-audio recovery in the README. Use a second Archify export for React, Tauri, Rust, History and macOS integration. Verify pinned source references, mobile and desktop renders, links, the script suite and secret scans. Preserve the protected branch.
