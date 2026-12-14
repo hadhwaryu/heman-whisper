@@ -1,3 +1,5 @@
+/* Hallmark · redesign · full · app · Ribbon 1/3 · atmospheric · signature: shortcuts over a writing surface */
+/* Critique · Keep focus and active state distinct and give the editor the available height. */
 /* Scope class detection to src/: scanning the project root walks Rust build
    output and made the first dev CSS compile take ~16s. */
 @import "tailwindcss" source(".");
@@ -403,7 +405,7 @@ body:has(.instrument-workspace),
   --color-ink-3: var(--instrument-muted);
   --color-logo-primary: var(--instrument-accent);
   --color-plum: var(--instrument-text);
-  --color-background-ui: #185d9f;
+  --color-background-ui: var(--instrument-accent);
   --color-wash: var(--instrument-surface);
   color: var(--instrument-text);
   background: var(--instrument-panel);
@@ -511,13 +513,6 @@ body:has(.instrument-workspace),
   color: var(--instrument-accent);
 }
 
-.dictate-readiness > span {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .dictate-keybar kbd {
   display: inline-block;
   border: 1px solid var(--instrument-line);
@@ -535,12 +530,12 @@ body:has(.instrument-workspace),
   margin-top: 0.4rem;
 }
 
-.dictate-editor > label,
+.practice-tools,
 .dictate-editor-footer {
   padding: 0.65rem 0.85rem;
 }
 
-.dictate-editor > label {
+.practice-tools {
   border-bottom: 1px solid var(--instrument-line);
   font-weight: 650;
 }
@@ -838,4 +833,222 @@ body:has(.instrument-workspace),
     grid-column: 2;
     justify-self: start;
   }
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+.instrument-workspace {
+  font-family: var(--workspace-font);
+}
+.instrument-workspace :focus-visible {
+  outline: 2px solid var(--instrument-accent);
+  outline-offset: 2px;
+}
+.instrument-workspace .workspace-header {
+  background: var(--instrument-background);
+  gap: 8px;
+  padding: 10px 14px;
+}
+.workspace-brand {
+  letter-spacing: -0.02em;
+}
+.instrument-workspace .workspace-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 0.93rem;
+  color: var(--instrument-muted);
+  font-weight: 600;
+  padding-inline: 10px;
+}
+.workspace-link svg {
+  flex: none;
+}
+.instrument-workspace .workspace-link:hover {
+  background: var(--instrument-surface);
+}
+.instrument-workspace .workspace-link[aria-current] {
+  color: var(--instrument-accent);
+  background: var(--instrument-accent-fill);
+  font-weight: 650;
+}
+.workspace-subnav .workspace-link[aria-current] {
+  border-inline-start: 3px solid currentColor;
+}
+.instrument-workspace .workspace-subnav {
+  background: var(--instrument-background);
+}
+.instrument-workspace .settings-group-panel {
+  border-radius: var(--workspace-radius);
+}
+.instrument-workspace .setting-row {
+  padding-block: 14px;
+}
+.instrument-workspace .workspace-page h1,
+.preference-content > h1 {
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-size: 1.85rem;
+  letter-spacing: -0.035em;
+  line-height: 1.22;
+}
+.instrument-workspace .workspace-action {
+  border-radius: 9px;
+  min-height: 38px;
+}
+.instrument-workspace .workspace-action:hover {
+  text-decoration: underline;
+}
+.instrument-workspace .workspace-action:active {
+  opacity: 0.8;
+}
+.dictate-workspace {
+  padding-block: 8px;
+  width: min(100%, 54rem);
+}
+.dictate-status-strip {
+  border: 0;
+  padding: 16px 0 0;
+}
+.dictate-keybar {
+  gap: 1rem;
+}
+.dictate-keybar > span {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+.dictate-keybar kbd {
+  font: inherit;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: var(--instrument-surface);
+  box-shadow: 0 1px var(--instrument-line);
+}
+.dictate-editor {
+  margin: 0;
+  border-radius: var(--workspace-radius);
+  box-shadow: var(--editor-shadow);
+  min-width: 0;
+}
+.dictate-editor:focus-within {
+  border-color: var(--instrument-accent);
+}
+.practice-tools,
+.practice-tools label,
+.practice-tools button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.practice-tools,
+.dictate-editor-footer {
+  justify-content: space-between;
+  padding: 10px 18px;
+  flex-wrap: wrap;
+}
+.practice-tools label svg {
+  color: var(--instrument-muted);
+}
+.practice-tools button {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--instrument-muted);
+  cursor: pointer;
+  padding: 7px;
+  border-radius: 7px;
+}
+.practice-tools button:hover {
+  background: var(--instrument-background);
+}
+.dictate-editor textarea {
+  border: 1px solid var(--instrument-muted);
+  border-radius: 8px;
+  margin-inline: 12px;
+  width: calc(100% - 24px);
+  min-height: clamp(10rem, 36vh, 28rem);
+  padding: 18px;
+  font-size: 1.1rem;
+  line-height: 1.65;
+}
+.dictate-device {
+  border: 0;
+  margin: 4px 0 0;
+  justify-content: space-between;
+}
+@media (max-width: 800px) {
+  .workspace-nav {
+    gap: 2px;
+  }
+  .workspace-nav .workspace-link {
+    padding-inline: 7px;
+    gap: 5px;
+  }
+  .dictate-editor textarea {
+    min-height: 26vh;
+  }
+}
+@media (min-width: 60rem) {
+  .instrument-workspace:not(.setup-workspace) {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .instrument-workspace > main {
+    grid-area: 1 / 2;
+  }
+  .instrument-workspace > .workspace-header {
+    grid-row: 1 / -1;
+    flex-direction: column;
+    justify-content: start;
+    align-items: stretch;
+    border: 0;
+    border-inline-end: 1px solid var(--instrument-line);
+    padding: 24px 14px;
+    gap: 32px;
+    overflow-y: auto;
+  }
+  .workspace-brand {
+    padding-inline: 6px;
+  }
+  .workspace-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .workspace-nav .workspace-link {
+    min-height: 44px;
+    gap: 12px;
+  }
+  .workspace-nav .workspace-link:last-child {
+    margin-top: 12px;
+  }
+  .dictate-workspace {
+    padding: clamp(20px, 6vh, 64px) 24px 0;
+  }
+  .instrument-workspace .dictate-lead {
+    padding-top: 26px;
+  }
+  .dictate-editor textarea {
+    min-height: clamp(12rem, 42vh, 32rem);
+  }
+  .preference-content,
+  .workspace-page:not(.dictate-workspace) {
+    padding-top: 20px;
+  }
+}
+
+.practice-focus {
+  border: 1px solid var(--instrument-muted);
+  color: var(--instrument-text);
+  padding: 8px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.practice-focus:hover {
+  background: var(--instrument-background);
 }

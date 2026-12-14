@@ -337,6 +337,10 @@
         "notFound": "Бързият клавиш не е намерен",
         "pressKeys": "Натиснете клавишите...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Пряк път за диктовка Raw",
+            "description": "Диктувайте веднъж без редакция от Smart. Запазеният режим остава избран."
+          },
           "transcribe": {
             "name": "Бърз клавиш за транскрипция",
             "description": "Клавишната комбинация за запис и транскрибиране на гласа ви."
@@ -950,6 +954,8 @@
     "noModelSelected": "Изтеглете или изберете модел от Настройки > Модели.",
     "noModelSelectedTitle": "Няма избран модел",
     "modelDownloadFailed": "Изтеглянето е неуспешно",
+    "accessibilityRequiredTitle": "Достъпност · Отвори настройките",
+    "accessibilityRequired": "Включете Heman Whisper в Системни настройки, после се върнете тук.",
     "pasteFailedTitle": "Неуспешно поставяне на текст",
     "pasteFailed": "Текстът не можа да бъде поставен в активното приложение.",
     "pasteBlockedElevatedTitle": "Поставянето е блокирано",

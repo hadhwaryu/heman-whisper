@@ -5,6 +5,7 @@
 //! A dedicated thread reads stdin so the parent's writes never block, and
 //! the worker exits the moment the parent goes away, even if hung.
 
+use super::number_check;
 use super::protocol::{
     read_message, write_message, DeviceInfo, DeviceSelector, LoadedInfo, Request, Response,
 };
@@ -118,7 +119,31 @@ pub fn run() -> i32 {
                         injected_backend_error()
                     } else {
                         match session.run(&pcm, &options) {
-                            Ok(transcript) => Response::Transcript(transcript),
+                            Ok(mut transcript) => {
+                                // Bound the extra work to short English dictations.
+                                if info.arch == "qwen3_asr"
+                                    && pcm.len() <= 16_000 * 15
+                                    && matches!(options.task, transcribe_cpp::Task::Transcribe)
+                                    && options.prompt.is_none()
+                                    && options.prefix.is_none()
+                                    && options.vocabulary.is_empty()
+                                    && options
+                                        .language
+                                        .as_deref()
+                                        .or(transcript.language.as_deref())
+                                        == Some("en")
+                                    && number_check::needs_check(&transcript.text)
+                                {
+                                    let mut retry = options.clone();
+                                    retry.prompt = Some(number_check::CONTEXT.to_owned());
+                                    if let Ok(other) = session.run(&pcm, &retry) {
+                                        if number_check::accept(&transcript.text, &other.text) {
+                                            transcript = other;
+                                        }
+                                    }
+                                }
+                                Response::Transcript(transcript)
+                            }
                             Err(e) => run_error(e),
                         }
                     }

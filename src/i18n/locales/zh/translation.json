@@ -337,6 +337,10 @@
         "notFound": "未找到快捷键",
         "pressKeys": "请按键...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "原始听写快捷键",
+            "description": "仅本次听写不使用 Smart 润色。已保存的模式保持不变。"
+          },
           "transcribe": {
             "name": "转录快捷键",
             "description": "用于录制和转录语音的键盘快捷键。"
@@ -950,6 +954,8 @@
     "noModelSelected": "请在 设置 > 模型 中下载或选择一个模型。",
     "noModelSelectedTitle": "未选择模型",
     "modelDownloadFailed": "下载失败",
+    "accessibilityRequiredTitle": "辅助功能 · 打开设置",
+    "accessibilityRequired": "请在“系统设置”中打开 Heman Whisper，然后回到这里。",
     "pasteFailedTitle": "粘贴文本失败",
     "pasteFailed": "无法将文本粘贴到当前活动的应用程序中。",
     "pasteBlockedElevatedTitle": "无法粘贴到管理员应用",

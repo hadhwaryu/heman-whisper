@@ -108,6 +108,11 @@ test("entry deletion starts on Cancel and preserves keyboard focus", async ({
 }) => {
   await openHistory(page, "saved");
   const deleteButton = page.getByRole("button", { name: "Delete entry" });
+  await page.setViewportSize({ width: 720, height: 600 });
+  await expect(deleteButton).toBeInViewport();
+  const target = await deleteButton.boundingBox();
+  expect(target?.width).toBeGreaterThanOrEqual(44);
+  expect(target?.height).toBeGreaterThanOrEqual(44);
   const transcript = page.getByText(
     "The service times out after fifteen seconds.",
   );

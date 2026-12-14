@@ -57,6 +57,11 @@ test("Vocabulary validates, saves, and removes normalized phrases", async ({
   await field.press("Enter");
   const remove = page.getByRole("button", { name: "Remove Project Aurora" });
   await expect(remove).toBeVisible();
+  await page.setViewportSize({ width: 720, height: 600 });
+  await expect(remove).toBeInViewport();
+  const target = await remove.boundingBox();
+  expect(target?.width).toBeGreaterThanOrEqual(44);
+  expect(target?.height).toBeGreaterThanOrEqual(44);
   await expect(field).toHaveValue("");
 
   await page.reload();

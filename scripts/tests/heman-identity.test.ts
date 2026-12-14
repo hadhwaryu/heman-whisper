@@ -14,3 +14,14 @@ test("local bundles have no upstream update channel", () => {
   const footer = readFileSync("src/components/footer/Footer.tsx", "utf8");
   expect(footer).not.toContain("<UpdateChecker");
 });
+
+test("Accessibility recovery names the installed app in every locale", () => {
+  for (const path of new Bun.Glob(
+    "src/i18n/locales/*/translation.json",
+  ).scanSync(".")) {
+    const copy = readFileSync(path, "utf8");
+    expect(copy.match(/"accessibilityRequired":\s*"([^"]*)"/)?.[1]).toContain(
+      "Heman Whisper",
+    );
+  }
+});

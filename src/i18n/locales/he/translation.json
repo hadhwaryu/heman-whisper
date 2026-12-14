@@ -337,6 +337,10 @@
         "notFound": "קיצור הדרך לא נמצא",
         "pressKeys": "לחץ על המקשים...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "קיצור דרך להכתבה גולמית",
+            "description": "הכתבה חד־פעמית ללא תיקוני Smart. המצב השמור נשאר מסומן."
+          },
           "transcribe": {
             "name": "קיצור מקשים לתמלול",
             "description": "קיצור המקלדת להקלטה ולתמלול הקול שלך."
@@ -950,6 +954,8 @@
     "noModelSelected": "הורידו או בחרו מודל בהגדרות > מודלים.",
     "noModelSelectedTitle": "לא נבחר מודל",
     "modelDownloadFailed": "ההורדה נכשלה",
+    "accessibilityRequiredTitle": "נגישות · פתח הגדרות",
+    "accessibilityRequired": "הפעל את Heman Whisper בהגדרות המערכת ואז חזור לכאן.",
     "pasteFailedTitle": "ההדבקה נכשלה",
     "pasteFailed": "לא ניתן היה להדביק את הטקסט ביישום הפעיל.",
     "pasteBlockedElevatedTitle": "לא ניתן להדביק ביישומי מנהל",

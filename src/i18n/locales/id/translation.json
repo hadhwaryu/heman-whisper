@@ -337,6 +337,10 @@
         "notFound": "Pintasan tidak ditemukan",
         "pressKeys": "Tekan tombol...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Pintasan dikte mentah",
+            "description": "Diktekan sekali tanpa koreksi Smart. Mode tersimpan tetap dipilih."
+          },
           "transcribe": {
             "name": "Pintasan Transkripsi",
             "description": "Pintasan keyboard untuk merekam dan mentranskripsikan suara Anda."
@@ -950,6 +954,8 @@
     "noModelSelected": "Unduh atau pilih model di Pengaturan > Model.",
     "noModelSelectedTitle": "Tidak Ada Model Dipilih",
     "modelDownloadFailed": "Unduhan gagal",
+    "accessibilityRequiredTitle": "Aksesibilitas · Buka pengaturan",
+    "accessibilityRequired": "Aktifkan Heman Whisper di Pengaturan Sistem, lalu kembali ke sini.",
     "pasteFailedTitle": "Gagal Menempelkan Teks",
     "pasteFailed": "Teks tidak dapat ditempelkan ke aplikasi aktif.",
     "pasteBlockedElevatedTitle": "Gagal Tempel ke Aplikasi Admin",

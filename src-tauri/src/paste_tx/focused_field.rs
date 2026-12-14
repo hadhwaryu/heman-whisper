@@ -1,7 +1,10 @@
 use core_foundation_sys::base::{CFEqual, CFGetTypeID, CFRelease, CFTypeID, CFTypeRef};
 use core_foundation_sys::number::{kCFBooleanFalse, kCFBooleanTrue};
 use core_foundation_sys::string::{kCFStringEncodingUTF8, CFStringCreateWithBytes, CFStringRef};
-use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{
+    NSRunningApplication, NSWorkspace, NSWorkspaceApplicationKey,
+    NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidLaunchApplicationNotification,
+};
 use std::ptr;
 
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -12,6 +15,11 @@ extern "C" {
     fn AXUIElementCreateSystemWide() -> CFTypeRef;
     fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
     fn AXUIElementSetMessagingTimeout(element: CFTypeRef, timeout: f32) -> i32;
+    fn AXUIElementSetAttributeValue(
+        element: CFTypeRef,
+        attribute: CFStringRef,
+        value: CFTypeRef,
+    ) -> i32;
     fn AXUIElementCopyAttributeValue(
         element: CFTypeRef,
         attribute: CFStringRef,
@@ -81,14 +89,134 @@ fn equals_string(value: &OwnedCf, text: &str) -> bool {
     })
 }
 
+const CHROME: &str = "com.google.Chrome";
+
+fn should_prepare(bundle: &str, trusted: bool) -> bool {
+    trusted && bundle == CHROME
+}
+
+// Chrome may be registered with NSWorkspace before its AX server is ready.
+// Retry only the setup request, never field selection or paste.
+fn retry_chrome_setup(mut ready: impl FnMut() -> bool, mut wait: impl FnMut(std::time::Duration)) {
+    for delay in [0, 120, 400, 1000] {
+        if delay > 0 {
+            wait(std::time::Duration::from_millis(delay));
+        }
+        if ready() {
+            break;
+        }
+    }
+}
+
+// Chromium can take seconds to publish its web accessibility tree. Request
+// it on activation, before dictation. Never wait for a different field once
+// the shortcut has fired, and never read page contents here.
+fn prepare_chrome(app: &NSRunningApplication) {
+    let Some(bundle) = app.bundleIdentifier() else {
+        return;
+    };
+    if !should_prepare(&bundle.to_string(), FocusedField::accessibility_granted()) {
+        return;
+    }
+    let pid = app.processIdentifier();
+    if pid <= 0 {
+        return;
+    }
+    std::thread::spawn(move || {
+        // SAFETY: AX creates an owned reference for this application PID.
+        let reference = unsafe { AXUIElementCreateApplication(pid) };
+        if reference.is_null() {
+            return;
+        }
+        let owner = OwnedCf(reference);
+        let Some(key) = cf_string("AXEnhancedUserInterface") else {
+            return;
+        };
+        // SAFETY: the application element is owned by this worker.
+        unsafe { AXUIElementSetMessagingTimeout(owner.0, 0.4) };
+        retry_chrome_setup(
+            || {
+                if !FocusedField::accessibility_granted() {
+                    return true;
+                }
+                let Ok(value) = attribute(&owner, "AXEnhancedUserInterface") else {
+                    return false;
+                };
+                // SAFETY: element, key, attribute and both CFBooleans are live.
+                // Chrome can report an unsupported setter even when it succeeds.
+                unsafe {
+                    if CFEqual(value.0, kCFBooleanTrue.cast()) != 0 {
+                        return true;
+                    }
+                    if CFEqual(value.0, kCFBooleanFalse.cast()) != 0 {
+                        AXUIElementSetAttributeValue(owner.0, key.0.cast(), kCFBooleanTrue.cast());
+                        log::debug!("Requested Chrome accessibility tree");
+                    }
+                }
+                false
+            },
+            std::thread::sleep,
+        );
+    });
+}
+
+pub(crate) fn prepare_chrome_accessibility() {
+    static WATCH: std::sync::Once = std::sync::Once::new();
+    WATCH.call_once(|| {
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        let activated = block2::RcBlock::new(
+            |note: std::ptr::NonNull<objc2_foundation::NSNotification>| {
+                // SAFETY: NSNotificationCenter supplies a live notification during
+                // this call. Use its application, as frontmostApplication can lag.
+                let Some(info) = (unsafe { note.as_ref() }).userInfo() else {
+                    return;
+                };
+                let Some(app) = info.objectForKey(unsafe { NSWorkspaceApplicationKey }) else {
+                    return;
+                };
+                if let Some(app) = app.downcast_ref::<NSRunningApplication>() {
+                    prepare_chrome(app);
+                }
+            },
+        );
+        // SAFETY: the workspace center retains these capture-free callbacks
+        // for the process lifetime. Register only once across permission changes.
+        unsafe {
+            for name in [
+                NSWorkspaceDidActivateApplicationNotification,
+                NSWorkspaceDidLaunchApplicationNotification,
+            ] {
+                let _observer = center.addObserverForName_object_queue_usingBlock(
+                    Some(name),
+                    None,
+                    None,
+                    &activated,
+                );
+            }
+        }
+    });
+    for app in NSRunningApplication::runningApplicationsWithBundleIdentifier(
+        &objc2_foundation::NSString::from_str(CHROME),
+    )
+    .iter()
+    {
+        prepare_chrome(&app);
+    }
+}
+
 pub(crate) struct FocusedField {
     element: OwnedCf,
     pid: i32,
 }
 
 impl FocusedField {
+    pub(crate) fn accessibility_granted() -> bool {
+        // SAFETY: this is a read-only trust query with no arguments.
+        unsafe { AXIsProcessTrusted() != 0 }
+    }
+
     pub(crate) fn capture() -> Option<Self> {
-        if crate::secure_input::is_enabled_now() || unsafe { AXIsProcessTrusted() } == 0 {
+        if crate::secure_input::is_enabled_now() || !Self::accessibility_granted() {
             log::debug!(
                 "Dictation target capture: Secure Input active or Accessibility unavailable"
             );
@@ -189,5 +317,49 @@ impl FocusedField {
             CGEventPostToPid(self.pid, up.0);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod chrome_tests {
+    use super::*;
+
+    #[test]
+    fn chrome_preparation_requires_a_grant_and_skips_other_apps() {
+        assert!(!should_prepare("com.google.Chrome", false));
+        assert!(!should_prepare("com.google.Chrome.helper", true));
+        assert!(!should_prepare("com.apple.TextEdit", true));
+        assert!(should_prepare("com.google.Chrome", true));
+    }
+
+    #[test]
+    fn chrome_launch_retries_unready_ax_but_stops_after_success() {
+        let mut attempts = 0;
+        retry_chrome_setup(
+            || {
+                attempts += 1;
+                attempts == 3
+            },
+            |_| {},
+        );
+        assert_eq!(attempts, 3);
+        let mut failed = 0;
+        retry_chrome_setup(
+            || {
+                failed += 1;
+                false
+            },
+            |_| {},
+        );
+        assert_eq!(failed, 4);
+        let mut warm = 0;
+        retry_chrome_setup(
+            || {
+                warm += 1;
+                true
+            },
+            |_| panic!("already enabled"),
+        );
+        assert_eq!(warm, 1);
     }
 }

@@ -178,6 +178,9 @@ pub struct ShortcutsInitialized;
 #[specta::specta]
 #[tauri::command]
 pub fn initialize_shortcuts(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    crate::paste_tx::focused_field::prepare_chrome_accessibility();
+
     // Check if already initialized
     if app.try_state::<ShortcutsInitialized>().is_some() {
         log::debug!("Shortcuts already initialized");

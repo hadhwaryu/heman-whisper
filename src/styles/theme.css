@@ -310,42 +310,48 @@
 
 /* Shared surfaces for the dictation workspace and floating recording UI. */
 :root {
-  --instrument-background: #e5f0e9;
-  --instrument-panel: #f1f7f3;
+  --instrument-background: #eef1ef;
+  --instrument-panel: #fafbf9;
   --instrument-surface: #ffffff;
-  --instrument-line: #b6cdbf;
-  --instrument-text: #182d23;
-  --instrument-muted: #405e4f;
+  --instrument-line: #d8e0db;
+  --instrument-text: #192823;
+  --instrument-muted: #52665e;
   --instrument-accent: #216646;
-  --instrument-accent-fill: #d4eadc;
+  --instrument-accent-fill: #dcefe5;
   --instrument-action-text: #ffffff;
   --instrument-success: #176646;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --instrument-background: #111d16;
-    --instrument-panel: #182820;
-    --instrument-surface: #203329;
-    --instrument-line: #395747;
-    --instrument-text: #edf8f1;
-    --instrument-muted: #abc5b6;
+    --instrument-background: #111817;
+    --instrument-panel: #151d1c;
+    --instrument-surface: #1d2826;
+    --instrument-line: #364642;
+    --instrument-text: #eff6f3;
+    --instrument-muted: #afc2bc;
     --instrument-accent: #a1dbba;
-    --instrument-accent-fill: #254b37;
-    --instrument-action-text: #111d16;
+    --instrument-accent-fill: #24483c;
+    --instrument-action-text: #111817;
     --instrument-success: #90dbb4;
   }
 }
 
 :root[data-theme="dark"] {
-  --instrument-background: #111d16;
-  --instrument-panel: #182820;
-  --instrument-surface: #203329;
-  --instrument-line: #395747;
-  --instrument-text: #edf8f1;
-  --instrument-muted: #abc5b6;
+  --instrument-background: #111817;
+  --instrument-panel: #151d1c;
+  --instrument-surface: #1d2826;
+  --instrument-line: #364642;
+  --instrument-text: #eff6f3;
+  --instrument-muted: #afc2bc;
   --instrument-accent: #a1dbba;
-  --instrument-accent-fill: #254b37;
-  --instrument-action-text: #111d16;
+  --instrument-accent-fill: #24483c;
+  --instrument-action-text: #111817;
   --instrument-success: #90dbb4;
+}
+
+:root {
+  --workspace-font: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --editor-shadow: 0 2px 4px #10251d06, 0 14px 40px #10251d08;
+  --workspace-radius: 14px;
 }

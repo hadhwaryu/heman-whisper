@@ -337,6 +337,10 @@
         "notFound": "शॉर्टकट नहीं मिला",
         "pressKeys": "बटन दबाएं...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "रॉ डिक्टेशन शॉर्टकट",
+            "description": "Smart सुधार के बिना एक बार बोलकर लिखें। सहेजा हुआ मोड चुना रहेगा।"
+          },
           "transcribe": {
             "name": "ट्रांसक्राइब शॉर्टकट",
             "description": "आपकी आवाज़ रिकॉर्ड और ट्रांसक्राइब करने के लिए कीबोर्ड शॉर्टकट."
@@ -950,6 +954,8 @@
     "noModelSelected": "सेटिंग > मॉडल में कोई मॉडल डाउनलोड करें या चुनें।",
     "noModelSelectedTitle": "कोई मॉडल नहीं चुना गया",
     "modelDownloadFailed": "डाउनलोड विफल रहा",
+    "accessibilityRequiredTitle": "एक्सेसिबिलिटी · सेटिंग्स खोलें",
+    "accessibilityRequired": "सिस्टम सेटिंग्स में Heman Whisper को चालू करें, फिर यहां लौट आएं.",
     "pasteFailedTitle": "टेक्स्ट पेस्ट नहीं हो सका",
     "pasteFailed": "खुले हुए ऐप्लिकेशन में टेक्स्ट पेस्ट नहीं किया जा सका.",
     "pasteBlockedElevatedTitle": "एडमिन ऐप में पेस्ट नहीं हो सकता",

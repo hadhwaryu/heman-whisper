@@ -1,16 +1,39 @@
+import {
+  AudioLines,
+  CircleCheck,
+  CircleAlert,
+  ScanText,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { events } from "@/bindings";
 import { formatKeyCombination } from "@/lib/utils/keyboard";
 import { useOsType } from "@/hooks/useOsType";
 
-export function PracticeTranscript() {
+export function PracticeTranscript({ ready }: { ready: boolean }) {
   const { t } = useTranslation();
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   return (
     <div className="dictate-editor">
-      <label htmlFor={id}>{t("workspace:practiceTranscript")}</label>
+      <div className="practice-tools">
+        <label htmlFor={id}>
+          <ScanText size={18} aria-hidden="true" />
+          {t("workspace:practiceTranscript")}
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            if (!field.current) return;
+            field.current.value = "";
+            field.current.focus();
+          }}
+        >
+          <Trash2 size={15} aria-hidden="true" />
+          {t("common.clear")}
+        </button>
+      </div>
       <textarea
         id={id}
         ref={field}
@@ -21,7 +44,7 @@ export function PracticeTranscript() {
         <p id={id + "-hint"}>{t("workspace:practiceHint")}</p>
         <button
           type="button"
-          className="workspace-action"
+          className={ready ? "workspace-action" : "practice-focus"}
           onClick={() => field.current?.focus()}
         >
           {t("workspace:focusTranscript")}
@@ -33,12 +56,10 @@ export function PracticeTranscript() {
 
 export function DictationStatus({
   status,
-  raw,
-  smart,
+  shortcuts,
 }: {
   status: string;
-  raw?: string;
-  smart?: string;
+  shortcuts: { mode: "raw" | "smart"; keys: string }[];
 }) {
   const { t } = useTranslation();
   const os = useOsType();
@@ -83,7 +104,13 @@ export function DictationStatus({
         data-ready={status === "ready"}
         data-phase={phase}
       >
-        <span aria-hidden="true" />
+        {phase !== "idle" || status === "checking" ? (
+          <AudioLines aria-hidden="true" size={18} />
+        ) : status === "ready" ? (
+          <CircleCheck aria-hidden="true" size={18} />
+        ) : (
+          <CircleAlert aria-hidden="true" size={18} />
+        )}
         {statusText}
       </span>
       <div
@@ -91,16 +118,12 @@ export function DictationStatus({
         aria-label={t("workspace:dictationShortcuts")}
         className="dictate-keybar"
       >
-        {raw && (
-          <span>
-            {t("workspace:raw")} <kbd>{formatKeyCombination(raw, os)}</kbd>
+        {shortcuts.map(({ mode, keys }) => (
+          <span key={mode + keys}>
+            {mode === "raw" ? t("workspace:raw") : t("workspace:smart")}{" "}
+            <kbd>{formatKeyCombination(keys, os)}</kbd>
           </span>
-        )}
-        {smart && (
-          <span>
-            {t("workspace:smart")} <kbd>{formatKeyCombination(smart, os)}</kbd>
-          </span>
-        )}
+        ))}
       </div>
     </div>
   );

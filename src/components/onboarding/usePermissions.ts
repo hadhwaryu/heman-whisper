@@ -38,6 +38,13 @@ const WAITING_TIMEOUT_MS = 15_000;
 const readMac = () =>
   Promise.all([checkAccessibilityPermission(), checkMicrophonePermission()]);
 
+export async function initializeMacInput() {
+  const input = await commands.initializeEnigo();
+  if (input.status === "error") throw new Error(input.error);
+  const shortcuts = await commands.initializeShortcuts();
+  if (shortcuts.status === "error") throw new Error(shortcuts.error);
+}
+
 const currentPlatform = (): PermissionPlatform => {
   const p = platform();
   return p === "macos" ? "macos" : p === "windows" ? "windows" : "other";
@@ -74,14 +81,6 @@ export const usePermissions = (preview: boolean): Permissions => {
     return !status.supported || status.overall_access !== "denied";
   }, []);
 
-  const initializeAfterAccessibility = () =>
-    Promise.all([
-      commands.initializeEnigo(),
-      commands.initializeShortcuts(),
-    ]).catch((e) => {
-      console.warn("Failed to initialize after permission grant:", e);
-    });
-
   const stopPolling = () => {
     if (pollingRef.current) {
       clearInterval(pollingRef.current);
@@ -92,6 +91,50 @@ export const usePermissions = (preview: boolean): Permissions => {
   const onAllGranted = useCallback(async () => {
     await Promise.all([refreshAudioDevices(), refreshOutputDevices()]);
   }, [refreshAudioDevices, refreshOutputDevices]);
+
+  // Focus, polling and the initial check can overlap. Only expose a grant
+  // after native input is usable, including when granted in System Settings.
+  const pending = useRef<Promise<boolean> | null>(null);
+  const refreshMac = useCallback(
+    (reason: "initial" | "poll" | "focus") => {
+      if (pending.current) return pending.current;
+      pending.current = (async () => {
+        const [acc, mic] = await readMac();
+        if (acc) await initializeMacInput();
+        const status =
+          (granted: boolean) =>
+          (previous: PermissionStatus): PermissionStatus =>
+            granted
+              ? "granted"
+              : reason === "poll" && previous === "waiting"
+                ? "waiting"
+                : "needed";
+        setAccessibility(status(acc));
+        setMicrophone(status(mic));
+        if (reason === "initial") setNeeded(!(acc && mic));
+        if (acc && mic) {
+          stopPolling();
+          await onAllGranted();
+        }
+        return acc && mic;
+      })().finally(() => {
+        pending.current = null;
+      });
+      return pending.current;
+    },
+    [onAllGranted],
+  );
+
+  useEffect(() => {
+    if (!isMacOS || preview || allGranted || !needed) return;
+    const refresh = () => {
+      refreshMac("focus").catch(() =>
+        notify({ title: t("onboarding.permissions.errors.checkFailed") }),
+      );
+    };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [isMacOS, preview, allGranted, needed, refreshMac, t]);
 
   // The first check: decides whether the Permissions screen is part of the flow.
   useEffect(() => {
@@ -109,12 +152,7 @@ export const usePermissions = (preview: boolean): Permissions => {
     const check = async () => {
       if (isMacOS) {
         try {
-          const [acc, mic] = await readMac();
-          if (acc) await initializeAfterAccessibility();
-          setAccessibility(acc ? "granted" : "needed");
-          setMicrophone(mic ? "granted" : "needed");
-          setNeeded(!(acc && mic));
-          if (acc && mic) await onAllGranted();
+          await refreshMac("initial");
         } catch (error) {
           console.error("Failed to check macOS permissions:", error);
           notify({ title: t("onboarding.permissions.errors.checkFailed") });
@@ -153,16 +191,7 @@ export const usePermissions = (preview: boolean): Permissions => {
           errorCountRef.current = 0;
           return;
         }
-        const [acc, mic] = await readMac();
-        setAccessibility((prev) => {
-          if (acc && prev !== "granted") initializeAfterAccessibility();
-          return acc ? "granted" : prev;
-        });
-        setMicrophone((prev) => (mic ? "granted" : prev));
-        if (acc && mic) {
-          stopPolling();
-          await onAllGranted();
-        }
+        await refreshMac("poll");
         errorCountRef.current = 0;
       } catch (error) {
         console.error("Error checking permissions:", error);
@@ -173,7 +202,7 @@ export const usePermissions = (preview: boolean): Permissions => {
         }
       }
     }, 1000);
-  }, [hasWindowsMicrophoneAccess, isWindows, onAllGranted, t]);
+  }, [hasWindowsMicrophoneAccess, isWindows, onAllGranted, refreshMac, t]);
 
   useEffect(() => stopPolling, []);
 
@@ -188,17 +217,11 @@ export const usePermissions = (preview: boolean): Permissions => {
         return;
       }
       if (!isMacOS) return;
-      const [acc, mic] = await readMac();
-      setAccessibility((prev) =>
-        prev === "waiting" ? (acc ? "granted" : "needed") : prev,
-      );
-      setMicrophone((prev) =>
-        prev === "waiting" ? (mic ? "granted" : "needed") : prev,
-      );
+      await refreshMac("focus");
     } catch (error) {
       console.warn("Failed to recheck permissions:", error);
     }
-  }, [hasWindowsMicrophoneAccess, isMacOS, isWindows]);
+  }, [hasWindowsMicrophoneAccess, isMacOS, isWindows, refreshMac]);
 
   const waiting = microphone === "waiting" || accessibility === "waiting";
   useEffect(() => {

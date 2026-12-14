@@ -337,6 +337,10 @@
         "notFound": "ショートカットが見つかりません",
         "pressKeys": "キーを押してください…",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Raw 音声入力のショートカット",
+            "description": "今回だけ Smart の修正なしで音声入力します。保存済みのモードは変わりません。"
+          },
           "transcribe": {
             "name": "文字起こしのショートカット",
             "description": "音声を録音して文字起こしするためのキーボードショートカット。"
@@ -950,6 +954,8 @@
     "noModelSelected": "設定 > モデルでモデルをダウンロードまたは選択してください。",
     "noModelSelectedTitle": "モデルが選択されていません",
     "modelDownloadFailed": "ダウンロードに失敗しました",
+    "accessibilityRequiredTitle": "アクセシビリティ · 設定を開く",
+    "accessibilityRequired": "システム設定で Heman Whisper をオンにして、ここに戻ってください。",
     "pasteFailedTitle": "テキストの貼り付けに失敗しました",
     "pasteFailed": "アクティブなアプリにテキストを貼り付けられませんでした。",
     "pasteBlockedElevatedTitle": "管理者アプリに貼り付けできません",

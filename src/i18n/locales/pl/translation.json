@@ -337,6 +337,10 @@
         "notFound": "Nie znaleziono skrótu",
         "pressKeys": "Naciśnij klawisze...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Skrót do dyktowania bez korekty",
+            "description": "Podyktuj raz bez korekty Smart. Zapisany tryb pozostanie wybrany."
+          },
           "transcribe": {
             "name": "Skrót transkrypcji",
             "description": "Skrót klawiaturowy do nagrywania i transkrypcji głosu."
@@ -950,6 +954,8 @@
     "noModelSelected": "Pobierz lub wybierz model w Ustawienia > Modele.",
     "noModelSelectedTitle": "Nie wybrano modelu",
     "modelDownloadFailed": "Pobieranie nie powiodło się",
+    "accessibilityRequiredTitle": "Dostępność · Otwórz ustawienia",
+    "accessibilityRequired": "Włącz Heman Whisper w Ustawieniach systemowych, a potem wróć tutaj.",
     "pasteFailedTitle": "Nie udało się wkleić tekstu",
     "pasteFailed": "Nie można było wkleić tekstu do aktywnej aplikacji.",
     "pasteBlockedElevatedTitle": "Nie można wkleić do aplikacji admina",

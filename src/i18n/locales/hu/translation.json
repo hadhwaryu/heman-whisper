@@ -337,6 +337,10 @@
         "notFound": "A billentyűparancs nem található",
         "pressKeys": "Nyomd meg a billentyűket...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "Nyers diktálás billentyűparancsa",
+            "description": "Diktáljon egyszer Smart-javítás nélkül. A mentett mód marad kiválasztva."
+          },
           "transcribe": {
             "name": "Átírás billentyűparancsa",
             "description": "Billentyűparancs a hangod rögzítéséhez és átírásához."
@@ -950,6 +954,8 @@
     "noModelSelected": "Tölts le vagy válassz modellt a Beállítások > Modellek részben.",
     "noModelSelectedTitle": "Nincs kiválasztott modell",
     "modelDownloadFailed": "A letöltés sikertelen",
+    "accessibilityRequiredTitle": "Kisegítő lehetőségek · Beállítások megnyitása",
+    "accessibilityRequired": "Kapcsold be a Heman Whispert a Rendszerbeállításokban, majd gyere vissza ide.",
     "pasteFailedTitle": "A szöveg beillesztése sikertelen",
     "pasteFailed": "A szöveget nem sikerült beilleszteni az aktív alkalmazásba.",
     "pasteBlockedElevatedTitle": "Rendszergazdai alkalmazásba nem lehet beilleszteni",

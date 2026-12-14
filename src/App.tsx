@@ -15,6 +15,7 @@ import {
 import "./App.css";
 import SecureInputWarning from "./components/SecureInputWarning";
 import Footer from "./components/footer";
+import { initializeMacInput } from "./components/onboarding/usePermissions";
 import { OnboardingFlow } from "./components/onboarding/OnboardingFlow";
 import ModelMigration from "./components/onboarding/ModelMigration";
 import {
@@ -100,6 +101,9 @@ function App() {
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep | null>(
     null,
   );
+  const [inputPending, setInputPending] = useState(
+    () => platform() === "macos",
+  );
   const [accessUnverified, setAccessUnverified] = useState(false);
   const [onboardingPreview, setOnboardingPreview] =
     useState<OnboardingPreviewStep | null>(null);
@@ -137,12 +141,19 @@ function App() {
   useEffect(() => {
     if (onboardingStep === "done" && !hasCompletedPostOnboardingInit.current) {
       hasCompletedPostOnboardingInit.current = true;
-      Promise.all([
-        commands.initializeEnigo(),
-        commands.initializeShortcuts(),
-      ]).catch((e) => {
-        console.warn("Failed to initialize:", e);
-      });
+      const inputReady =
+        platform() === "macos"
+          ? initializeMacInput()
+          : Promise.all([
+              commands.initializeEnigo(),
+              commands.initializeShortcuts(),
+            ]);
+      inputReady
+        .catch((e) => {
+          if (platform() === "macos") setAccessUnverified(true);
+          console.warn("Failed to initialize:", e);
+        })
+        .finally(() => setInputPending(false));
       refreshAudioDevices();
       refreshOutputDevices();
     }
@@ -374,8 +385,10 @@ function App() {
                 <SecureInputWarning />
                 {currentSection === "dictate" ? (
                   <Dictate
+                    inputPending={inputPending}
                     accessUnverified={accessUnverified}
                     onReviewAccess={() => setOnboardingStep("permissions")}
+                    onSetShortcut={() => setCurrentSection("shortcuts")}
                     onSetUpModel={() => setCurrentSection("models")}
                   />
                 ) : (

@@ -336,11 +336,34 @@ pub(super) fn run(
     .map(|_| ())
 }
 
+fn field_payload(mut text: String, append_space: bool) -> String {
+    // Focused-field insertion bypasses clipboard::paste_as_configured.
+    // Keep the separator out of history and never double an existing boundary.
+    if append_space && !text.is_empty() && !text.ends_with(char::is_whitespace) {
+        text.push(' ');
+    }
+    text
+}
+
+#[test]
+fn dictation_fix_consecutive_field_pastes() {
+    let payload = |s: &str| field_payload(s.into(), true);
+    assert_eq!(payload("First.") + &payload("Second."), "First. Second. ");
+    assert_eq!(payload("Already spaced. "), "Already spaced. ");
+    assert_eq!(payload("Line break.\n"), "Line break.\n");
+    assert_eq!(payload(""), "");
+    assert_eq!(field_payload("Exact.".into(), false), "Exact.");
+}
+
 pub(crate) fn paste_into_field(
     field: FocusedField,
     text: String,
     app_handle: &AppHandle,
 ) -> Result<(), String> {
+    let text = field_payload(
+        text,
+        crate::settings::get_settings(app_handle).append_trailing_space,
+    );
     let app = app_handle.clone();
     let receipt = crate::clipboard::with_enigo(app_handle, move |enigo| {
         field.check_same_focus()?;

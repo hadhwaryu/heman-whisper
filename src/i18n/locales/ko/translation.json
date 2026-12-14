@@ -337,6 +337,10 @@
         "notFound": "단축키를 찾을 수 없음",
         "pressKeys": "키를 눌러주세요...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "원본 받아쓰기 단축키",
+            "description": "이번 한 번만 Smart 교정 없이 받아씁니다. 저장한 모드는 그대로 유지됩니다."
+          },
           "transcribe": {
             "name": "음성 텍스트 변환 단축키",
             "description": "음성을 녹음하고 테스트로 변환하는 키보드 단축키입니다."
@@ -950,6 +954,8 @@
     "noModelSelected": "설정 > 모델에서 모델을 다운로드하거나 선택하세요.",
     "noModelSelectedTitle": "선택된 모델이 없습니다",
     "modelDownloadFailed": "다운로드 실패",
+    "accessibilityRequiredTitle": "손쉬운 사용 · 설정 열기",
+    "accessibilityRequired": "시스템 설정에서 Heman Whisper를 켠 다음 여기로 돌아오세요.",
     "pasteFailedTitle": "텍스트 붙여넣기 실패",
     "pasteFailed": "활성 애플리케이션에 텍스트를 붙여넣을 수 없습니다.",
     "pasteBlockedElevatedTitle": "관리자 앱에는 붙여넣을 수 없음",

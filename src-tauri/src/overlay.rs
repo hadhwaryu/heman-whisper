@@ -16,7 +16,9 @@ use tauri::WebviewWindowBuilder;
 use tauri::WebviewUrl;
 
 #[cfg(target_os = "macos")]
-use tauri_nspanel::{tauri_panel, CollectionBehavior, PanelBuilder, PanelLevel, StyleMask};
+use tauri_nspanel::{
+    tauri_panel, CollectionBehavior, ManagerExt, PanelBuilder, PanelLevel, StyleMask,
+};
 
 #[cfg(target_os = "linux")]
 use crate::utils;
@@ -606,6 +608,14 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool
             let pos_calc_elapsed = pos_started.elapsed() - set_pos_elapsed;
 
             let show_started = std::time::Instant::now();
+            // Window::show asks AppKit to make the window key. Keep the editor
+            // key throughout recording, transcription and the final focus check.
+            #[cfg(target_os = "macos")]
+            match app_handle.get_webview_panel("recording_overlay") {
+                Ok(panel) => panel.order_front_regardless(),
+                Err(error) => log::error!("Recording panel unavailable: {error:?}"),
+            }
+            #[cfg(not(target_os = "macos"))]
             let _ = overlay_window.show();
             let show_elapsed = show_started.elapsed();
 

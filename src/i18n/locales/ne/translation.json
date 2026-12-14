@@ -337,6 +337,10 @@
         "notFound": "सर्टकट भेटिएन",
         "pressKeys": "किहरू थिच्नुहोस्...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "कच्चा श्रुतिलेखनको सर्टकट",
+            "description": "Smart सुधारबिना एक पटक बोलेर लेख्नुहोस्। सुरक्षित गरिएको मोड चयन नै रहन्छ।"
+          },
           "transcribe": {
             "name": "ट्रान्सक्राइब सर्टकट",
             "description": "तपाईंको आवाज रेकर्ड गरी ट्रान्सक्राइब गर्ने किबोर्ड सर्टकट।"
@@ -950,6 +954,8 @@
     "noModelSelected": "सेटिङहरू > मोडेलहरूमा गएर मोडेल डाउनलोड गर्नुहोस् वा छान्नुहोस्।",
     "noModelSelectedTitle": "कुनै मोडेल छानिएको छैन",
     "modelDownloadFailed": "डाउनलोड असफल भयो",
+    "accessibilityRequiredTitle": "एक्सेसिबिलिटी · सेटिङहरू खोल्नुहोस्",
+    "accessibilityRequired": "System Settings मा Heman Whisper अन गर्नुहोस्, अनि यहाँ फर्कनुहोस्।",
     "pasteFailedTitle": "टेक्स्ट पेस्ट गर्न सकिएन",
     "pasteFailed": "सक्रिय एपमा टेक्स्ट पेस्ट गर्न सकिएन।",
     "pasteBlockedElevatedTitle": "एडमिन एपमा पेस्ट गर्न सकिँदैन",

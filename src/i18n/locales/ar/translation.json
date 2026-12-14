@@ -337,6 +337,10 @@
         "notFound": "الاختصار غير موجود",
         "pressKeys": "اضغط على المفاتيح...",
         "bindings": {
+          "transcribe_raw": {
+            "name": "اختصار الإملاء الخام",
+            "description": "أملِ مرة واحدة دون تنقيح Smart. يبقى الوضع المحفوظ محددًا."
+          },
           "transcribe": {
             "name": "اختصار التفريغ الصوتي",
             "description": ".اختصار لوحة المفاتيح لتسجيل وتفريغ صوتك"
@@ -950,6 +954,8 @@
     "noModelSelected": "نزّل نموذجًا أو اختره من الإعدادات > النماذج.",
     "noModelSelectedTitle": "لم يتم اختيار نموذج",
     "modelDownloadFailed": "فشل التنزيل",
+    "accessibilityRequiredTitle": "إمكانية الوصول · فتح الإعدادات",
+    "accessibilityRequired": "فعّل Heman Whisper في «إعدادات النظام»، ثم عد إلى هنا.",
     "pasteFailedTitle": "فشل لصق النص",
     "pasteFailed": "تعذر لصق النص في التطبيق النشط.",
     "pasteBlockedElevatedTitle": "تعذر اللصق في تطبيقات المسؤول",

@@ -41,6 +41,7 @@ pub enum NoticeSource {
 pub enum NoticeCode {
     TranscriptionFailed,
     PasteFailed,
+    AccessibilityRequired,
     PasteBlockedElevated,
     NoMicrophone,
     MicrophoneSilent,
@@ -57,6 +58,7 @@ impl NoticeCode {
     fn level(self) -> NoticeLevel {
         match self {
             Self::TranscriptionFailed
+            | Self::AccessibilityRequired
             | Self::PasteFailed
             | Self::PasteBlockedElevated
             | Self::NoMicrophone
@@ -74,6 +76,7 @@ impl NoticeCode {
     pub fn tray_title(self, strings: &TrayStrings) -> &str {
         match self {
             Self::TranscriptionFailed => &strings.transcription_failed_title,
+            Self::AccessibilityRequired => &strings.accessibility_required_title,
             Self::PasteFailed => &strings.paste_failed_title,
             Self::PasteBlockedElevated => &strings.paste_blocked_elevated_title,
             Self::NoMicrophone => &strings.no_input_device_title,
