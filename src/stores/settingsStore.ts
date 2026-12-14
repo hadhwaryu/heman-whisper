@@ -188,6 +188,13 @@ const settingUpdaters: {
   },
   overlay_style: (value) => commands.changeOverlayStyleSetting(value as string),
   vad_enabled: (value) => commands.changeVadEnabledSetting(value as boolean),
+  noise_reduction: async (value) => {
+    const result = await commands.changeNoiseReductionSetting(value as boolean);
+    if (result.status === "error") {
+      notify({ title: result.error });
+      throw new Error(result.error);
+    }
+  },
   long_form_chunking: (value) =>
     commands.changeLongFormChunkingSetting(value as boolean),
   vad_backend: async (value) => {

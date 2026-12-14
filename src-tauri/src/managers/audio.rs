@@ -1048,7 +1048,9 @@ impl AudioRecordingManager {
     fn close_microphone(&self, microphone: OpenMicrophone) {
         let mut is_recording = self.is_recording.lock().unwrap();
         if *is_recording {
-            let _ = self.collect_recording(&microphone);
+            if let Some(sink) = self.collect_recording(&microphone) {
+                self.return_vad(sink.into_vad());
+            }
             *is_recording = false;
         }
         if let Err(e) = microphone.recorder.close() {
@@ -1056,9 +1058,8 @@ impl AudioRecordingManager {
         }
     }
 
-    /// Stops the recording on `microphone`, returning its audio and taking
-    /// back the detector it borrowed.
-    fn collect_recording(&self, microphone: &OpenMicrophone) -> Vec<f32> {
+    /// Stop under the recorder lock. Finalize the returned sink after releasing it.
+    fn collect_recording(&self, microphone: &OpenMicrophone) -> Option<CaptureSink> {
         match microphone.recorder.stop() {
             Ok(stopped) => {
                 match &stopped.end_reason {
@@ -1077,11 +1078,7 @@ impl AudioRecordingManager {
                         stopped.dropped_frames
                     );
                 }
-                let captured = stopped.sink.finish();
-                self.return_vad(captured.vad);
-                self.last_input_silent
-                    .store(captured.input_silent, Ordering::Release);
-                captured.samples
+                Some(stopped.sink)
             }
             Err(e) => {
                 // The recording and its detector are lost with the sink.
@@ -1091,7 +1088,7 @@ impl AudioRecordingManager {
                     microphone.failed.store(true, Ordering::Release);
                 }
                 *self.vad.lock().unwrap() = VadSlot::Unloaded;
-                Vec::new()
+                Default::default()
             }
         }
     }
@@ -1140,6 +1137,7 @@ impl AudioRecordingManager {
         &self,
         binding_id: &str,
         vad_policy: VadPolicy,
+        noise_reduction: bool,
     ) -> Result<RecordingReadiness, anyhow::Error> {
         let mut state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
@@ -1170,7 +1168,8 @@ impl AudioRecordingManager {
                 Arc::clone(&self.on_levels),
                 Arc::clone(&self.on_audio),
                 ready_tx,
-            );
+            )
+            .with_noise_reduction(noise_reduction);
 
             let recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_ref() else {
@@ -1343,7 +1342,11 @@ impl AudioRecordingManager {
         self.cancel_generation.load(Ordering::Acquire) != generation
     }
 
-    pub fn stop_recording(&self, binding_id: &str, cancel_generation: u64) -> Option<Vec<f32>> {
+    pub fn stop_recording(
+        &self,
+        binding_id: &str,
+        cancel_generation: u64,
+    ) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
         self.invalidate_recording_readiness();
         let mut state = self.state.lock().unwrap();
 
@@ -1376,16 +1379,27 @@ impl AudioRecordingManager {
                     }
                 }
 
-                let samples = match self.recorder.lock().unwrap().as_ref() {
+                let sink = match self.recorder.lock().unwrap().as_ref() {
                     Some(microphone) => self.collect_recording(microphone),
                     None => {
                         error!("Recorder not available");
                         self.last_input_silent.store(false, Ordering::Release);
-                        Vec::new()
+                        Default::default()
                     }
                 };
 
                 *self.is_recording.lock().unwrap() = false;
+                let (mut samples, mut enhanced) = if let Some(sink) = sink {
+                    let captured = sink
+                        .finish_unless_cancelled(|| self.was_cancelled_since(cancel_generation));
+                    self.return_vad(captured.vad);
+                    self.last_input_silent
+                        .store(captured.input_silent, Ordering::Release);
+                    (captured.samples, captured.enhanced)
+                } else {
+                    Default::default()
+                };
+
                 self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
 
                 // In on-demand mode, close the mic (lazily if the setting is enabled)
@@ -1406,12 +1420,12 @@ impl AudioRecordingManager {
                 let s_len = samples.len();
                 // debug!("Got {} samples", s_len);
                 if s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
-                    let mut padded = samples;
-                    padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
-                    Some(padded)
-                } else {
-                    Some(samples)
+                    samples.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
+                    if let Some(audio) = enhanced.as_mut() {
+                        audio.resize(samples.len(), 0.0);
+                    }
                 }
+                Some((samples, enhanced))
             }
             _ => None,
         }
@@ -1437,7 +1451,9 @@ impl AudioRecordingManager {
                 drop(state);
 
                 if let Some(microphone) = self.recorder.lock().unwrap().as_ref() {
-                    let _ = self.collect_recording(microphone); // Discard the result
+                    if let Some(sink) = self.collect_recording(microphone) {
+                        self.return_vad(sink.into_vad());
+                    } // Discard the result
                 }
 
                 *self.is_recording.lock().unwrap() = false;

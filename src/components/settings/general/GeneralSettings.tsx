@@ -5,6 +5,8 @@ import { ChannelSelector } from "../ChannelSelector";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { OutputDeviceSelector } from "../OutputDeviceSelector";
 import { AudioFeedback } from "../AudioFeedback";
+import { ToggleSwitch } from "../../ui/ToggleSwitch";
+import { useOsType } from "../../../hooks/useOsType";
 import { useSettings } from "../../../hooks/useSettings";
 import { VolumeSlider } from "../VolumeSlider";
 import { MuteWhileRecording } from "../MuteWhileRecording";
@@ -35,13 +37,26 @@ export const LanguageSettings: React.FC = () => {
 
 export const GeneralSettings: React.FC = () => {
   const { t } = useTranslation();
-  const { audioFeedbackEnabled } = useSettings();
+  const { audioFeedbackEnabled, getSetting, updateSetting, isUpdating } =
+    useSettings();
+  const osType = useOsType();
   return (
     <div className="workspace-page preference-page sound-preferences">
       <h1>{t("workspace:speechSound")}</h1>
       <SettingsGroup>
         <MicrophoneSelector descriptionMode="inline" grouped />
         <ChannelSelector descriptionMode="inline" grouped />
+        {osType === "macos" && (
+          <ToggleSwitch
+            checked={getSetting("noise_reduction") ?? false}
+            onChange={(enabled) => updateSetting("noise_reduction", enabled)}
+            isUpdating={isUpdating("noise_reduction")}
+            label={t("settings.sound.noiseReduction.label")}
+            description={t("settings.sound.noiseReduction.description")}
+            descriptionMode="inline"
+            grouped
+          />
+        )}
         <AudioFeedback descriptionMode="inline" grouped />
         <OutputDeviceSelector
           descriptionMode="inline"

@@ -176,3 +176,78 @@ fn finish_returns_the_detector_for_the_next_recording() {
     assert_eq!(captured.vad.frame_samples(), FRAME);
     assert_eq!(captured.vad.hangover_for(VadPolicy::Streaming), 20);
 }
+
+#[test]
+fn enhanced_take_defers_detection_and_keeps_original_history_samples() {
+    let mut h = harness(VadPolicy::Offline);
+    h.sink = h.sink.with_noise_reduction(true);
+    let raw = [0.2, 0.1, 0.05, 0.1];
+    for _ in 0..500 {
+        h.sink.process_chunk(chunk(&raw, FRAME));
+    }
+    assert!(h.fed.lock().unwrap().is_empty());
+    let result = h.sink.finish();
+    assert_eq!(result.samples, raw.repeat(500));
+    let enhanced = result.enhanced.unwrap();
+    assert_eq!(enhanced.len(), result.samples.len());
+    assert_ne!(enhanced, result.samples);
+}
+
+#[test]
+fn short_take_fallback_keeps_only_detected_frames_with_history_aligned() {
+    let mut h = harness(VadPolicy::Offline);
+    h.sink = h.sink.with_noise_reduction(true);
+    for value in [0., 0.2, 0., 0.4] {
+        h.sink.process_chunk(chunk(&[value; FRAME], FRAME));
+    }
+    let result = h.sink.finish();
+    assert_eq!(
+        result.samples,
+        [vec![0.2; FRAME], vec![0.4; FRAME]].concat()
+    );
+    assert_eq!(result.enhanced.as_ref(), Some(&result.samples));
+}
+
+#[test]
+fn enhanced_take_without_vad_preserves_real_samples_only() {
+    let mut h = harness(VadPolicy::Disabled);
+    h.sink = h.sink.with_noise_reduction(true);
+    h.sink.process_chunk(chunk(&[0., 0.2, 0., 0.], 2));
+    let result = h.sink.finish();
+    assert_eq!(result.samples, vec![0., 0.2]);
+    assert_eq!(result.enhanced.as_ref(), Some(&result.samples));
+}
+
+#[test]
+fn long_silent_take_releases_the_noise_buffer_and_preserves_ordinary_vad() {
+    let mut h = harness(VadPolicy::Offline);
+    h.sink = h.sink.with_noise_reduction(true);
+    h.sink.process_chunk(chunk(&[0.2; FRAME], FRAME));
+    for _ in 0..=super::MAX_ENHANCED_SAMPLES / FRAME {
+        h.sink.process_chunk(chunk(&[0.; FRAME], FRAME));
+    }
+    h.sink.process_chunk(chunk(&[0.4; FRAME], FRAME));
+    assert!(h.sink.unfiltered.is_none());
+    let result = h.sink.finish();
+    assert!(result.enhanced.is_none());
+    assert_eq!(
+        result.samples,
+        [vec![0.2; FRAME], vec![0.4; FRAME]].concat()
+    );
+}
+
+#[test]
+fn cancelling_mid_filter_discards_both_buffers() {
+    let mut h = harness(VadPolicy::Offline);
+    h.sink = h.sink.with_noise_reduction(true);
+    for _ in 0..4000 {
+        h.sink.process_chunk(chunk(&[0.2; FRAME], FRAME));
+    }
+    let checks = std::cell::Cell::new(0);
+    let result = h.sink.finish_unless_cancelled(|| {
+        checks.set(checks.get() + 1);
+        checks.get() > 2
+    });
+    assert!(result.samples.is_empty() && result.enhanced.is_none());
+    assert!(checks.get() > 2);
+}
