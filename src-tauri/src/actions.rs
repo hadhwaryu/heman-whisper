@@ -737,36 +737,23 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
                 start = question_without_false_start(&start[1..]);
             }
             interrogative_opening(start)
-        })
-        || wording.windows(2).any(|pair| {
-            // Recognition can also omit the boundary before an embedded
-            // question ("I see can you explain ..."). Check inversion
-            // independently of where the recognizer split the sentence.
-            let wh_question = matches!(
-                pair[0].as_str(),
-                "who" | "what" | "where" | "when" | "why" | "how" | "which"
-            ) && interrogative_opening(&pair[1..]);
-            let inversion = interrogative_opening(pair)
-                && matches!(
-                    pair[1].as_str(),
-                    "i" | "you"
-                        | "he"
-                        | "she"
-                        | "it"
-                        | "we"
-                        | "they"
-                        | "there"
-                        | "this"
-                        | "that"
-                        | "these"
-                        | "those"
-                );
-            wh_question || inversion
         });
-    if (transcription.contains(['?', '？', '؟']) || spoken_question)
-        && (!ends_as_question(&text) || wording != question_words(&text))
-    {
-        return PostProcessOutcome::Failed;
+    let edited = question_words(&text);
+    if transcription.contains(['?', '？', '؟']) || spoken_question {
+        if !ends_as_question(&text) || wording != edited {
+            return PostProcessOutcome::Failed;
+        }
+    } else if wording.windows(2).any(interrogative_opening) {
+        // Without a sentence boundary an auxiliary may introduce any
+        // subject, including a name. Allow punctuation and agreement
+        // fixes, but never let a rewrite replace the possible question.
+        let same_words = wording.len() == edited.len()
+            && wording.iter().zip(&edited).all(|(a, b)| {
+                a == b || matches!((a.as_str(), b.as_str()), ("was", "were") | ("were", "was"))
+            });
+        if !same_words {
+            return PostProcessOutcome::Failed;
+        }
     }
     PostProcessOutcome::Done(text)
 }
@@ -1676,6 +1663,17 @@ mod tests {
         assert_eq!(
             super::validated_cleanup(transcript, "Can you explain Temporal?".into()),
             PostProcessOutcome::Done("Can you explain Temporal?".into())
+        );
+    }
+
+    #[test]
+    fn embedded_question_with_named_subject_rejects_answer() {
+        assert_eq!(
+            super::validated_cleanup(
+                "I see does Temporal support retries",
+                "Temporal supports retries.".into()
+            ),
+            PostProcessOutcome::Failed
         );
     }
 
