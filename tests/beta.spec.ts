@@ -17,6 +17,8 @@ for (const width of [320, 768, 1024, 1440]) {
       "href",
       "https://github.com/hadhwaryu/heman-whisper/releases",
     );
+    await expect(page.getByText("Option", { exact: true })).toBeVisible();
+    await expect(page.getByText("Shift + Option", { exact: true })).toBeVisible();
     const action = page.getByRole("button", { name: "Next example" });
     await action.focus();
     await page.keyboard.press("Enter");
