@@ -232,10 +232,19 @@ pub enum RecordingRetentionPeriod {
 #[serde(rename_all = "snake_case")]
 pub enum KeyboardImplementation {
     Tauri,
-    HandyKeys,
-    /// No built-in global shortcuts; trigger Handy via CLI flags or signals
+    #[serde(rename = "handy_keys")]
+    NativeKeys,
+    /// No built-in global shortcuts; trigger Heman Whisper via CLI flags or signals
     /// (e.g. from a Wayland compositor keybinding).
     None,
+}
+
+#[test]
+fn keyboard_backend_preserves_saved_value() {
+    let saved = r#""handy_keys""#;
+    let value: KeyboardImplementation = serde_json::from_str(saved).unwrap();
+    assert_eq!(value, KeyboardImplementation::NativeKeys);
+    assert_eq!(serde_json::to_string(&value).unwrap(), saved);
 }
 
 impl Default for KeyboardImplementation {
@@ -243,14 +252,14 @@ impl Default for KeyboardImplementation {
         #[cfg(target_os = "linux")]
         return KeyboardImplementation::Tauri;
         #[cfg(not(target_os = "linux"))]
-        return KeyboardImplementation::HandyKeys;
+        return KeyboardImplementation::NativeKeys;
     }
 }
 
 impl Default for PasteMethod {
     fn default() -> Self {
         // Default to CtrlV for macOS and Windows. On Linux, Shift+Insert pastes in
-        // terminals and GUI apps alike (Handy also puts the text on the primary
+        // terminals and GUI apps alike (Heman Whisper also puts the text on the primary
         // selection, which terminals read), and unlike Direct typing it doesn't
         // depend on the keyboard layout.
         #[cfg(target_os = "linux")]
@@ -311,7 +320,7 @@ impl SoundTheme {
 }
 
 /// UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
-/// and `Dark` force one of the two palettes Handy already ships.
+/// and `Dark` force one of the two palettes Heman Whisper already ships.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -349,7 +358,7 @@ pub enum VadBackend {
     Earshot,
 }
 
-/// When Handy's spoken-language detector picks the language for Auto.
+/// When Heman Whisper's spoken-language detector picks the language for Auto.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguageDetectionMode {
@@ -389,7 +398,7 @@ impl std::ops::DerefMut for SecretMap {
     }
 }
 
-/* still handy for composing the initial JSON in the store ------------- */
+/* used for composing the initial JSON in the store ------------- */
 /// The container-level `serde(default)` (backed by the `Default` impl below)
 /// guarantees every field — including ones added in the future — falls back to
 /// its `get_default_settings()` value when missing from a stored settings
@@ -681,7 +690,7 @@ fn default_paste_delay_ms() -> u64 {
 }
 
 fn default_paste_delay_after_ms() -> u64 {
-    // Linux apps fetch the pasted text from Handy only when they handle the
+    // Linux apps fetch the pasted text from Heman Whisper only when they handle the
     // key, so restoring the old clipboard too soon pastes the old content
     // (#502). Only new installs get this; existing settings keep their value.
     #[cfg(target_os = "linux")]
@@ -1469,7 +1478,7 @@ fn apply_settings_migrations(
     }
 
     if stored_schema_version < 4 {
-        // Early Heman Whisper builds inherited Handy's five-entry default.
+        // Early Heman Whisper builds inherited the five-entry default.
         // Disable that implicit setting without touching existing recordings
         // or a different retention policy the user chose.
         if settings.recording_retention_period == RecordingRetentionPeriod::PreserveLimit
@@ -1539,7 +1548,7 @@ fn apply_settings_migrations(
             let defaults = settings_defaults(Profile::Existing).bindings;
             let mut light = defaults[LIGHT].clone();
             let mut smart = defaults[SMART].clone();
-            // An empty HandyKeys shortcut explicitly disables Light.
+            // An empty NativeKeys shortcut explicitly disables Light.
             light.current_binding = raw.current_binding;
             smart.current_binding.clear();
             let primary = settings.bindings.get(LIGHT);
@@ -1729,7 +1738,7 @@ pub fn update_checks_forced_disabled() -> bool {
 }
 
 /// Effective updater state: the user's stored preference, overridden to `false`
-/// while `HANDY_DISABLE_UPDATER` is set. Callers deciding whether to actually
+/// while the updater is disabled by the environment. Callers deciding whether to actually
 /// check for updates must use this rather than reading `update_checks_enabled`
 /// directly, so the forced-off state never leaks into the persisted setting.
 pub fn update_checks_effectively_enabled(settings: &AppSettings) -> bool {
@@ -2028,7 +2037,7 @@ mod tests {
             "overlay_position": "bottom",
             "debug_mode": false,
             "log_level": 2,
-            "custom_words": ["Handy", "cjpais"],
+            "custom_words": ["Kandy", "Example"],
             "model_unload_timeout": "min5",
             "word_correction_threshold": 0.18,
             "history_limit": 5,
@@ -2138,14 +2147,14 @@ mod tests {
         let map = stored.as_object_mut().unwrap();
         map.insert("paste_delay_ms".into(), serde_json::json!("sixty"));
         map.insert("sound_theme".into(), serde_json::json!(42));
-        map.insert("custom_words".into(), serde_json::json!(["handy"]));
+        map.insert("custom_words".into(), serde_json::json!(["kandy"]));
 
         assert!(serde_json::from_value::<AppSettings>(stored.clone()).is_err());
 
         let salvaged = salvage_settings(&stored);
         assert_eq!(salvaged.paste_delay_ms, default_paste_delay_ms());
         assert_eq!(salvaged.sound_theme, default_sound_theme());
-        assert_eq!(salvaged.custom_words, vec!["handy".to_string()]);
+        assert_eq!(salvaged.custom_words, vec!["kandy".to_string()]);
     }
 
     #[cfg(target_os = "linux")]

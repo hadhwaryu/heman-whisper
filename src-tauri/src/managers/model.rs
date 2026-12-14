@@ -22,11 +22,11 @@ use download::{
     HttpDownloadOutcome, RateMeter, DOWNLOAD_STALL_TIMEOUT, PROGRESS_THROTTLE, PROGRESS_TICK,
 };
 
-/// Where a model comes from and how Handy obtains it — the routing discriminant
+/// Where a model comes from and how Heman Whisper obtains it — the routing discriminant
 /// for downloading and on-disk resolution.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub enum ModelSource {
-    /// Direct HTTP download from a URL (current blob.handy.computer hosting).
+    /// Direct HTTP download from a URL.
     Url {
         url: String,
         /// Expected SHA-256 for integrity verification; `None` skips it.
@@ -582,7 +582,7 @@ struct FileTransfer<'a> {
     progress: ProgressTarget,
 }
 
-/// Bridges hf-hub's async download progress to Handy's `model-download-progress`
+/// Bridges hf-hub's async download progress to Heman Whisper's `model-download-progress`
 /// event. hf-hub clones the reporter, so shared state lives behind an `Arc`.
 #[derive(Clone)]
 struct HfDownloadProgress {
@@ -1146,7 +1146,7 @@ impl ModelManager {
     }
 
     /// Re-run the local discovery scans (custom models dir + shared HF cache) so
-    /// models dropped in or downloaded outside Handy show up without a restart.
+    /// models dropped in or downloaded outside Heman Whisper show up without a restart.
     /// The merge is additive: only new ids are inserted, so existing entries keep
     /// their values — including runtime-probed capabilities from
     /// [`Self::set_runtime_capabilities`]. It then runs [`Self::update_download_status`],
@@ -1625,7 +1625,7 @@ impl ModelManager {
 
             // Probe GGUF headers for advertised capabilities so a dropped-in
             // model surfaces streaming / translation / languages just like a
-            // Handy-downloaded one. Legacy `.bin` files have no GGUF header, so
+            // app-downloaded one. Legacy `.bin` files have no GGUF header, so
             // they stay "unknown" until transcribe-cpp reconciles them at load.
             let probe = if is_gguf {
                 GgufHeaderProber.probe_file(&path)
@@ -1669,7 +1669,7 @@ impl ModelManager {
     }
 
     /// Discover transcribe-cpp-compatible GGUF models already present in the
-    /// shared Hugging Face cache, so models downloaded by Handy (or any other
+    /// shared Hugging Face cache, so models downloaded by Heman Whisper (or any other
     /// tool) appear in "Your Models" without re-downloading. Only architectures
     /// transcribe-cpp recognises are surfaced; arbitrary (e.g. LLM) GGUFs that
     /// share the cache are ignored.
@@ -2404,7 +2404,7 @@ impl ModelManager {
                     deleted = true;
                 }
             }
-            // Files already missing (e.g. removed outside Handy) is not a failure —
+            // Files already missing (e.g. removed outside Heman Whisper) is not a failure —
             // deleting is idempotent, so this still needs to fall through and clear
             // the stale "Downloaded" entry rather than erroring out and leaving it stuck.
             if !deleted {
@@ -2447,7 +2447,7 @@ impl ModelManager {
             deleted_something = true;
         }
 
-        // Files already missing (e.g. removed outside Handy) is not a failure —
+        // Files already missing (e.g. removed outside Heman Whisper) is not a failure —
         // deleting is idempotent, so this still needs to fall through and clear
         // the stale "Downloaded" entry rather than erroring out and leaving it stuck.
         if !deleted_something {
@@ -2655,7 +2655,7 @@ mod tests {
         let legacy = TempDir::new().unwrap();
         let expected = add_cached_model(
             legacy.path(),
-            "handy-computer/test-model",
+            "example/test-model",
             "old-revision",
             "model.gguf",
         );
@@ -2665,12 +2665,7 @@ mod tests {
         ];
 
         assert_eq!(
-            hf_cached_path_in(
-                &caches,
-                "handy-computer/test-model",
-                "old-revision",
-                "model.gguf"
-            ),
+            hf_cached_path_in(&caches, "example/test-model", "old-revision", "model.gguf"),
             Some(expected)
         );
     }
@@ -2681,13 +2676,13 @@ mod tests {
         let legacy = TempDir::new().unwrap();
         let expected = add_cached_model(
             active.path(),
-            "handy-computer/test-model",
+            "example/test-model",
             "revision",
             "model.gguf",
         );
         add_cached_model(
             legacy.path(),
-            "handy-computer/test-model",
+            "example/test-model",
             "revision",
             "model.gguf",
         );
@@ -2697,12 +2692,7 @@ mod tests {
         ];
 
         assert_eq!(
-            hf_cached_path_in(
-                &caches,
-                "handy-computer/test-model",
-                "revision",
-                "model.gguf"
-            ),
+            hf_cached_path_in(&caches, "example/test-model", "revision", "model.gguf"),
             Some(expected)
         );
     }
@@ -3341,7 +3331,7 @@ mod tests {
         let root = tmp.path();
 
         // ASR repo: a whisper gguf -> should be discovered.
-        let repo = root.join("models--handy-computer--whisper-test");
+        let repo = root.join("models--example--whisper-test");
         fs::create_dir_all(repo.join("snapshots").join("abc123")).unwrap();
         fs::create_dir_all(repo.join("refs")).unwrap();
         fs::write(repo.join("refs").join("main"), "abc123").unwrap();
@@ -3368,12 +3358,12 @@ mod tests {
         let mut models = HashMap::new();
         ModelManager::discover_hf_cache_models_in(root, &mut models);
 
-        let id = "handy-computer/whisper-test/whisper-q8.gguf";
+        let id = "example/whisper-test/whisper-q8.gguf";
         let m = models.get(id).expect("whisper gguf should be discovered");
         assert!(m.is_downloaded);
         assert!(
             matches!(&m.source, ModelSource::HuggingFace { repo_id, revision }
-            if repo_id == "handy-computer/whisper-test" && revision == "abc123")
+            if repo_id == "example/whisper-test" && revision == "abc123")
         );
         assert_eq!(
             m.supported_languages,

@@ -1,5 +1,5 @@
 {
-  description = "Handy - A free, open source, and extensible speech-to-text application that works completely offline";
+  description = "Heman Whisper - A free, open source, and extensible speech-to-text application that works completely offline";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -83,8 +83,9 @@
           };
         in
         {
-          handy = pkgs.rustPlatform.buildRustPackage {
-            pname = "handy";
+          handy = self.packages.${system}.heman-whisper; # Existing flake consumers
+          heman-whisper = pkgs.rustPlatform.buildRustPackage {
+            pname = "heman-whisper";
             inherit version;
             src = self;
 
@@ -178,14 +179,14 @@
 
             meta = {
               description = "A free, open source, and extensible speech-to-text application that works completely offline";
-              homepage = "https://github.com/cjpais/Handy";
+              homepage = "https://github.com/hadhwaryu/heman-whisper";
               license = lib.licenses.mit;
-              mainProgram = "handy";
+              mainProgram = "heman-whisper";
               platforms = supportedSystems;
             };
           };
 
-          default = self.packages.${system}.handy;
+          default = self.packages.${system}.heman-whisper;
         }
       );
 
@@ -194,7 +195,7 @@
         { lib, pkgs, ... }:
         {
           imports = [ ./nix/module.nix ];
-          programs.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.handy;
+          programs.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.heman-whisper;
         };
 
       # Home-manager module for per-user service
@@ -202,7 +203,7 @@
         { lib, pkgs, ... }:
         {
           imports = [ ./nix/hm-module.nix ];
-          services.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.handy;
+          services.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.heman-whisper;
         };
 
       # Development shell for building from source
@@ -240,7 +241,7 @@
             XDG_DATA_DIRS = "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.hicolor-icon-theme}/share";
 
             shellHook = ''
-              echo "Handy development environment"
+              echo "Heman Whisper development environment"
               bun install
               echo "Run 'bun run tauri dev' to start"
             '';

@@ -167,4 +167,4 @@ Smart Cleanup waits up to 400 ms for the local model check. If the model is unav
 
 ## License and credits
 
-Heman Whisper builds on [Handy v0.10.3](https://github.com/cjpais/Handy) by CJ Pais and contributors. The [MIT license](LICENSE) retains Handy’s original 2025 copyright notice. Heman Whisper’s Mac beta includes the dictation workflow, local cleanup and destination checks described above. Downloaded models have their own licenses.
+Heman Whisper builds on work by CJ Pais and contributors. The [MIT license](LICENSE) retains the original 2025 copyright notice. Heman Whisper’s Mac beta includes the dictation workflow, local cleanup and destination checks described above. Downloaded models have their own licenses.
