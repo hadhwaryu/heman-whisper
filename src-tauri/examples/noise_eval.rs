@@ -1,6 +1,6 @@
 // Offline A/B check for synthetic test WAVs only.
-use handy_app_lib::audio_toolkit::audio::{CaptureSink, CaptureVad, VadPolicy};
-use handy_app_lib::audio_toolkit::vad::*;
+use heman_whisper_lib::audio_toolkit::audio::{CaptureSink, CaptureVad, VadPolicy};
+use heman_whisper_lib::audio_toolkit::vad::*;
 use handy_recorder::{AudioChunk, Sink};
 use std::sync::{mpsc, Arc};
 

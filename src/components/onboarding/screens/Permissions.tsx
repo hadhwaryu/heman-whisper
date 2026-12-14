@@ -111,7 +111,7 @@ export const Permissions: React.FC<PermissionsProps> = ({
       : "onboarding.permissions.turnOnWindows",
   );
 
-  const relaunchHandy = async () => {
+  const relaunchApp = async () => {
     if (preview) return;
     set({ welcomeBack: true });
     await relaunch();
@@ -213,7 +213,7 @@ export const Permissions: React.FC<PermissionsProps> = ({
         >
           <Trans
             i18nKey="onboarding.permissions.relaunch"
-            components={{ relaunch: <TextLink onClick={relaunchHandy} /> }}
+            components={{ relaunch: <TextLink onClick={relaunchApp} /> }}
           />
         </p>
       </ScreenMain>

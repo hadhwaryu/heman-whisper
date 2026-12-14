@@ -4,7 +4,7 @@ Record verified build, test, and packaging commands for the Heman Whisper releas
 
 ## Smart cleanup development build
 
-The application source in this branch is based on Handy v0.10.3. The upstream MIT license ships with the source. Build on Apple Silicon macOS with Rust, Bun, and the Xcode Command Line Tools. Run `bun install --frozen-lockfile` followed by `bun run tauri build --debug --bundles app` from the repository root. The debug bundle is ad-hoc signed for local testing.
+The upstream MIT license ships with the source. Build on Apple Silicon macOS with Rust, Bun, and the Xcode Command Line Tools. Run `bun install --frozen-lockfile` followed by `bun run tauri build --debug --bundles app` from the repository root. The debug bundle is ad-hoc signed for local testing.
 
 Grant Microphone and Accessibility permissions when testing an installed build. Select a local speech model. For Smart Cleanup, set up Ollama on loopback and explicitly pull `qwen3:4b-instruct-2507-q4_K_M`. The default endpoint is `http://127.0.0.1:11434/v1`.
 
@@ -16,7 +16,7 @@ Live TextEdit insertion and release-to-insertion timing remain open. Evaluation 
 
 ### Shortcut compatibility
 
-On macOS the default HandyKeys backend observes modifier events locally. Check ordinary Option typing with a delay between pressing Option and typing a letter. Verify that the microphone does not stay on and that no text is pasted. Repeat with a custom Smart binding, testing both orders of Shift and Option. The fallback Tauri backend requires a non-modifier key. Use its separate shortcuts to select cleanup before speaking.
+On macOS the default keyboard backend observes modifier events locally. Check ordinary Option typing with a delay between pressing Option and typing a letter. Verify that the microphone does not stay on and that no text is pasted. Repeat with a custom Smart binding, testing both orders of Shift and Option. The fallback Tauri backend requires a non-modifier key. Use its separate shortcuts to select cleanup before speaking.
 
 ### Recording overlay smoke test
 
