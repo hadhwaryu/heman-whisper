@@ -581,8 +581,8 @@ fn default_model() -> String {
 }
 
 const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = if cfg!(target_os = "macos") { 6 } else { 5 };
-#[cfg(target_os = "macos")]
-const MAC_SMART_SHORTCUT: &str = "option+command";
+const MAC_SMART_SHORTCUT: &str = "command";
+const LEGACY_MAC_SMART_SHORTCUT: &str = "option+command";
 
 fn default_settings_schema_version() -> u32 {
     CURRENT_SETTINGS_SCHEMA_VERSION
@@ -694,6 +694,9 @@ fn default_auto_submit() -> bool {
     false
 }
 
+pub(crate) const ENABLED_HISTORY_LIMIT: usize = 50;
+
+// Missing fields and legacy migrations must never opt an existing profile in.
 fn default_history_limit() -> usize {
     0
 }
@@ -974,10 +977,17 @@ fn ensure_post_process_defaults(settings: &mut AppSettings) -> bool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
-pub(crate) fn automatic_smart_shortcut(base: &str) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    if base.parse::<handy_keys::Hotkey>().ok()? == "option".parse().ok()? {
-        return Some(MAC_SMART_SHORTCUT.into());
+// A manually assigned Command on older profiles must stay independent of Light.
+pub(crate) fn automatic_smart_shortcut(base: &str, smart_default: &str) -> Option<String> {
+    if cfg!(target_os = "macos")
+        && base.parse::<handy_keys::Hotkey>().ok()? == "option".parse().ok()?
+    {
+        let pair = if smart_default == MAC_SMART_SHORTCUT {
+            MAC_SMART_SHORTCUT
+        } else {
+            LEGACY_MAC_SMART_SHORTCUT
+        };
+        return Some(pair.into());
     }
     shifted_shortcut(base)
 }
@@ -992,6 +1002,16 @@ pub(crate) fn shifted_shortcut(base: &str) -> Option<String> {
 }
 
 pub fn get_default_settings() -> AppSettings {
+    settings_defaults(Profile::Fresh)
+}
+
+// Recover partial profiles and run old migrations using their original defaults.
+enum Profile {
+    Fresh,
+    Existing,
+}
+
+fn settings_defaults(profile: Profile) -> AppSettings {
     #[cfg(target_os = "windows")]
     let default_shortcut = "ctrl+space";
     #[cfg(target_os = "macos")]
@@ -1015,7 +1035,10 @@ pub fn get_default_settings() -> AppSettings {
     #[cfg(target_os = "windows")]
     let default_post_process_shortcut = "ctrl+shift+space";
     #[cfg(target_os = "macos")]
-    let default_post_process_shortcut = MAC_SMART_SHORTCUT;
+    let default_post_process_shortcut = match profile {
+        Profile::Fresh => MAC_SMART_SHORTCUT,
+        Profile::Existing => LEGACY_MAC_SMART_SHORTCUT,
+    };
     #[cfg(target_os = "linux")]
     let default_post_process_shortcut = "ctrl+alt+shift+space";
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -1071,7 +1094,11 @@ pub fn get_default_settings() -> AppSettings {
         custom_words: Vec::new(),
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),
-        history_limit: default_history_limit(),
+        history_limit: if cfg!(target_os = "macos") && matches!(profile, Profile::Fresh) {
+            ENABLED_HISTORY_LIMIT
+        } else {
+            default_history_limit()
+        },
         history_paused: false,
         recording_retention_period: default_recording_retention_period(),
         paste_method: PasteMethod::default(),
@@ -1168,10 +1195,52 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     settings
 }
 
+// The store plugin ignores load errors and saves open stores on exit. Check
+// the envelope before opening it so unreadable preferences stay untouched.
+#[cfg(target_os = "macos")]
+fn check_settings_file(path: &std::path::Path) -> std::io::Result<()> {
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+        Ok(_) => {}
+    }
+    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    if !stored["settings"].is_object() {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
+fn settings_store(
+    app: &AppHandle,
+) -> Option<std::sync::Arc<tauri_plugin_store::Store<tauri::Wry>>> {
+    let path = crate::portable::store_path(SETTINGS_STORE_PATH);
+    if let Some(store) = app.get_store(&path) {
+        return Some(store);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let resolved = tauri_plugin_store::resolve_store_path(app, &path).ok()?;
+        if check_settings_file(&resolved).is_err() {
+            warn!("Cannot read preferences. History and settings writes are disabled.");
+            return None;
+        }
+    }
+    app.store(path).ok()
+}
+
+fn unavailable_settings() -> AppSettings {
+    // Pause both recording and cleanup so a zero limit cannot prune old entries.
+    AppSettings {
+        history_paused: true,
+        ..settings_defaults(Profile::Existing)
+    }
+}
+
 pub fn get_settings(app: &AppHandle) -> AppSettings {
-    let store = app
-        .store(crate::portable::store_path(SETTINGS_STORE_PATH))
-        .expect("Failed to initialize store");
+    let Some(store) = settings_store(app) else {
+        return unavailable_settings();
+    };
 
     // Settings reads also persist one-time migrations. Migration helpers are
     // idempotent, so this converges after the first read of an older store.
@@ -1190,7 +1259,7 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         }
 
         // Merge in any bindings added since this store was written.
-        for (key, value) in get_default_settings().bindings {
+        for (key, value) in settings_defaults(Profile::Existing).bindings {
             if let std::collections::hash_map::Entry::Vacant(entry) = settings.bindings.entry(key) {
                 debug!("Adding missing binding: {}", entry.key());
                 entry.insert(value);
@@ -1204,6 +1273,13 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
 
         settings
     } else {
+        // Recheck after opening in case the plugin failed its own read.
+        #[cfg(target_os = "macos")]
+        if !matches!(crate::portable::resolve_app_data(app, SETTINGS_STORE_PATH)
+            .map(|path| path.symlink_metadata()), Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return unavailable_settings();
+        }
         let mut default_settings = get_default_settings();
         default_settings.post_process_enabled = true;
         store.set("settings", serde_json::to_value(&default_settings).unwrap());
@@ -1223,13 +1299,14 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
 /// their default. This means one bad field can never reset the rest of the
 /// user's configuration (#1619).
 fn salvage_settings(stored: &serde_json::Value) -> AppSettings {
+    let fallback = settings_defaults(Profile::Existing);
     let Some(stored_map) = stored.as_object() else {
         warn!("Stored settings are not a JSON object; falling back to defaults");
-        return get_default_settings();
+        return fallback;
     };
 
-    let mut merged = serde_json::to_value(get_default_settings())
-        .expect("default settings serialize to a JSON object");
+    let mut merged =
+        serde_json::to_value(&fallback).expect("default settings serialize to a JSON object");
 
     for (key, value) in stored_map {
         let previous = merged
@@ -1239,6 +1316,11 @@ fn salvage_settings(stored: &serde_json::Value) -> AppSettings {
         if serde_json::from_value::<AppSettings>(merged.clone()).is_err() {
             // Log only the key: values may hold secrets (e.g. API keys).
             warn!("Dropping invalid settings field '{key}', keeping its default");
+            // A malformed pause flag must not resume a paused recording history.
+            if key == "history_paused" {
+                merged[key] = serde_json::Value::Bool(true);
+                continue;
+            }
             let map = merged
                 .as_object_mut()
                 .expect("merged settings stay an object");
@@ -1251,7 +1333,7 @@ fn salvage_settings(stored: &serde_json::Value) -> AppSettings {
 
     serde_json::from_value(merged).unwrap_or_else(|e| {
         warn!("Failed to reassemble salvaged settings ({e}); falling back to defaults");
-        get_default_settings()
+        fallback
     })
 }
 
@@ -1416,7 +1498,7 @@ fn apply_settings_migrations(
             .remove("transcribe_raw")
             .map(|b| b.current_binding)
             .filter(|key| !key.trim().is_empty());
-        let defaults = get_default_settings().bindings;
+        let defaults = settings_defaults(Profile::Existing).bindings;
         let mut light = defaults["transcribe"].clone();
         let mut smart = defaults["transcribe_with_post_process"].clone();
         // The Tauri backend only accepts shortcuts with a non-modifier key.
@@ -1437,7 +1519,7 @@ fn apply_settings_migrations(
         }
         if let Some(key) = custom("transcribe_with_post_process")
             .or(legacy_secondary)
-            .or_else(|| automatic_smart_shortcut(&light.current_binding))
+            .or_else(|| automatic_smart_shortcut(&light.current_binding, LEGACY_MAC_SMART_SHORTCUT))
         {
             smart.current_binding = key;
         }
@@ -1454,7 +1536,7 @@ fn apply_settings_migrations(
         // Two Mac builds wrote v5. Voice score used raw for Light, the
         // primary for Smart, and could have a custom alternate Smart key.
         if let Some(raw) = settings.bindings.remove("transcribe_raw") {
-            let defaults = get_default_settings().bindings;
+            let defaults = settings_defaults(Profile::Existing).bindings;
             let mut light = defaults[LIGHT].clone();
             let mut smart = defaults[SMART].clone();
             // An empty HandyKeys shortcut explicitly disables Light.
@@ -1495,16 +1577,16 @@ fn apply_settings_migrations(
                 .get(LIGHT)
                 .is_some_and(|b| b.current_binding == "option");
             let available =
-                crate::shortcut::paired_binding(settings, SMART, MAC_SMART_SHORTCUT).is_ok();
+                crate::shortcut::paired_binding(settings, SMART, LEGACY_MAC_SMART_SHORTCUT).is_ok();
             if let Some(smart) = settings.bindings.get_mut(SMART) {
                 if default_light
                     && available
                     && smart.current_binding == "option+shift"
                     && smart.current_binding == smart.default_binding
                 {
-                    smart.current_binding = MAC_SMART_SHORTCUT.into();
+                    smart.current_binding = LEGACY_MAC_SMART_SHORTCUT.into();
                 }
-                smart.default_binding = MAC_SMART_SHORTCUT.into();
+                smart.default_binding = LEGACY_MAC_SMART_SHORTCUT.into();
             }
         }
         settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
@@ -1655,9 +1737,9 @@ pub fn update_checks_effectively_enabled(settings: &AppSettings) -> bool {
 }
 
 pub fn write_settings(app: &AppHandle, settings: AppSettings) {
-    let store = app
-        .store(crate::portable::store_path(SETTINGS_STORE_PATH))
-        .expect("Failed to initialize store");
+    let Some(store) = settings_store(app) else {
+        return;
+    };
 
     store.set("settings", serde_json::to_value(&settings).unwrap());
 }
@@ -1741,6 +1823,17 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
+    fn cleanup_shortcuts_legacy_shift_base_keeps_previous_smart_fallback() {
+        let mut app = get_default_settings();
+        app.bindings.get_mut("transcribe").unwrap().current_binding = "shift+f13".into();
+        apply_settings_migrations(&mut app, &serde_json::json!({"settings_schema_version":4}));
+        let smart = &app.bindings["transcribe_with_post_process"];
+        assert_eq!(smart.current_binding, "option+command");
+        assert_eq!(smart.default_binding, "option+command");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn cleanup_shortcuts_v5_upgrades_both_layouts_once() {
         let light = "transcribe";
         let smart = "transcribe_with_post_process";
@@ -1798,7 +1891,7 @@ mod tests {
         assert_eq!(app.bindings["transcribe"].current_binding, "option");
         assert_eq!(
             app.bindings["transcribe_with_post_process"].current_binding,
-            "option+command"
+            "command"
         );
         let old = serde_json::json!({"settings_schema_version":4});
         let base = app.bindings.get_mut("transcribe").unwrap();
@@ -2116,10 +2209,13 @@ mod tests {
             serde_json::json!([1, 2, 3]),
         ] {
             let salvaged = salvage_settings(&stored);
-            assert_eq!(
-                serde_json::to_value(&salvaged).unwrap(),
-                default_settings_json()
-            );
+            let mut expected = default_settings_json();
+            expected["history_limit"] = 0.into();
+            #[cfg(target_os = "macos")]
+            for key in ["current_binding", "default_binding"] {
+                expected["bindings"]["transcribe_with_post_process"][key] = "option+command".into();
+            }
+            assert_eq!(serde_json::to_value(&salvaged).unwrap(), expected);
         }
     }
 
@@ -2411,6 +2507,51 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn history_rejects_damaged_stores_before_the_plugin_can_overwrite_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(SETTINGS_STORE_PATH);
+        assert!(check_settings_file(&path).is_ok());
+        for broken in [r#"{"settings":"#, r#"{"other":1}"#, r#"{"settings":null}"#] {
+            std::fs::write(&path, broken).unwrap();
+            assert!(check_settings_file(&path).is_err());
+        }
+        assert!(check_settings_file(dir.path()).is_err());
+        assert!(unavailable_settings().history_paused);
+        assert!(!unavailable_settings().retains_recordings());
+        std::fs::write(&path, r#"{"settings":{"history_paused":true}}"#).unwrap();
+        assert!(check_settings_file(&path).is_ok());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn history_fresh_mac_saves_fifty_and_respects_existing_preferences() {
+        let fresh = get_default_settings();
+        assert!(fresh.retains_recordings());
+        assert_eq!(fresh.history_limit, 50);
+        assert_eq!(
+            fresh.recording_retention_period,
+            RecordingRetentionPeriod::PreserveLimit
+        );
+        for raw in [
+            serde_json::json!({}),
+            serde_json::json!({"history_limit": 0}),
+            serde_json::json!({"history_limit": 50, "history_paused": true}),
+        ] {
+            let mut loaded: AppSettings = serde_json::from_value(raw.clone()).unwrap();
+            apply_settings_migrations(&mut loaded, &raw);
+            assert!(!loaded.retains_recordings());
+        }
+        for damaged in [
+            serde_json::Value::Null,
+            serde_json::json!({"history_limit":"bad"}),
+            serde_json::json!({"history_limit":50, "history_paused":"bad"}),
+        ] {
+            assert!(!salvage_settings(&damaged).retains_recordings());
+        }
+    }
+
     #[test]
     fn legacy_history_default_becomes_opt_in() {
         let raw = serde_json::json!({
@@ -2421,6 +2562,7 @@ mod tests {
         let mut settings: AppSettings = serde_json::from_value(raw.clone()).unwrap();
         assert!(apply_settings_migrations(&mut settings, &raw));
         assert!(!settings.retains_recordings());
+        #[cfg(not(target_os = "macos"))]
         assert!(!get_default_settings().retains_recordings());
 
         let raw = serde_json::json!({

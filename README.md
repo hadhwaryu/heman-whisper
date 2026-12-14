@@ -14,6 +14,7 @@ Apple silicon · Open-source beta · No account required</p>
 **You say** “Lunch on Tuesday, actually no, Wednesday at three.”<br>
 **Smart writes** “Lunch on Wednesday at three.”
 
+The GIF and video simulate recording and text insertion.
 [Still image](docs/images/dictate-light.png) · [Captioned MP4](docs/images/tour/dictation.mp4) · [Compare modes](#dictation-preview)
 
 The demo uses simulated speech and a custom Smart shortcut (**Command**). The default is **Option + Command**.
@@ -44,6 +45,7 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 ![Hold Option while speaking in TextEdit, then release](assets/diagrams/first-dictation.svg)
 
+By default, start with **Option** for Light Cleanup or **Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
 Prefer hands-free dictation? Tap **Option** once to start and again to finish. Check **Dictate** for your current shortcuts.
 
 <details>
@@ -80,7 +82,7 @@ Light keeps the spoken correction. [Smart](#optional-smart-cleanup) can apply it
 | Mode | Default shortcut | Example result |
 | --- | --- | --- |
 | Light Cleanup | Option | Lunch on Tuesday, actually no, Wednesday at three. |
-| Smart Cleanup | Option + Command | Lunch on Wednesday at three. |
+| Smart Cleanup | Command | Lunch on Wednesday at three. |
 
 Already speaking in Light? Press **Shift** to switch to Smart for this recording. Releasing Shift keeps Smart active. The next **Option** recording starts in Light again. Review dates, names and numbers before sending.
 
@@ -112,7 +114,7 @@ Smart can change emphasis or uncertainty. Choose Light when those details matter
 ## Privacy and permissions
 
 - Speech recognition runs on your Mac. Download models before going offline. The optional setup above sends text to Ollama on your Mac, which has its own logging and network settings.
-- New profiles start with history off. Check **History → Save new dictation** on an existing installation. Turning it off leaves earlier recordings and transcripts in place.
+- New Mac profiles save audio and transcripts locally for the latest 50 unstarred dictations. To stop saving, turn off **History → Save new dictation**. Turning it off leaves earlier recordings and transcripts in place.
 - Pasting temporarily changes the clipboard. The app tries to restore it, but clipboard managers may keep a copy. The receiving app may also sync your text.
 
 [Review permissions, retention and deletion](PRIVACY.md)

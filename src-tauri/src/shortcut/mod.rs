@@ -200,12 +200,16 @@ pub(crate) fn paired_binding(
         if let (Some(light), Some(smart)) =
             (settings.bindings.get(id), settings.bindings.get(SMART))
         {
-            if settings::automatic_smart_shortcut(&light.current_binding).is_some_and(|key| {
-                let expected = key.parse::<::handy_keys::Hotkey>();
-                let assigned = smart.current_binding.parse::<::handy_keys::Hotkey>();
-                matches!((expected,assigned), (Ok(a),Ok(b)) if a == b)
-            }) {
-                if let Some(key) = settings::automatic_smart_shortcut(proposed) {
+            if settings::automatic_smart_shortcut(&light.current_binding, &smart.default_binding)
+                .is_some_and(|key| {
+                    let expected = key.parse::<::handy_keys::Hotkey>();
+                    let assigned = smart.current_binding.parse::<::handy_keys::Hotkey>();
+                    matches!((expected,assigned), (Ok(a),Ok(b)) if a == b)
+                })
+            {
+                if let Some(key) =
+                    settings::automatic_smart_shortcut(proposed, &smart.default_binding)
+                {
                     let mut next = smart.clone();
                     next.current_binding = key;
                     paired = Some(next);
@@ -1672,8 +1676,10 @@ fn cleanup_shortcuts_reject_collisions_and_follow_only_automatic_smart() {
     let mut settings = settings::get_default_settings();
     let smart = "transcribe_with_post_process";
     assert!(paired_binding(&settings, smart, "alt").is_err());
-    assert!(paired_binding(&settings, "cancel", "command+option").is_err());
+    assert!(paired_binding(&settings, "cancel", "command").is_err());
     let mut legacy = settings.clone();
+    legacy.bindings.get_mut(smart).unwrap().current_binding = "option+command".into();
+    assert!(paired_binding(&legacy, "cancel", "command+option").is_err());
     legacy.bindings.get_mut(smart).unwrap().current_binding = "option+shift".into();
     assert!(paired_binding(&legacy, "cancel", "shift+option").is_err());
     assert_eq!(
@@ -1687,6 +1693,28 @@ fn cleanup_shortcuts_reject_collisions_and_follow_only_automatic_smart() {
     assert!(paired_binding(&settings, "transcribe", "f13")
         .unwrap()
         .is_none());
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn automatic_pair_tracks_the_profiles_original_smart_default() {
+    let id = "transcribe_with_post_process";
+    for (default, custom) in [("option+command", "command"), ("command", "option+command")] {
+        let mut app = settings::get_default_settings();
+        let smart = app.bindings.get_mut(id).unwrap();
+        smart.default_binding = default.into();
+        smart.current_binding = custom.into();
+        assert!(paired_binding(&app, "transcribe", "f13").unwrap().is_none());
+        app.bindings.get_mut(id).unwrap().current_binding = default.into();
+        let next = paired_binding(&app, "transcribe", "f13").unwrap().unwrap();
+        assert_eq!(next.current_binding, "shift+f13");
+        app.bindings.insert(id.into(), next);
+        app.bindings.get_mut("transcribe").unwrap().current_binding = "f13".into();
+        let restored = paired_binding(&app, "transcribe", "option")
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored.current_binding, default);
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]

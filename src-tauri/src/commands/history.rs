@@ -102,7 +102,7 @@ pub async fn set_history_capture(app: AppHandle, enabled: bool) -> Result<(), St
         && settings.recording_retention_period
             == crate::settings::RecordingRetentionPeriod::PreserveLimit
     {
-        settings.history_limit = 50;
+        settings.history_limit = crate::settings::ENABLED_HISTORY_LIMIT;
     }
     settings.history_paused = !enabled;
     crate::settings::write_settings(&app, settings);

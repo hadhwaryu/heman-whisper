@@ -36,6 +36,7 @@
   "speechSound": "Speech & sound",
   "dictationShortcuts": "Dictation shortcuts",
   "destinationHint": "Place your cursor where you want to type, then use a shortcut.",
+  "setupHistory": "History saves audio and transcripts on this Mac. To stop saving, turn off History → Save new dictation.",
   "historyOff": "History off",
   "overlayCancelling": "Cancelling…",
   "recordingCancelled": "Recording cancelled",

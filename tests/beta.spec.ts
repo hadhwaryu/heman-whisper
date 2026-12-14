@@ -18,9 +18,9 @@ for (const width of [320, 768, 1024, 1440]) {
       "https://github.com/hadhwaryu/heman-whisper/releases",
     );
     await expect(page.getByText("Option", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText("Option + Command", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Command", { exact: true })).toBeVisible();
+    await page.getByText("Does it remember what I said?").click();
+    await expect(page.getByText(/50 unstarred dictations/)).toBeVisible();
     const action = page.getByRole("button", { name: "Next example" });
     await action.focus();
     await page.keyboard.press("Enter");
