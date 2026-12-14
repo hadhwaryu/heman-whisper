@@ -26,25 +26,20 @@
     <main>
       <section class="hero">
         <div>
-          <small>For Apple silicon Macs</small>
           <h1>Speak freely.<br /><em>Type less.</em></h1>
           <p>
-            Dictate into the app you’re using. Heman Whisper turns speech into
-            text on your Mac, with optional grammar cleanup.
+            Dictate into your apps on an Apple silicon Mac. Speech recognition
+            runs locally, with optional Smart Cleanup.
           </p>
-          <a class="cta" href="#beta"
-            >Get beta updates <span aria-hidden="true">↓</span></a
-          >
           <a
-            class="source"
-            href="https://github.com/hadhwaryu/heman-whisper#readme"
-            >Explore the source ↗</a
+            class="cta"
+            href="https://github.com/hadhwaryu/heman-whisper#build-the-macos-app"
+            >Build the app</a
           >
+          <a class="source" href="#beta">Get beta updates</a>
         </div>
         <div class="demo">
-          <div class="bar">
-            Smart cleanup <span id="counter">Example 1 of 3</span>
-          </div>
+          <div class="bar">Smart Cleanup <span id="counter"></span></div>
           <svg
             viewBox="0 0 500 94"
             aria-hidden="true"
@@ -56,15 +51,17 @@
               d="M4 45v4M10 45v4M16 45v4M22 44v6M28 44v6M34 41v12M40 38v18M46 41v12M52 41v12M58 33v28M64 33v28M70 42v10M76 41v12M82 37v20M88 42v10M94 45v4M100 45v4M106 45v4M112 44v6M118 44v6M124 38v18M130 28v38M136 35v24M142 38v18M148 18v58M154 14v66M160 34v26M166 35v24M172 22v50M178 30v34M184 42v10M190 42v10M196 43v8M202 45v4M208 45v4M214 42v10M220 33v28M226 35v24M232 40v14M238 20v54M244 7v80M250 28v38M256 34v26M262 13v68M268 17v60M274 38v18M280 39v16M286 36v22M292 42v10M298 45v4M304 45v4M310 42v10M316 40v14M322 42v10M328 32v30M334 19v56M340 30v34M346 38v18M352 19v56M358 16v62M364 36v22M370 39v16M376 32v30M382 38v18M388 44v6M394 45v4M400 45v4M406 45v4M412 44v6M418 42v10M424 37v20M430 39v16M436 43v8M442 36v22M448 33v28M454 40v14M460 43v8M466 40v14M472 41v12M478 44v6M484 45v4M490 45v4M496 45v4"
             />
           </svg>
-          <div class="paper">
-            <small>Raw transcript</small>
+          <div class="paper" aria-live="polite" aria-atomic="true">
+            <small>You say</small>
             <p id="raw">um the cookies is ready but don’t eat them yet</p>
             <hr />
-            <small>With cleanup</small>
-            <output>The cookies are ready, but don’t eat them yet.</output>
+            <small>Smart writes</small>
+            <output role="none"
+              >The cookies are ready, but don’t eat them yet.</output
+            >
           </div>
           <div class="bar">
-            <span>Illustration · No mic needed</span
+            <span>Demo · No mic needed</span
             ><button hidden>
               Next example <span aria-hidden="true">→</span>
             </button>
@@ -74,23 +71,41 @@
       <section id="setup">
         <h2>From speech to cursor</h2>
         <div class="split">
-          <img
-            src="assets/workspace.png"
-            alt="Dictate showing the default Light and Smart shortcuts"
-          />
+          <figure>
+            <img
+              src="assets/workspace.png"
+              width="900"
+              height="600"
+              alt="The Dictate screen shows the shortcuts saved on your Mac."
+            />
+            <figcaption>
+              This example uses a custom <kbd>Command</kbd> shortcut for Smart.
+              Check Dictate for your own shortcuts.
+            </figcaption>
+          </figure>
           <ol>
             <li>
-              <strong>Choose a speech model</strong>Download it once, then
-              transcribe offline. Smart cleanup needs a separate local model.
+              <strong>Allow access</strong>Microphone lets the app hear you.
+              Accessibility lets it respond to shortcuts and paste your words.
             </li>
             <li>
-              <strong>Allow access</strong>Grant Microphone for speech and
-              Accessibility for shortcuts and pasting.
+              <strong>Choose a speech model</strong>Download and select a model
+              once to dictate offline.
             </li>
             <li>
-              <strong>Try a sentence</strong>Place the cursor in TextEdit. Hold
-              <kbd>Option</kbd> for Light Cleanup or <kbd>Shift + Option</kbd>
-              for Smart Cleanup. Speak, then release to insert your words.
+              <strong>Try Light Cleanup</strong>In a blank TextEdit document,
+              hold <kbd>Option</kbd>, wait for Listening, say “Meet me at the
+              library at three” and release. Keep TextEdit active until the
+              sentence appears.
+            </li>
+            <li>
+              <strong>Try Smart Cleanup</strong>After you
+              <a
+                href="https://github.com/hadhwaryu/heman-whisper#optional-smart-cleanup"
+                >set up the extra model</a
+              >, hold <kbd>Option + Command</kbd> by default. Already speaking
+              in Light? Press <kbd>Shift</kbd> to switch just that recording to
+              Smart.
             </li>
           </ol>
         </div>
@@ -116,9 +131,9 @@
         <details>
           <summary>What if cleanup fails?</summary>
           <p>
-            If Smart cleanup is unavailable, you may get the original
-            transcript. Always read the result before sending it. Use a
-            fictional example when reporting a problem.
+            If Smart times out or the model is unavailable, the app uses the
+            original transcript. Check that Ollama is running and the cleanup
+            model is installed. Review the text before sending it.
           </p>
         </details>
       </section>
