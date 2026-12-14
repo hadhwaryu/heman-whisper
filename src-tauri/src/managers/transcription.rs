@@ -1007,8 +1007,8 @@ impl TranscriptionManager {
 
         let audio_len = audio.len();
         debug!("Audio vector length: {}", audio_len);
-        if audio.is_empty() {
-            debug!("Empty audio vector");
+        if !has_dictation_audio(&audio, &get_settings(&self.app_handle).selected_language) {
+            debug!("No clear dictation audio");
             self.maybe_unload_immediately("empty audio");
             return Ok(Transcription {
                 text: String::new(),
@@ -1092,7 +1092,7 @@ impl TranscriptionManager {
         let active_model = self
             .get_current_model()
             .unwrap_or_else(|| settings.selected_model.clone());
-        let plan = self.language_plan(&settings, &active_model, &info);
+        let plan = self.language_plan(&settings, &active_model, &info)?;
         let setup = self.setup_for(&info, &settings, &plan, audio);
         Ok(BatchContext {
             info,
@@ -1105,12 +1105,18 @@ impl TranscriptionManager {
     /// How a transcription on `model_id` picks its language, decided before
     /// any audio. Computed fresh each time and never written back to
     /// settings, so the persisted intent survives switching models and back.
-    fn language_plan(&self, settings: &AppSettings, model_id: &str, info: &LoadedInfo) -> Plan {
+    fn language_plan(
+        &self,
+        settings: &AppSettings,
+        model_id: &str,
+        info: &LoadedInfo,
+    ) -> Result<Plan> {
         let model = self.model_manager.get_model_info(model_id);
         crate::language_detection::plan_for(
             settings,
             model.as_ref(),
             info.capabilities.supports_streaming,
+            &info.capabilities.languages,
         )
     }
 
@@ -1256,6 +1262,60 @@ struct RunOutcome {
     text: String,
     /// The language the model itself detected, if it reported one.
     model_detected_language: Option<String>,
+}
+
+// Both live and batch paths finish here. Capture VAD keeps generous padding
+// and can trigger on transients. Require speech evidence before accepting
+// even a completed streaming result. Stop scanning at the first clear window.
+fn has_dictation_audio(audio: &[f32], language: &str) -> bool {
+    use crate::audio_toolkit::{EarshotVad, VoiceActivityDetector};
+    if crate::managers::model::canonical_language_code(language) != "en" {
+        return !audio.is_empty();
+    }
+    let Ok(mut vad) = EarshotVad::new(0.75) else {
+        return false;
+    };
+    // Six voiced 16 ms frames in a rolling 160 ms window accommodate pauses
+    // within a short word. Only measure energy on the voiced frames.
+    let mut recent = [None; 10];
+    for (i, frame) in audio.chunks_exact(vad.frame_samples()).enumerate() {
+        let voiced = vad.push_frame(frame).is_ok_and(|f| f.is_speech());
+        recent[i % 10] = voiced.then(|| {
+            let power = frame.iter().map(|x| x * x).sum::<f32>();
+            // Second differences emphasize consonants over low, muffled hum.
+            let detail = frame
+                .windows(3)
+                .map(|w| (w[0] - 2.0 * w[1] + w[2]).powi(2))
+                .sum::<f32>();
+            (power, detail)
+        });
+        let speech = recent.iter().flatten();
+        if speech.clone().count() < 6 {
+            continue;
+        }
+        let (power, detail) = speech.fold((0.0, 0.0), |(p, d), (x, y)| (p + x, d + y));
+        // At 16 kHz the muffled control measured below 0.0004, short clear
+        // words above 0.014. Broadband static is near 6. Normalize for gain.
+        if power > 0.0001 && (0.003..2.0).contains(&(detail / power)) {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn speech_check_rejects_non_speech() {
+    let mut seed = 17_u32;
+    let noise: Vec<f32> = (0..32000)
+        .map(|_| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed as i32 as f32 / i32::MAX as f32 * 0.2
+        })
+        .collect();
+    assert!(!has_dictation_audio(&noise, "en"));
+    assert!(!has_dictation_audio(&[0.0; 16000], "en"));
+    assert!(has_dictation_audio(&noise, "auto"));
+    assert!(!has_dictation_audio(&[], "fr"));
 }
 
 /// One transcription's final text: its output language resolved, then
@@ -2560,5 +2620,40 @@ impl Drop for TranscriptionManager {
                 debug!("Idle watcher thread joined successfully");
             }
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn english_default_accepts_clear_speech_and_rejects_muffled_audio() {
+    // Render locally to a file. No microphone, speaker, network or user audio.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("speech.wav");
+    for phrase in ["Stop", "The green notebook is on the kitchen table."] {
+        let status = std::process::Command::new("/usr/bin/say")
+            .args([
+                "-v",
+                "Samantha",
+                "-r",
+                "155",
+                "--data-format=LEI16@16000",
+                "-o",
+            ])
+            .arg(&path)
+            .arg(phrase)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let mut audio = crate::audio_toolkit::read_wav_samples(&path).unwrap();
+        assert!(has_dictation_audio(&audio, "en"), "{phrase}");
+        // Attenuate the consonants while preserving the voiced envelope.
+        for _ in 0..4 {
+            let mut low = 0.0;
+            for sample in &mut audio {
+                low += 0.19 * (*sample - low);
+                *sample = low;
+            }
+        }
+        assert!(!has_dictation_audio(&audio, "en"), "{phrase}");
     }
 }

@@ -39,14 +39,28 @@ fn model_languages(model: Option<&ModelInfo>, streaming: bool) -> ModelLanguages
 /// How a transcription on `model` picks its language (`None`: a model the
 /// registry doesn't know). Computed fresh each time and never written back
 /// to settings, so the persisted intent survives switching models and back.
-pub fn plan_for(settings: &AppSettings, model: Option<&ModelInfo>, streaming: bool) -> Plan {
-    policy::plan(
+pub fn plan_for(
+    settings: &AppSettings,
+    model: Option<&ModelInfo>,
+    streaming: bool,
+    loaded: &[String],
+) -> anyhow::Result<Plan> {
+    // Use the decoder's exact code, even if the catalog is stale or missing.
+    if crate::managers::model::canonical_language_code(&settings.selected_language) == "en" {
+        let code = crate::managers::model::supported_code("en", loaded)
+            .ok_or_else(|| anyhow::anyhow!("English dictation requires a model that advertises English support. Choose an English-capable model or change the dictation language."))?;
+        return Ok(Plan::Fixed {
+            language: code.clone(),
+            source: LanguageSource::Selected,
+        });
+    }
+    Ok(policy::plan(
         &settings.selected_language,
         &settings.spoken_languages,
         &model_languages(model, streaming),
         settings.language_detection,
         detector_labels(),
-    )
+    ))
 }
 
 /// What the language picker shows for `model`.
@@ -305,4 +319,26 @@ mod tests {
         });
         assert_eq!(failed, fallback(None));
     }
+}
+
+#[test]
+fn english_default_requires_loaded_model_support() {
+    let mut settings = crate::settings::get_default_settings();
+    settings.selected_language = "en".into();
+    for streaming in [false, true] {
+        for codes in [vec![], vec!["zh".into(), "es".into()]] {
+            assert!(plan_for(&settings, None, streaming, &codes).is_err());
+        }
+        for code in ["en", "en-US"] {
+            assert_eq!(
+                plan_for(&settings, None, streaming, &["zh".into(), code.into()]).unwrap(),
+                Plan::Fixed {
+                    language: code.into(),
+                    source: LanguageSource::Selected
+                }
+            );
+        }
+    }
+    settings.selected_language = "auto".into();
+    assert_eq!(plan_for(&settings, None, false, &[]).unwrap(), Plan::Native);
 }
