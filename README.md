@@ -64,6 +64,24 @@ The default macOS shortcut handler watches modifier changes locally. Press Shift
 
 </details>
 
+## Dictation preview
+
+**Raw** keeps the speech recognizer’s wording. **Smart** can remove repeated words and fix grammar. Here’s an illustrative example.
+
+| Mode | Result |
+| --- | --- |
+| Raw | Can you, can you move lunch to Friday, not Thursday? |
+| Smart | Can you move lunch to Friday, not Thursday? |
+
+<details>
+<summary>See the Raw and Smart comparison</summary>
+
+![Smart removes the repeated “Can you” and keeps “Friday, not Thursday.”](docs/images/tour/comparison.png)
+
+</details>
+
+Check names, numbers and words like “not.” Cleanup can change emphasis or remove uncertainty. Use Raw when the exact wording matters.
+
 ### Optional Smart cleanup
 
 Start [Ollama](https://ollama.com/) on your Mac and download the local cleanup model.
@@ -79,6 +97,7 @@ The default endpoint is `http://127.0.0.1:11434/v1`. Light Cleanup works without
 The green **Listening · Light** indicator means the app will tidy your wording locally without a language model. Purple **Listening · Smart** means the local model can also resolve spoken corrections and reorganize the draft. During cleanup you’ll see **Cleaning up…** or **Refining…** respectively. For recurring names, add **Custom Words** to give supported speech models vocabulary hints in either mode.
 
 For example, say “Schedule the meeting for Tuesday, actually no, Wednesday at three.”
+Try the same shortcut in TextEdit and say “Can you, can you move lunch to Friday, not Thursday?” With the default settings, Auto Dictation checks for the local model and can remove the repeated opening.
 
 | Mode | Example output |
 | --- | --- |

@@ -16,9 +16,9 @@ The MVP feature branch already contains a local Smart cleanup path and a prompt 
 
 | Dictated | Expected Smart output |
 |---|---|
-| “Um can you can you explain how Temporal handles retries?” | “Can you explain how Temporal handles retries?” |
+| “Can you, can you move lunch to Friday, not Thursday?” | “Can you move lunch to Friday, not Thursday?” |
 | “Let’s meet Tuesday, actually Wednesday at 10 a.m.” | “Let’s meet Wednesday at 10 a.m.” |
-| “I think the timeout is 15 seconds, not 50.” | “I think the timeout is 15 seconds, not 50.” |
+| “We need 15 chairs, not 50.” | “We need 15 chairs, not 50.” |
 
 ## Inputs, outputs, and scope
 
