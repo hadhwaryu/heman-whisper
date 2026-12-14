@@ -1,20 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="790" viewBox="0 0 480 790" role="img" aria-labelledby="title desc">
   <title id="title">Local dictation on the Mac</title>
   <desc id="desc">After recording, local recognition can use vocabulary hints. Light applies local rules. Smart uses local Ollama and falls back to Light Cleanup on failure. Both routes check the destination before pasting.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="786" viewBox="0 0 480 786" role="img" aria-labelledby="title desc">
+  <title id="title">Local dictation on your Mac</title>
+  <desc id="desc">With microphone access, a local speech model turns audio into text. Supported models use vocabulary hints. Light uses local rules. Smart uses local Ollama and keeps the original transcript on failure or timeout. Both paths check that the original field is still focused and safe before pasting. Otherwise the app stops. After pasting, it tries to restore the clipboard if it still owns it.</desc>
   <style>
-    text { text-anchor: middle; fill: #dcefe7; font: 18px 'Helvetica Neue', Arial, sans-serif }
-    .head { fill: #ffffff; font-weight: 700; font-size: 21px }
-    .line { fill: none; stroke: #86e3b5; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
-    .node { fill: #164940; stroke: #468475; stroke-width: 1.5 }
-    .warn { fill: #ffda90 }
+    text { text-anchor: middle; fill: #deebf0; font: 22px 'Helvetica Neue', Arial, sans-serif }
+    .head { fill: #fff; font-weight: 700; font-size: 25px }
+    .line { fill: none; stroke: #69e3bb; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+    .mint { fill: #69e3bb }
+    .ink { fill: #142f3d }
+    .amber { fill: #ffda90 }
   </style>
-  <rect width="480" height="790" rx="26" fill="#0b302d"/>
+  <rect width="480" height="786" rx="22" fill="#142f3d"/>
   <g class="line">
-    <path d="M120 52v6m8 -15v24m8 -33v42m8 -34v25m8 -18v10"/>
-    <path d="M326 52v6m8 -15v24m8 -33v42m8 -34v25m8 -18v10"/>
-    <path d="M240 83v29m-6 -7 6 7 6 -7 M240 218v19 H121q-9 0 -9 9v15m-6 -7 6 7 6 -7 M240 237h119q9 0 9 9v15m-6 -7 6 7 6 -7"/>
-    <path d="M120 365v71q0 10 10 10h220q10 0 10 -10v-71 M240 446v22l-6 -7m6 7 6 -7"/>
-    <path d="M240 562v18H130q-10 0 -10 10v16m-6 -7 6 7 6 -7"/>
+    <path id="wave" stroke-width="5" d="M57 45v8m10-18v28m10-42v56m10-45v34m10-25v16"/>
+    <use href="#wave" x="326"/>
+    <path d="M240 85v24m-7-7 7 7 7-7"/>
+    <!-- Split at recognition and rejoin before the shared safety check. -->
+    <path d="M240 220v19H125q-9 0-9 9v13m-7-7 7 7 7-7 M240 239h115q9 0 9 9v13m-7-7 7 7 7-7"/>
+    <path d="M116 379v15q0 9 9 9h230q9 0 9-9v-15 M240 403v26m-7-7 7 7 7-7"/>
+    <path d="M240 545v18H125q-9 0-9 9v13m-7-7 7 7 7-7 M240 563h115q9 0 9 9v13m-7-7 7 7 7-7"/>
   </g>
   <text class="head" x="240" y="47">Microphone</text>
   <text x="240" y="71">With permission</text>
@@ -45,4 +51,28 @@
   <text x="360" y="694">pasting.</text>
   <text x="240" y="744">After paste, the app tries to restore the clipboard</text>
   <text x="240" y="766">if it still owns it.</text>
+  <text class="head" x="240" y="44">Microphone</text>
+  <text x="240" y="72">With permission</text>
+  <rect fill="#224555" x="16" y="118" width="448" height="102" rx="14"/>
+  <text class="head" x="240" y="150">Local speech recognition</text>
+  <text x="240" y="180">Supported models can use</text>
+  <text x="240" y="206">hints from Vocabulary.</text>
+  <text class="head mint" x="116" y="294">Light</text>
+  <text x="116" y="328">Local rules fix</text>
+  <text x="116" y="356">punctuation.</text>
+  <text class="head" x="364" y="294" style="fill:#decaff">Smart</text>
+  <text x="364" y="328">Ollama refines</text>
+  <text x="364" y="356">text locally.</text>
+  <circle cx="240" cy="403" r="5" class="mint"/>
+  <rect fill="#f2f7f8" x="16" y="438" width="448" height="107" rx="14"/>
+  <text class="head ink" x="240" y="473">Check the destination</text>
+  <text class="ink" x="240" y="503">Is the original field still</text>
+  <text class="ink" x="240" y="530">focused and safe?</text>
+  <text class="head mint" x="116" y="619">Yes</text>
+  <text x="116" y="651">Paste the text.</text>
+  <text class="head amber" x="364" y="619">No</text>
+  <text x="364" y="651">Skip the paste.</text>
+  <path d="M24 685H456" stroke="#456575" stroke-width="2"/>
+  <text x="240" y="725">If Smart fails or times out, the original</text>
+  <text x="240" y="754">transcript goes through the same check.</text>
 </svg>
