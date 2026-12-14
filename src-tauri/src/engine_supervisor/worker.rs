@@ -5,12 +5,15 @@
 //! A dedicated thread reads stdin so the parent's writes never block, and
 //! the worker exits the moment the parent goes away, even if hung.
 
+#[path = "preview.rs"]
+mod preview;
 use super::number_check;
 use super::protocol::{
     read_message, write_message, DeviceInfo, DeviceSelector, LoadedInfo, Request, Response,
 };
 use super::{CPU_ONLY_FLAG, LOG_LEVEL_ENV};
 use log::{debug, error, warn, LevelFilter, Log, Metadata, Record};
+use preview::Preview;
 use std::fs::File;
 use std::io::{self, BufReader, Write};
 use std::path::Path;
@@ -80,6 +83,7 @@ pub fn run() -> i32 {
     );
 
     let mut output = protocol_out;
+    let mut preview_path = None;
     let mut session: Option<(Session, LoadedInfo)> = None;
 
     while let Ok(Incoming { request, pcm }) = requests.recv() {
@@ -103,10 +107,14 @@ pub fn run() -> i32 {
                 device,
             } => {
                 // Free any previous model first to avoid holding two at once.
+                preview_path = None;
                 session = None;
                 match load(&path, backend, device) {
                     Ok(loaded) => {
                         let info = loaded.1.clone();
+                        if cfg!(target_os = "macos") && info.on_gpu {
+                            preview_path = Some(path);
+                        }
                         session = Some(loaded);
                         Response::Loaded(info)
                     }
@@ -150,14 +158,24 @@ pub fn run() -> i32 {
                 }
                 None => not_loaded(),
             },
-            Request::StreamBegin { run, stream } => match session.as_mut() {
+            Request::StreamBegin {
+                run,
+                stream,
+                fast_preview,
+            } => match session.as_mut() {
                 Some((session, info)) => match session.stream(&run, &stream) {
                     Ok(stream) => {
                         if write_message(&mut output, &Response::Ok, None).is_err() {
                             return 1;
                         }
                         let on_gpu = info.on_gpu;
-                        if let Err(e) = serve_stream(stream, &requests, &mut output, on_gpu) {
+                        let preview = preview_path
+                            .as_ref()
+                            .filter(|_| fast_preview)
+                            .and_then(|path| Preview::start(path.clone(), run, 160));
+                        if let Err(e) =
+                            serve_stream(stream, preview, &requests, &mut output, on_gpu)
+                        {
                             error!("Protocol write failed during stream: {}", e);
                             return 1;
                         }
@@ -219,6 +237,7 @@ fn exit_now(code: i32) -> ! {
 /// Serve requests against an active stream until it is finalized or reset.
 fn serve_stream(
     mut stream: Stream<'_>,
+    mut preview: Option<Preview>,
     requests: &mpsc::Receiver<Incoming>,
     output: &mut impl Write,
     on_gpu: bool,
@@ -234,12 +253,15 @@ fn serve_stream(
                     Ok(update) => {
                         let text = (update.committed_changed || update.tentative_changed)
                             .then(|| stream.text());
+                        // Primary timing and finalization remain authoritative.
+                        let text = Preview::feed(&mut preview, &pcm, text);
                         (Response::Fed { update, text }, false)
                     }
                     Err(e) => (run_error(e), false),
                 }
             }
             Request::Finalize { want_language } => {
+                drop(preview.take());
                 if inject_fault("finalize", on_gpu) {
                     write_message(output, &injected_backend_error(), None)?;
                     break;

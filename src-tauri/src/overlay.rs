@@ -679,7 +679,7 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool
 
         let _ = overlay_window.emit(
             "show-overlay",
-            serde_json::json!({ "state": state, "withAi": with_ai, "position": position }),
+            serde_json::json!({ "state": state, "withAi": with_ai, "position": position, "session": crate::actions::recording_session() }),
         );
     }
 }
@@ -756,6 +756,10 @@ pub fn dismiss_overlay_notice(app_handle: &AppHandle) {
     if OVERLAY_NOTICE_GENERATION.load(Ordering::SeqCst) == shown {
         hide_recording_overlay(app_handle);
     }
+}
+
+pub(crate) fn live_showing() -> bool {
+    OVERLAY_SESSION_LIVE.load(Ordering::SeqCst)
 }
 
 pub fn is_session_showing() -> bool {

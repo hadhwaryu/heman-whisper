@@ -166,6 +166,7 @@ impl<'a> StreamSession<'a> {
         // Feed results arrive on the engine's thread; this callback only
         // converts and emits preview text.
         let perf = Arc::new(Mutex::new(StreamPerf::new()));
+        let session = crate::actions::recording_session();
         let on_progress = {
             let perf = Arc::clone(&perf);
             let app_handle = tm.app_handle.clone();
@@ -178,7 +179,7 @@ impl<'a> StreamSession<'a> {
                     perf.record_emit();
                     let (committed, tentative) =
                         preview_script.convert(&text.committed, &text.tentative);
-                    emit_stream_text(&app_handle, &committed, &tentative);
+                    emit_stream_text(&app_handle, session, &committed, &tentative);
                 }
                 perf.maybe_log();
             }
@@ -192,6 +193,7 @@ impl<'a> StreamSession<'a> {
         let stream = match tm.engine.start_stream(
             setup.run_options.clone(),
             StreamOptions::default(),
+            fast_preview(settings.overlay_style, model_id),
             on_progress,
         ) {
             Ok(stream) => stream,
@@ -261,4 +263,18 @@ impl<'a> StreamSession<'a> {
         lock_perf(&self.perf).log_finalized(chars);
         result
     }
+}
+
+fn fast_preview(style: crate::settings::OverlayStyle, id: &str) -> bool {
+    style == crate::settings::OverlayStyle::Live
+        && id.starts_with("handy-computer/parakeet-unified-en-0.6b-gguf/")
+}
+
+#[test]
+fn fast_preview_only_for_live_unified_english() {
+    use crate::settings::OverlayStyle::*;
+    let id = "handy-computer/parakeet-unified-en-0.6b-gguf/parakeet-unified-en-0.6b-Q8_0.gguf";
+    assert!(fast_preview(Live, id));
+    assert!(!fast_preview(Minimal, id));
+    assert!(!fast_preview(Live, "other"));
 }
