@@ -251,7 +251,9 @@ impl HandyKeysState {
             {
                 while let Some(event) = listener.try_recv() {
                     let now = std::time::Instant::now();
-                    if let Some(action) = modifiers.input(event, now) {
+                    if let Some(action) =
+                        modifiers.observe(event, now, crate::secure_input::is_enabled_now())
+                    {
                         modifiers.dispatch(&app, action, now);
                     } else if event.is_key_down && event.key.is_none() {
                         modifiers.arm_new_gesture(&app, now);
@@ -261,7 +263,7 @@ impl HandyKeysState {
                     }
                 }
                 let now = std::time::Instant::now();
-                if let Some(action) = modifiers.flush(now) {
+                if let Some(action) = modifiers.tick(now, crate::secure_input::is_enabled_now()) {
                     modifiers.dispatch(&app, action, now);
                 }
             }

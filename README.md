@@ -99,7 +99,7 @@ Read the [privacy guide](PRIVACY.md) for retention, deletion and local model set
 
 | Symptom | First check |
 | --- | --- |
-| The shortcut does nothing | Check the assigned keys and look for a conflicting macOS shortcut. |
+| The shortcut does nothing | Option and Shift + Option pause during macOS Secure Input. Leave the password field, release all keys and try again. Check for a conflicting macOS shortcut. |
 | Recording starts but there’s no speech | Check Microphone access and the selected input device. |
 | Text doesn’t appear | Check Accessibility access for the build you launched. Retry in a blank TextEdit document without switching fields. |
 | Smart returns the original words | A clean question may pass through unchanged. Check that Ollama is running and the configured model is available. |

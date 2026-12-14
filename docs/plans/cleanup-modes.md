@@ -20,3 +20,9 @@ The default macOS handler supports the Shift upgrade. The fallback Tauri handler
 GitHub main moved to b414050 during implementation. The base update only changed README.md. Keep its setup and troubleshooting layout.
 
 The feature does not change either lockfile. Bun reported no known advisories. Cargo Audit reported 20 advisories in the existing lockfile. The high and critical findings with severity ratings concern zip and quick-xml. Cargo tree excludes zip on the tested Apple Silicon target. Tauri depends on quick-xml through plist. The cleanup paths do not parse XML or archives. This is not a dependency clearance for release. Review all findings and upstream upgrade compatibility separately by 2026-12-20, before distribution. Do not force upgrades in this shortcut change.
+
+## Secure Input remediation
+
+The user authorized a further remediation round after review. The updated base 71afe82 includes the Dictate layout and recovery changes. Keep shortcuts hidden in recovery and keycaps hidden before model setup.
+
+When Secure Input hides letters, Option typing can look like a tap. Suppress modifier-only gestures, discard pending holds and cancel a matching active hold. Recheck queued starts before dispatch. Report the affected bindings as unavailable until Secure Input ends. Test hidden letters, mid-hold activation and recovery after release with synthetic events. For native acceptance, use an empty test password field and synthetic Option combinations. Confirm no microphone start, then verify ordinary dictation after leaving the field.

@@ -848,6 +848,25 @@ for (const returning of [false, true]) {
   );
 }
 
+test("Mac shortcut labels fit on one line at the default size", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+  await page.goto("/");
+  const rows = page.locator(".dictate-keybar > span");
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    const lines = await row.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.firstChild!);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+  }
+});
+
 test("Dictate aligns shortcut rows even with long bindings", async ({
   page,
 }) => {

@@ -4,7 +4,8 @@
 //! "Secure Keyboard Entry", a stuck `loginwindow`), CGEventTaps stop receiving
 //! KeyDown/KeyUp events while FlagsChanged still flows. The handy-keys
 //! implementation is tap-based, so keyed shortcuts (e.g. Option+Space) die
-//! silently while modifier-only shortcuts keep working. See issue #1578.
+//! silently. Modifier-only dictation must pause because hidden letters
+//! make typing indistinguishable from a tap. See issue #1578.
 //!
 //! This module:
 //! - polls `IsSecureEventInputEnabled()` and tracks state transitions
@@ -12,7 +13,7 @@
 //!   API; the IORegistry PID is frequently wrong or absent)
 //! - while secure input is sustained, shadow-registers vulnerable *keyed*
 //!   bindings through the Carbon-backed Tauri global-shortcut path, which is
-//!   not affected by secure input (modifier-only bindings need no fallback)
+//!   not affected by secure input (modifier-only dictation stays paused)
 //! - dynamically shadows the Cancel binding while recording, so Escape and
 //!   other keyed cancellation shortcuts remain available under secure input
 //! - exposes a count-only keyboard diagnostic for the debug window. Only
@@ -415,6 +416,9 @@ mod imp {
         };
 
         match &hotkey.key {
+            None if matches!(id, "transcribe" | "transcribe_with_post_process") => {
+                return ShadowPlan::Uncovered;
+            }
             None => {
                 debug!(
                     "SecureInput fallback: '{}' ('{}') is modifier-only — immune, no shadow needed",
@@ -443,6 +447,17 @@ mod imp {
         let mut shadow = binding.clone();
         shadow.current_binding = carbon_binding;
         ShadowPlan::Shadow { shadow, degraded }
+    }
+
+    #[test]
+    fn secure_input_reports_modifier_dictation_as_unavailable() {
+        let settings = crate::settings::get_default_settings();
+        for id in ["transcribe", "transcribe_with_post_process"] {
+            assert!(matches!(
+                plan_fallback_binding(id, &settings.bindings[id]),
+                ShadowPlan::Uncovered
+            ));
+        }
     }
 
     /// Registrations match only when the callback id and Carbon string match.

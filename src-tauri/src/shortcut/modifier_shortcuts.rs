@@ -39,6 +39,7 @@ pub(super) struct ModifierShortcuts {
     light_registered: bool,
     // A typing chord owns its modifiers until release, even after key-up.
     typing_chord: bool,
+    wait_for_release: bool,
 }
 
 impl ModifierShortcuts {
@@ -119,7 +120,38 @@ impl ModifierShortcuts {
         };
     }
 
-    pub(super) fn flush(&mut self, now: Instant) -> Option<Action> {
+    // Secure Event Input hides ordinary keys. A visible Option edge may be
+    // part of typing, so quarantine the entire chord through its last release.
+    fn interrupt(&mut self) -> Option<Action> {
+        self.typing_chord = false;
+        let gesture = self.gesture.take()?;
+        gesture
+            .started
+            .then_some(Action::CancelChord(gesture.pressed))
+    }
+
+    pub(super) fn observe(
+        &mut self,
+        event: KeyEvent,
+        now: Instant,
+        secure: bool,
+    ) -> Option<Action> {
+        if secure || self.wait_for_release {
+            self.wait_for_release = !event.modifiers.is_empty();
+            return self.interrupt();
+        }
+        self.input(event, now)
+    }
+
+    pub(super) fn tick(&mut self, now: Instant, secure: bool) -> Option<Action> {
+        if secure {
+            self.wait_for_release |= self.gesture.is_some() || self.typing_chord;
+            return self.interrupt();
+        }
+        self.flush(now)
+    }
+
+    fn flush(&mut self, now: Instant) -> Option<Action> {
         let gesture = self.gesture.as_mut()?;
         if !gesture.started && now.duration_since(gesture.pressed) >= gesture.hold_after? {
             gesture.started = true;
@@ -128,7 +160,7 @@ impl ModifierShortcuts {
         None
     }
 
-    pub(super) fn input(&mut self, event: KeyEvent, now: Instant) -> Option<Action> {
+    fn input(&mut self, event: KeyEvent, now: Instant) -> Option<Action> {
         let shift = self.light_registered
             && event
                 .changed_modifier
@@ -401,6 +433,52 @@ mod tests {
                 keys.input(event(M::empty(), opt, false), at + delay(450)),
                 Some(Action::Up(SMART))
             );
+        }
+    }
+
+    #[test]
+    fn secure_input_hides_letters_so_modifier_edges_must_not_start_or_upgrade() {
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        let shift = M::SHIFT_RIGHT;
+        let mut keys = defaults();
+        // Option+A looks like an Option tap when macOS hides the letter.
+        assert_eq!(keys.observe(event(opt, opt, true), at, true), None);
+        assert_eq!(keys.tick(at + Duration::from_secs(1), true), None);
+        assert_eq!(
+            keys.observe(event(opt | shift, shift, true), at, true),
+            None
+        );
+        assert_eq!(keys.observe(event(opt, shift, false), at, false), None);
+        assert_eq!(keys.observe(event(M::empty(), opt, false), at, false), None);
+        assert_eq!(keys.observe(event(opt, opt, true), at, false), None);
+        assert_eq!(
+            keys.observe(event(M::empty(), opt, false), at, false),
+            Some(Action::Tap(LIGHT, at))
+        );
+    }
+
+    #[test]
+    fn secure_input_interrupts_pending_and_started_modifier_holds() {
+        let at = Instant::now();
+        let opt = M::OPT_LEFT;
+        for started in [false, true] {
+            let mut keys = defaults();
+            keys.observe(event(opt, opt, true), at, false);
+            keys.arm(ShortcutActivation::PushToTalk, Duration::ZERO, false, None);
+            if started {
+                assert_eq!(keys.tick(at, false), Some(Action::Down(LIGHT, at)));
+            }
+            assert_eq!(
+                keys.tick(at, true),
+                started.then_some(Action::CancelChord(at))
+            );
+            assert_eq!(keys.tick(at, true), None);
+            assert_eq!(
+                keys.observe(event(opt | M::SHIFT_LEFT, M::SHIFT_LEFT, true), at, false),
+                None
+            );
+            assert_eq!(keys.observe(event(M::empty(), opt, false), at, false), None);
         }
     }
 

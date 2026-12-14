@@ -475,7 +475,7 @@ body:has(.instrument-workspace),
 }
 .dictate-keybar {
   display: grid;
-  grid-template-columns: fit-content(40%) minmax(0, auto);
+  grid-template-columns: fit-content(12rem) minmax(0, auto);
   gap: 12px 18px;
   max-width: 100%;
   text-align: start;
