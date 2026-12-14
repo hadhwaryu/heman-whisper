@@ -525,6 +525,16 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn preview_allowed(session: bool, shown: u64, notice: &AtomicU64) -> bool {
+    !session && notice.load(Ordering::SeqCst) != shown
+}
+
+// A delayed dismissal must not clear ownership of a newer notice.
+fn retire_notice(shown: u64, notice: &AtomicU64) {
+    let _ = notice.compare_exchange(shown, u64::MAX, Ordering::SeqCst, Ordering::SeqCst);
+}
+
 // Preview ownership is checked on the UI thread. A late modifier release
 // must never dismiss a real recording, a processing state or a newer notice.
 #[cfg(target_os = "macos")]
@@ -533,7 +543,8 @@ pub(crate) fn preview_shortcut(app: &AppHandle, mode: Option<bool>) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let previous = PREVIEW.swap(0, Ordering::SeqCst);
-        if is_session_showing() {
+        let shown = OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst);
+        if !preview_allowed(is_session_showing(), shown, &OVERLAY_NOTICE_GENERATION) {
             return;
         }
         if let Some(smart) = mode.filter(|_| OVERLAY_ENABLED.load(Ordering::Relaxed)) {
@@ -827,6 +838,7 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
         // Snapshot before doing anything observable, so any show that lands
         // after this point invalidates the delayed hide below.
         let scheduled_at = OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst);
+        retire_notice(scheduled_at, &OVERLAY_NOTICE_GENERATION);
         // Emit event to trigger fade-out animation
         let _ = overlay_window.emit("hide-overlay", ());
         // Hide the window after a short delay to allow animation to complete,
@@ -902,6 +914,23 @@ pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn typing_chord_preserves_notice_until_dismissal_or_recording() {
+        // Independent polls for Command down, then C. Neither the preview
+        // nor its cancellation may take ownership of a visible notice.
+        let notice = AtomicU64::new(4);
+        for _ in 0..2 {
+            assert!(!preview_allowed(false, 4, &notice));
+        }
+        assert!(!preview_allowed(true, 5, &notice));
+        assert!(preview_allowed(false, 5, &notice));
+        notice.store(6, Ordering::SeqCst);
+        retire_notice(4, &notice);
+        assert!(!preview_allowed(false, 6, &notice));
+        retire_notice(6, &notice);
+        assert!(preview_allowed(false, 6, &notice));
+    }
 
     #[test]
     fn dictate_levels_are_independent_of_overlay_visibility() {
