@@ -91,6 +91,11 @@ class Commits(unittest.TestCase):
                 base=commit(sample.before)
                 label=commit(sample.after)
                 self.assertTrue(inspect(base,label)['standalone_candidate'])
+                for name,oid in [('old',base),('new',label)]:
+                    git('-c','tag.gpgSign=false','tag','-a',name,'-m','fixture',oid)
+                    tag=git('rev-parse','refs/tags/'+name)
+                    with self.assertRaisesRegex(ValueError,'commit object required'):
+                        inspect(tag,label) if oid==base else inspect(base,tag)
                 Path('extra.txt').write_text('change')
                 mixed=commit(sample.after)
                 self.assertFalse(inspect(base,mixed)['standalone_candidate'])

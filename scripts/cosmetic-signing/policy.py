@@ -63,6 +63,8 @@ def inspect(base,head):
     def git(*args):
         return subprocess.run(['/usr/bin/git','--no-replace-objects','--no-optional-locks',*args],
                               env=env,stdout=subprocess.PIPE,check=True,timeout=15).stdout
+    for oid in (base,head):
+        require(git('cat-file','-t',oid).strip()==b'commit','commit object required')
     require(git('merge-base',base,head).strip().decode()==base,'stale base')
     def config(commit):
         row=git('ls-tree',commit,'--',CONFIG)
