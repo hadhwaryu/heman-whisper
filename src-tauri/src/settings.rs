@@ -1192,10 +1192,52 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     settings
 }
 
+// The store plugin ignores load errors and saves open stores on exit. Check
+// the envelope before opening it so unreadable preferences stay untouched.
+#[cfg(target_os = "macos")]
+fn check_settings_file(path: &std::path::Path) -> std::io::Result<()> {
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+        Ok(_) => {}
+    }
+    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    if !stored["settings"].is_object() {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
+fn settings_store(
+    app: &AppHandle,
+) -> Option<std::sync::Arc<tauri_plugin_store::Store<tauri::Wry>>> {
+    let path = crate::portable::store_path(SETTINGS_STORE_PATH);
+    if let Some(store) = app.get_store(&path) {
+        return Some(store);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let resolved = tauri_plugin_store::resolve_store_path(app, &path).ok()?;
+        if check_settings_file(&resolved).is_err() {
+            warn!("Cannot read preferences. History and settings writes are disabled.");
+            return None;
+        }
+    }
+    app.store(path).ok()
+}
+
+fn unavailable_settings() -> AppSettings {
+    // Pause both recording and cleanup so a zero limit cannot prune old entries.
+    AppSettings {
+        history_paused: true,
+        ..settings_defaults(Profile::Existing)
+    }
+}
+
 pub fn get_settings(app: &AppHandle) -> AppSettings {
-    let store = app
-        .store(crate::portable::store_path(SETTINGS_STORE_PATH))
-        .expect("Failed to initialize store");
+    let Some(store) = settings_store(app) else {
+        return unavailable_settings();
+    };
 
     // Settings reads also persist one-time migrations. Migration helpers are
     // idempotent, so this converges after the first read of an older store.
@@ -1228,6 +1270,13 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
 
         settings
     } else {
+        // Recheck after opening in case the plugin failed its own read.
+        #[cfg(target_os = "macos")]
+        if !matches!(crate::portable::resolve_app_data(app, SETTINGS_STORE_PATH)
+            .map(|path| path.symlink_metadata()), Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return unavailable_settings();
+        }
         let mut default_settings = get_default_settings();
         default_settings.post_process_enabled = true;
         store.set("settings", serde_json::to_value(&default_settings).unwrap());
@@ -1685,9 +1734,9 @@ pub fn update_checks_effectively_enabled(settings: &AppSettings) -> bool {
 }
 
 pub fn write_settings(app: &AppHandle, settings: AppSettings) {
-    let store = app
-        .store(crate::portable::store_path(SETTINGS_STORE_PATH))
-        .expect("Failed to initialize store");
+    let Some(store) = settings_store(app) else {
+        return;
+    };
 
     store.set("settings", serde_json::to_value(&settings).unwrap());
 }
@@ -2453,6 +2502,23 @@ mod tests {
             settings.transcribe_gpu_device.as_deref(),
             Some("[\"vulkan\",\"id\",\"0000:01:00.0\"]")
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn history_rejects_damaged_stores_before_the_plugin_can_overwrite_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(SETTINGS_STORE_PATH);
+        assert!(check_settings_file(&path).is_ok());
+        for broken in [r#"{"settings":"#, r#"{"other":1}"#, r#"{"settings":null}"#] {
+            std::fs::write(&path, broken).unwrap();
+            assert!(check_settings_file(&path).is_err());
+        }
+        assert!(check_settings_file(dir.path()).is_err());
+        assert!(unavailable_settings().history_paused);
+        assert!(!unavailable_settings().retains_recordings());
+        std::fs::write(&path, r#"{"settings":{"history_paused":true}}"#).unwrap();
+        assert!(check_settings_file(&path).is_ok());
     }
 
     #[cfg(target_os = "macos")]
