@@ -6,6 +6,7 @@ import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { languageList } from "@/lib/constants/languages";
 import { useSettings } from "@/hooks/useSettings";
 import type { CatalogModel } from "@/lib/models/catalog";
+import { isHistoryOff } from "../../settings/history/HistoryControls";
 import { Button } from "../../ui/Button";
 import { Switch } from "../../ui/Switch";
 import { LinuxGuide } from "../LinuxGuide";
@@ -31,7 +32,7 @@ export function SetupReview({
 }: SetupReviewProps) {
   const { t, i18n } = useTranslation();
   const { languages, atLogin, set, preview } = useOnboardingStore();
-  const { getSetting } = useSettings();
+  const { getSetting, settings } = useSettings();
   const capture = useShortcutCapture("transcribe", os, {
     inert: preview,
     escapeCancels: true,
@@ -76,6 +77,12 @@ export function SetupReview({
       hint={
         os === "linux" ? (
           <LinuxGuide i18nKey="onboarding.linux.done" />
+        ) : os === "macos" && settings ? (
+          t(
+            isHistoryOff(settings)
+              ? "workspace:historyOff"
+              : "workspace:setupHistory",
+          )
         ) : undefined
       }
       primary={

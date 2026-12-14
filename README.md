@@ -10,7 +10,7 @@ Hold <kbd>Option</kbd>, speak, then release to insert text at your cursor.<br>
 
 [Static screenshot](docs/images/dictate-light.png) · [24-second captioned tour (MP4)](docs/images/tour/dictation.mp4) · [Current shortcuts](#try-your-first-dictation) · [Interactive demo](https://hadhwaryu.github.io/heman-whisper/)
 
-The GIF and screenshot show a custom Smart shortcut (Command). The GIF and video simulate recording and text insertion.
+The GIF and video simulate recording and text insertion.
 
 ## Getting started
 
@@ -43,7 +43,7 @@ The last command opens the local debug app using Cargo’s default build folder.
 | Tap to toggle | Tap once | Tap again |
 | Hold to talk | Hold while speaking | Release |
 
-By default, start with **Option** for Light Cleanup or **Option + Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
+By default, start with **Option** for Light Cleanup or **Command** for Smart Cleanup. If you change your mind while speaking, press **Shift** to upgrade the current recording. Releasing Shift keeps Smart active. The next ordinary recording starts in Light again.
 
 Existing installations may have custom bindings. A saved Smart shortcut takes priority over a former Raw shortcut. If only a Raw shortcut was customized, it now starts Smart Cleanup.
 
@@ -71,7 +71,7 @@ Say “Lunch on Tuesday, actually no, Wednesday at three.” Here’s how the tw
 | Mode | Shortcut | Example result |
 | --- | --- | --- |
 | Light Cleanup | Option | Lunch on Tuesday, actually no, Wednesday at three. |
-| Smart Cleanup | Option + Command | Lunch on Wednesday at three. |
+| Smart Cleanup | Command | Lunch on Wednesday at three. |
 
 Light keeps the spoken correction. Smart can apply it. Review dates, names and numbers before sending.
 
@@ -103,7 +103,7 @@ Smart can change emphasis or uncertainty. Choose Light when those details matter
 ## Privacy and permissions
 
 - Speech recognition runs on your Mac. Download models before going offline. The optional setup above sends text to Ollama on your Mac, which has its own logging and network settings.
-- New profiles start with history off. Check **History → Save new dictation** on an existing installation. Turning it off leaves earlier recordings and transcripts in place.
+- New Mac profiles save audio and transcripts locally for the latest 50 unstarred dictations. To stop saving, turn off **History → Save new dictation**. Turning it off leaves earlier recordings and transcripts in place.
 - Pasting temporarily changes the clipboard. The app tries to restore it, but clipboard managers may keep a copy. The receiving app may also sync your text.
 
 [Review permissions, retention and deletion](PRIVACY.md)

@@ -684,6 +684,41 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_shortcuts_fresh_taps_and_copy_paste() {
+        let settings = crate::settings::get_default_settings();
+        let mut keys = ModifierShortcuts::default();
+        for id in [LIGHT, SMART] {
+            assert!(keys.register(id, &settings.bindings[id].current_binding));
+        }
+        let at = Instant::now();
+        for (key, id) in [(M::OPT_LEFT, LIGHT), (M::CMD_RIGHT, SMART)] {
+            assert_eq!(keys.input(event(key, key, true), at), None);
+            assert_eq!(
+                keys.input(event(M::empty(), key, false), at),
+                Some(Action::Tap(id, at))
+            );
+        }
+        for key in [Key::C, Key::V] {
+            let cmd = M::CMD_LEFT;
+            keys.input(event(cmd, cmd, true), at);
+            assert_eq!(
+                keys.input(
+                    KeyEvent {
+                        modifiers: cmd,
+                        key: Some(key),
+                        is_key_down: true,
+                        changed_modifier: None
+                    },
+                    at
+                ),
+                None
+            );
+            assert_eq!(keys.input(event(M::empty(), cmd, false), at), None);
+            assert_eq!(keys.flush(at + Duration::from_secs(1)), None);
+        }
+    }
+
+    #[test]
     fn cleanup_shortcuts_command_chord_works_either_way_without_light() {
         let at = Instant::now();
         let opt = M::OPT_LEFT;

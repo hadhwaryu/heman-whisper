@@ -91,6 +91,8 @@ async function mockDesktop(
                   audio_feedback:
                     localStorage.getItem("test-audio-feedback") === "true",
                   onboarding_completed: onboardingCompleted,
+                  history_limit: os === "macos" ? 50 : undefined,
+                  recording_retention_period: "preserve_limit",
                   history_paused: sessionStorage.getItem("paused") === "yes",
                   selected_model: installedModel ? model.id : "",
                   post_process_enabled: installedModel && mode !== "plain",
@@ -129,7 +131,7 @@ async function mockDesktop(
                               ? "shift+ctrl+space"
                               : mode === "smart" || mode === "both"
                                 ? os === "macos"
-                                  ? "option+command"
+                                  ? "command"
                                   : "ctrl+alt+space"
                                 : "",
                     },
@@ -443,6 +445,26 @@ test("returning setup shows a recovery-specific heading", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Continue", exact: true }),
   ).toBeDisabled();
+});
+
+test("Mac setup reviews shortcuts and explains local history before dictation", async ({
+  page,
+}) => {
+  await mockDesktop(page, false, "macos", false, true, true);
+  await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+  await page.setViewportSize({ width: 720, height: 600 });
+  await page.goto("/");
+  await expect(page.locator(".setup-summary kbd")).toHaveText([
+    "Option",
+    "Command",
+  ]);
+  const notice = page.getByText(/audio and transcripts on this Mac/i);
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toContainText("History → Save new dictation");
+  await page.evaluate(() => sessionStorage.setItem("paused", "yes"));
+  await page.reload();
+  await expect(page.getByText("History off", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });
 
 test("setup resumes with a ready model and opens Dictate after the review", async ({
@@ -958,9 +980,16 @@ test("Mac Voice score shows Light before Smart and the bound modifiers", async (
   await expect(rows.first()).toContainText("Light");
   await expect(rows.first().locator("kbd")).toHaveText("Option");
   await expect(rows.last()).toContainText("Smart");
-  await expect(rows.last().locator("kbd")).toHaveText("Option + Command");
+  await expect(rows.last().locator("kbd")).toHaveText("Command");
   await expect(page.locator(".voice-wave")).toBeVisible();
   await expect(rows.last()).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "Save new dictation" }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("spinbutton", { name: "Entries to keep" }),
+  ).toHaveValue("50");
 });
 
 test("Voice score follows live levels and reports cancellation and failure", async ({
