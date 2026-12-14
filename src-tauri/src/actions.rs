@@ -282,6 +282,45 @@ fn question_without_false_start(words: &[String]) -> &[String] {
     words
 }
 
+// Speech recognition can omit the final question mark. Protect common
+// interrogative openings even when the model supplies the punctuation.
+fn interrogative_opening(words: &[String]) -> bool {
+    words.first().is_some_and(|first| {
+        let lower = first.split(['\'', '’']).next().unwrap_or_default();
+        matches!(
+            lower,
+            "who"
+                | "whom"
+                | "whose"
+                | "what"
+                | "which"
+                | "where"
+                | "when"
+                | "why"
+                | "how"
+                | "can"
+                | "could"
+                | "would"
+                | "should"
+                | "will"
+                | "shall"
+                | "may"
+                | "might"
+                | "do"
+                | "does"
+                | "did"
+                | "is"
+                | "are"
+                | "am"
+                | "was"
+                | "were"
+                | "have"
+                | "has"
+                | "had"
+        )
+    })
+}
+
 async fn post_process_transcription(
     settings: &AppSettings,
     transcription: &str,
@@ -668,13 +707,12 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     {
         return PostProcessOutcome::Failed;
     }
-    if ends_as_question(transcription) {
-        let original = question_words(transcription);
-        if !ends_as_question(&text)
-            || question_without_false_start(&original) != question_words(&text)
-        {
-            return PostProcessOutcome::Failed;
-        }
+    let original = question_words(transcription);
+    let wording = question_without_false_start(&original);
+    if (ends_as_question(transcription) || interrogative_opening(wording))
+        && (!ends_as_question(&text) || wording != question_words(&text))
+    {
+        return PostProcessOutcome::Failed;
     }
     PostProcessOutcome::Done(text)
 }
@@ -1585,6 +1623,25 @@ mod tests {
             super::validated_cleanup(transcript, "Can you explain Temporal?".into()),
             PostProcessOutcome::Done("Can you explain Temporal?".into())
         );
+    }
+
+    #[test]
+    fn unpunctuated_questions_reject_answers_but_allow_cleanup() {
+        for (spoken, clean) in [
+            ("Um can you explain Temporal", "Can you explain Temporal?"),
+            ("how how does Temporal work", "How does Temporal work?"),
+            ("Is Temporal running", "Is Temporal running?"),
+            ("what is Temporal", "What is Temporal?"),
+        ] {
+            assert_eq!(
+                super::validated_cleanup(spoken, "Temporal runs workflows.".into()),
+                PostProcessOutcome::Failed
+            );
+            assert_eq!(
+                super::validated_cleanup(spoken, clean.into()),
+                PostProcessOutcome::Done(clean.into())
+            );
+        }
     }
 
     #[test]
