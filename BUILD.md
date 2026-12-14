@@ -58,3 +58,7 @@ The browser suite uses a simulated desktop bridge. For native changes, follow th
 ## Secure Input
 
 If shortcuts stop responding, leave the password field or finish the secure prompt. Retry in a normal text field. If the warning persists, quit and reopen the app holding Secure Input.
+
+## Linux shortcuts and paste
+
+Linux is outside the supported Mac beta. If you are testing a source build, check that the desktop has not already assigned your shortcut. On Wayland, use your desktop’s global shortcut settings to run `heman-whisper --toggle-transcription`. If automatic paste fails, use **Copy Last Transcript** in the tray menu and paste manually.

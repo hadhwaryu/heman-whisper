@@ -44,3 +44,16 @@ test("the app bundle excludes retired hand icons", () => {
     ...new Bun.Glob("src-tauri/resources/handy*.png").scanSync(),
   ]).toEqual([]);
 });
+
+test("packaging and onboarding direct users to this project", () => {
+  for (const path of [
+    "flake.nix",
+    "nix/module.nix",
+    "nix/hm-module.nix",
+    "src/components/onboarding/LinuxGuide.tsx",
+  ]) {
+    const source = readFileSync(path, "utf8");
+    expect(source).not.toMatch(/Handy|handy\.computer/);
+    expect(source).toMatch(/Heman Whisper|hadhwaryu\/heman-whisper/);
+  }
+});
