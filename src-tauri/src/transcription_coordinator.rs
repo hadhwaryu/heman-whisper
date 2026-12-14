@@ -621,6 +621,17 @@ impl CoordinatorState {
         if !matches!(&self.stage, Stage::Recording(id) if id == "transcribe") {
             return false;
         }
+        // During release grace the coordinator still says Recording. Only a
+        // tap shorter than the threshold will keep this take open.
+        if let (Some(release), Some(hold)) = (&self.pending_release, &self.hold) {
+            if release
+                .released_at
+                .saturating_duration_since(hold.pressed_at)
+                >= release.hold_threshold
+            {
+                return false;
+            }
+        }
         self.hold
             .as_mut()
             .is_some_and(|hold| !std::mem::replace(&mut hold.upgraded, true))
@@ -1365,6 +1376,33 @@ mod tests {
             state.on_input(toggle_input(false), now + Duration::from_millis(150)),
             Some(Effect::Stop { binding_id, .. }) if binding_id == OTHER_BINDING
         ));
+    }
+
+    #[test]
+    fn shift_during_release_grace_only_upgrades_a_tap_that_will_lock() {
+        use ShortcutActivation::{HoldOrToggle, PushToTalk};
+        for (mode, duration, locks) in [
+            (PushToTalk, 400, false),
+            (PushToTalk, 20, false),
+            (HoldOrToggle, 300, false),
+            (HoldOrToggle, 400, false),
+            (HoldOrToggle, 299, true),
+        ] {
+            let at = Instant::now();
+            let mut state = CoordinatorState::new();
+            state.on_input(input(mode, true), at);
+            state.on_input(input(mode, false), at + ms(duration));
+            assert!(state.grace_deadline().is_some());
+            assert_eq!(state.upgrade(), locks, "{mode:?} {duration}");
+            let stop = if locks {
+                assert!(state.on_grace_expired().is_none());
+                assert!(state.is_recording_locked());
+                state.on_input(input(mode, true), at + ms(600))
+            } else {
+                state.on_grace_expired()
+            };
+            assert!(matches!(stop, Some(Effect::Stop { upgraded, .. }) if upgraded == locks));
+        }
     }
 
     #[test]
