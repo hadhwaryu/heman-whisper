@@ -4,12 +4,12 @@ const next = document.querySelector("button");
 const samples = [
   [raw.textContent, cleaned.textContent],
   [
-    "can we move the review to Friday at three",
-    "Can we move the review to Friday at three?",
+    "can you can you move lunch to Friday not Thursday",
+    "Can you move lunch to Friday, not Thursday?",
   ],
   [
-    "I uh I haven’t sent the notes to Maya yet",
-    "I haven’t sent the notes to Maya yet.",
+    "I uh I haven’t sent the photos to Maya yet",
+    "I haven’t sent the photos to Maya yet.",
   ],
 ];
 let index = 0;
