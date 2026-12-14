@@ -9,7 +9,7 @@
 //! coalesced into it, so bursts of state changes never queue up native work.
 //!
 //! Why: native tray updates are the lever we control for the macOS tray
-//! disappearance bug (tauri-apps/tauri#12060, Handy #1948). Before this, every
+//! disappearance bug (tauri-apps/tauri#12060, upstream #1948). Before this, every
 //! recording cycle rebuilt the full menu 3-6 times from several threads, and
 //! concurrent rebuilds could interleave and leave a stale menu behind.
 //!
@@ -218,7 +218,7 @@ pub fn get_icon_path(theme: AppTheme, state: TrayIconState, badge: bool) -> &'st
         return match theme {
             AppTheme::Dark => "resources/tray_idle_warning.png",
             AppTheme::Light => "resources/tray_idle_warning_dark.png",
-            AppTheme::Colored => "resources/handy_warning.png",
+            AppTheme::Colored => "resources/tray_idle_warning.png",
         };
     }
     match (theme, state) {
@@ -230,8 +230,8 @@ pub fn get_icon_path(theme: AppTheme, state: TrayIconState, badge: bool) -> &'st
         (AppTheme::Light, TrayIconState::Idle) => "resources/tray_idle_dark.png",
         (AppTheme::Light, TrayIconState::Recording) => "resources/tray_recording_dark.png",
         (AppTheme::Light, TrayIconState::Transcribing) => "resources/tray_transcribing_dark.png",
-        // Colored theme uses pink icons (for Linux)
-        (AppTheme::Colored, TrayIconState::Idle) => "resources/handy.png",
+        // Linux uses the waveform at idle and colored busy icons
+        (AppTheme::Colored, TrayIconState::Idle) => "resources/tray_idle.png",
         (AppTheme::Colored, TrayIconState::Recording) => "resources/recording.png",
         (AppTheme::Colored, TrayIconState::Transcribing) => "resources/transcribing.png",
     }
@@ -616,9 +616,9 @@ pub fn tray_tooltip() -> String {
 
 fn version_label() -> String {
     if cfg!(debug_assertions) {
-        format!("Handy v{} (Dev)", env!("CARGO_PKG_VERSION"))
+        format!("Heman Whisper v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
-        format!("Handy v{}", env!("CARGO_PKG_VERSION"))
+        format!("Heman Whisper v{}", env!("CARGO_PKG_VERSION"))
     }
 }
 
@@ -795,7 +795,7 @@ fn last_transcript_text(entry: &HistoryEntry) -> &str {
         .unwrap_or(&entry.transcription_text)
 }
 
-/// Whether Handy shows a tray (menu bar) icon: the setting is on and `--no-tray`
+/// Whether Heman Whisper shows a tray (menu bar) icon: the setting is on and `--no-tray`
 /// wasn't passed. See AGENTS.md "Window and tray behavior".
 pub fn tray_enabled(settings: &settings::AppSettings, cli: &crate::cli::CliArgs) -> bool {
     settings.show_tray_icon && !cli.no_tray
@@ -831,7 +831,7 @@ pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
 /// Recovery for the macOS tray-disappearance bug (#1948, tauri-apps/tauri#12060):
 /// the `NSStatusItem` can silently vanish with no error surfaced to the app.
 /// Hiding and re-showing the tray recreates it with its current icon, menu and
-/// tooltip. Called when the user "relaunches" Handy while it is already running
+/// tooltip. Called when the user "relaunches" Heman Whisper while it is already running
 /// (`RunEvent::Reopen` for Spotlight/Finder/Dock, the single-instance callback
 /// for a second process) — the natural "where did my icon go?" moment — so a
 /// relaunch brings the icon back without a full quit.
@@ -939,6 +939,14 @@ mod tests {
     use crate::managers::history::HistoryEntry;
     use crate::managers::model::{ModelInfo, ModelSource};
     use crate::settings::{get_default_settings, AppSettings};
+
+    #[test]
+    fn menu_and_tooltip_use_the_product_name() {
+        let suffix = if cfg!(debug_assertions) { " (Dev)" } else { "" };
+        let expected = format!("Heman Whisper v{}{suffix}", env!("CARGO_PKG_VERSION"));
+        assert_eq!(super::version_label(), expected);
+        assert_eq!(super::tray_tooltip(), expected);
+    }
 
     fn codes(list: &str) -> Vec<String> {
         list.split_whitespace().map(String::from).collect()

@@ -150,7 +150,7 @@ fn show_main_window(app: &AppHandle) {
 /// the supported direction.
 ///
 /// Only a hidden start into the menu bar drops the Dock icon; with the tray off
-/// Handy lives in the Dock. Headless one-shot runs are left alone.
+/// Heman Whisper lives in the Dock. Headless one-shot runs are left alone.
 #[cfg(target_os = "macos")]
 fn apply_startup_activation_policy(app: &mut tauri::App, headless_mode: bool) {
     if headless_mode {
@@ -882,11 +882,11 @@ pub fn run(cli_args: CliArgs) {
                     Target::new(if let Some(data_dir) = portable::data_dir() {
                         TargetKind::Folder {
                             path: data_dir.join("logs"),
-                            file_name: Some("handy".into()),
+                            file_name: Some("heman-whisper".into()),
                         }
                     } else {
                         TargetKind::LogDir {
-                            file_name: Some("handy".into()),
+                            file_name: Some("heman-whisper".into()),
                         }
                     })
                     .filter(|metadata| {
@@ -971,7 +971,7 @@ pub fn run(cli_args: CliArgs) {
             );
             #[cfg(target_os = "linux")]
             log::info!(
-                "Gamescope WSI layer policy: DISABLE_GAMESCOPE_WSI={:?} (set by Handy: {})",
+                "Gamescope WSI layer policy: DISABLE_GAMESCOPE_WSI={:?} (set by Heman Whisper: {})",
                 std::env::var_os("DISABLE_GAMESCOPE_WSI"),
                 utils::gamescope_wsi_disabled_by_handy(),
             );

@@ -71,7 +71,7 @@ fn native_windows_machine() -> Option<u16> {
 
     type IsWow64Process2 = unsafe extern "system" fn(HANDLE, *mut u16, *mut u16) -> BOOL;
 
-    // Resolve IsWow64Process2 dynamically so merely starting Handy never raises
+    // Resolve IsWow64Process2 dynamically so merely starting Heman Whisper never raises
     // the minimum Windows version. Windows-on-ARM versions provide this API,
     // while a missing symbol or failed query safely preserves the x64 behavior.
     unsafe {
@@ -98,13 +98,13 @@ fn native_windows_machine() -> Option<u16> {
 enum ForegroundIntegrity {
     Level(u32),
     /// Windows refused the query. It does that for a process that is elevated
-    /// under another account, which Handy can't send input to either.
+    /// under another account, which Heman Whisper can't send input to either.
     Denied,
     /// No focused window, or the query failed for another reason.
     Unknown,
 }
 
-/// Fail-open: when either level is unknown, Handy pastes as usual.
+/// Fail-open: when either level is unknown, Heman Whisper pastes as usual.
 #[cfg(any(test, target_os = "windows"))]
 fn integrity_blocks_input(foreground: ForegroundIntegrity, ours: Option<u32>) -> bool {
     match foreground {
@@ -114,7 +114,7 @@ fn integrity_blocks_input(foreground: ForegroundIntegrity, ours: Option<u32>) ->
     }
 }
 
-/// Whether the focused window drops the keystrokes Handy sends it.
+/// Whether the focused window drops the keystrokes Heman Whisper sends it.
 ///
 /// Windows blocks input sent to a process at a higher integrity level, such as
 /// an app started with "Run as administrator", and `SendInput` isn't documented
@@ -128,7 +128,7 @@ pub fn foreground_window_is_elevated() -> bool {
         // needs no closing.
         let ours = unsafe { process_integrity_level(GetCurrentProcess()) }.ok();
         let foreground = foreground_integrity();
-        log::debug!("Integrity levels: foreground {foreground:?}, Handy {ours:?}");
+        log::debug!("Integrity levels: foreground {foreground:?}, Heman Whisper {ours:?}");
         integrity_blocks_input(foreground, ours)
     }
 
@@ -316,7 +316,7 @@ fn should_disable_gamescope_wsi(existing: Option<&std::ffi::OsStr>) -> bool {
 }
 
 /// Disable the Gamescope WSI layer, which aborts during Vulkan device creation
-/// on SteamOS (#2264). Handy only uses Vulkan for compute, so it isn't needed.
+/// on SteamOS (#2264). Heman Whisper only uses Vulkan for compute, so it isn't needed.
 #[cfg(target_os = "linux")]
 pub fn disable_gamescope_wsi_layer() {
     let existing = std::env::var_os("DISABLE_GAMESCOPE_WSI");
@@ -343,10 +343,10 @@ fn requested_gdk_backend(value: Option<&str>) -> Option<&str> {
 ///
 /// The AppImage's `apprun-hooks/linuxdeploy-plugin-gtk.sh` unconditionally
 /// runs `export GDK_BACKEND=x11` (a workaround for tauri-apps/tauri#8541) after
-/// the user's environment, so `GDK_BACKEND=wayland ./Handy.AppImage` never
-/// reaches Handy. The hook cannot overwrite a variable it does not know about,
-/// so `HANDY_GDK_BACKEND=wayland ./Handy.AppImage` is the opt-in to native
-/// Wayland (cjpais/Handy#1729, #2034). Must run before GTK initializes.
+/// the user's environment, so `GDK_BACKEND=wayland ./app.AppImage` never
+/// reaches Heman Whisper. The hook cannot overwrite a variable it does not know about,
+/// so `HANDY_GDK_BACKEND=wayland ./app.AppImage` is the opt-in to native
+/// Wayland (upstream #1729, #2034). Must run before GTK initializes.
 #[cfg(target_os = "linux")]
 pub fn apply_handy_gdk_backend() {
     let requested = std::env::var("HANDY_GDK_BACKEND").ok();
@@ -367,7 +367,7 @@ mod tests {
 
         assert!(integrity_blocks_input(Level(HIGH), Some(MEDIUM)));
         assert!(!integrity_blocks_input(Level(MEDIUM), Some(MEDIUM)));
-        // Handy itself running as administrator can paste anywhere.
+        // Heman Whisper itself running as administrator can paste anywhere.
         assert!(!integrity_blocks_input(Level(HIGH), Some(HIGH)));
         assert!(!integrity_blocks_input(Level(MEDIUM), Some(HIGH)));
         assert!(integrity_blocks_input(Denied, Some(MEDIUM)));

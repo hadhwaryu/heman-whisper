@@ -1149,7 +1149,7 @@ impl ShortcutAction for TranscribeAction {
                 } else {
                     // Persist WAV only when history retention is enabled.
                     let sample_count = samples.len();
-                    let file_name = format!("handy-{}.wav", chrono::Utc::now().timestamp());
+                    let file_name = format!("heman-whisper-{}.wav", chrono::Utc::now().timestamp());
                     let wav_handle = get_settings(&ah).retains_recordings().then(|| {
                         let wav_path = hm.recordings_dir().join(&file_name);
                         let samples = samples.clone();
