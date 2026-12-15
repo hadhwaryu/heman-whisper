@@ -107,6 +107,7 @@ const RecordingOverlay: React.FC = () => {
   const editor = useLiveEditor();
   const [smart, setSmart] = useState(false);
   const [phase, setPhase] = useState<StreamPhase>("listening");
+  const [gesture, setGesture] = useState<"holding" | "handsFree" | null>(null);
   const [workKind, setWorkKind] = useState<StreamWorkKind>("transcribing");
   // Bumped on each new streaming session so the Live card remounts fresh (replays
   // the pop-in, and never animates in from the previous panel's open size).
@@ -140,6 +141,20 @@ const RecordingOverlay: React.FC = () => {
         clearTimeout(fadeTimerRef.current);
         setNotice(event.payload);
       });
+
+      // Native presentation can arrive after the shortcut events. Only the
+      // coordinator knows whether a release locked this take or finished it.
+      const unlistenGesture = await events.recordingStateEvent.listen(
+        ({ payload: { phase } }) => {
+          setGesture(
+            phase === "started"
+              ? "holding"
+              : phase === "locked"
+                ? "handsFree"
+                : null,
+          );
+        },
+      );
 
       const unlistenShow = await listen<OverlayPresentation>(
         "show-overlay",
@@ -271,6 +286,7 @@ const RecordingOverlay: React.FC = () => {
 
       return () => {
         unlistenNotice();
+        unlistenGesture();
         unlistenShow();
         unlistenUpgrade();
         unlistenHide();
@@ -404,7 +420,16 @@ const RecordingOverlay: React.FC = () => {
             : t(smart ? "workspace:overlaySmart" : "workspace:overlayLight")}
         </span>{" "}
         {captureReady && (
-          <span className="sready">{t("workspace:overlayListening")}</span>
+          <span className="sready">
+            {t("workspace:overlayListening")}
+            {gesture && (
+              <span className="sgesture">
+                {gesture === "holding"
+                  ? t("workspace:overlayHolding")
+                  : t("workspace:overlayHandsFree")}
+              </span>
+            )}
+          </span>
         )}
       </span>
       {waveform}

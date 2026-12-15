@@ -170,7 +170,7 @@ export function ShortcutSettings() {
           descriptionMode="inline"
           grouped
         />
-        <ShortcutActivationSetting descriptionMode="tooltip" grouped={true} />
+        <ShortcutActivationSetting descriptionMode="inline" grouped={true} />
         {/* Cancel shortcut remains hidden on Linux because of dynamic shortcut instability. */}
         {os !== "linux" && <ShortcutInput shortcutId="cancel" grouped={true} />}
       </SettingsGroup>

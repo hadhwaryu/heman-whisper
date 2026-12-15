@@ -222,3 +222,52 @@ for (const state of ["recording", "streaming"]) {
     await start();
   });
 }
+
+for (const state of ["recording", "streaming"]) {
+  test(`${state} shows held and hands-free gestures across cleanup switches`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({
+      width: state === "recording" ? 266 : 400,
+      height: 120,
+    });
+    await openOverlay(page);
+    const phase = (phase: string) =>
+      emit(page, "recording-state-event", { phase });
+    const show = () =>
+      emit(page, "show-overlay", { state, withAi: false, position: "top" });
+    await phase("started");
+    await show();
+    await emit(page, "recording-ready");
+    const status = page.getByRole("status");
+    await expect(status).toContainText("Holding");
+    await phase("locked");
+    await emit(page, "upgrade-cleanup", true);
+    await expect(status).toContainText("Hands-free");
+    await expect(status).toContainText("SMART");
+    await expect(status).toContainText("Listening");
+    expect(
+      await status.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true);
+    await phase("cancelled");
+    await emit(page, "hide-overlay");
+    await show();
+    await phase("started");
+    await emit(page, "recording-ready");
+    await expect(status).toContainText("Holding");
+    await phase("stopped");
+    await expect(status).not.toContainText("Holding");
+    // Toggle or a fast tap can lock before the native window is shown.
+    await phase("started");
+    await phase("locked");
+    await show();
+    await emit(page, "recording-ready");
+    await expect(status).toContainText("Hands-free");
+    await phase("cancelled");
+    await expect(status).not.toContainText("Hands-free");
+  });
+}
