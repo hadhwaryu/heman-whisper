@@ -72,6 +72,8 @@ The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Option**
 
 ## Recording controls
 
+On Mac, tap **Control** for Light or **Option** for Smart. Once the badge shows **Listening**, press **Return** or **keypad Enter** when you finish speaking to stop and paste once. If a previous dictation is still processing, wait for the new recording to become active first. You can still tap the active shortcut again. With the default settings, the text stays in the field for review. This shortcut uses the native keyboard handler.
+
 Look for the green **LIGHT** or purple **SMART** badge. The app requests audio as soon as you press the key. **Listening** confirms that samples are arriving. A microphone waking from idle can still take a moment. After you finish, **Cleaning up…** means Light is applying its rules. **Refining…** means Smart is working on the Light draft.
 
 <details>
