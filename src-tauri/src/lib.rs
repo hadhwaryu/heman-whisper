@@ -825,6 +825,7 @@ pub fn run(cli_args: CliArgs) {
             commands::history::transcribe_file,
             commands::history::set_history_capture,
             commands::history::set_recording_limit,
+            dictation_session::current_draft,
             dictation_session::recover_draft,
             overlay_preferences,
             commands::history::update_history_limit,

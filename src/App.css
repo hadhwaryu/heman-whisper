@@ -1014,8 +1014,17 @@ body {
   box-shadow: 0 4px 20px #0002;
   font-size: 13px;
 }
-.draft-recovery span {
+.draft-content {
   flex: 1;
+  min-width: 0;
+}
+.draft-content p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 35vh;
+  overflow: auto;
+  user-select: text;
 }
 .draft-recovery button {
   text-decoration: underline;

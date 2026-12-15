@@ -1121,3 +1121,93 @@ for (const control of ["limit", "retention"]) {
     await expect(retention).toBeVisible();
   });
 }
+
+test("draft snapshot survives late mount and expires without a clear event", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => {
+    sessionStorage.setItem("grant", "yes");
+    const api = (window as any).__TAURI_INTERNALS__;
+    const invoke = api.invoke;
+    const until = Date.now() + 5000;
+    api.invoke = (cmd: string, args: unknown) =>
+      cmd === "current_draft"
+        ? Promise.resolve([
+            7,
+            "unconfirmed",
+            "Synthetic recovery",
+            Math.max(0, until - Date.now()),
+          ])
+        : invoke(cmd, args);
+  });
+  await page.goto("/");
+  const preview = page.getByText("Synthetic recovery", { exact: true });
+  await expect(preview).toBeVisible({ timeout: 3000 });
+  await expect(preview).toHaveCount(0, { timeout: 6000 });
+});
+
+test("draft snapshot ignores stale responses and clears on cancellation", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => {
+    sessionStorage.setItem("grant", "yes");
+    const api = (window as any).__TAURI_INTERNALS__;
+    const invoke = api.invoke;
+    let resolveOld: (value: unknown) => void;
+    let current: unknown = new Promise((resolve) => {
+      resolveOld = resolve;
+    });
+    api.invoke = (cmd: string, args: unknown) =>
+      cmd === "current_draft" ? Promise.resolve(current) : invoke(cmd, args);
+    Object.assign(window, {
+      updateTestDraft: (value: unknown) => {
+        current = value;
+        window.dispatchEvent(new Event("focus"));
+        resolveOld([1, "unconfirmed", "Obsolete text", 60000]);
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("group", { name: "Dictation shortcuts" }),
+  ).toBeVisible();
+  await page.evaluate(() =>
+    (window as any).updateTestDraft([2, "unconfirmed", "Current text", 30000]),
+  );
+  await expect(page.getByText("Current text", { exact: true })).toBeVisible();
+  await expect(page.getByText("Obsolete text", { exact: true })).toHaveCount(0);
+  await page.evaluate(() => (window as any).updateTestDraft(null));
+  await expect(page.locator(".draft-recovery")).toHaveCount(0);
+});
+
+test("draft snapshot never prompts after successful dispatch, including remount", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => {
+    sessionStorage.setItem("grant", "yes");
+    const api = (window as any).__TAURI_INTERNALS__;
+    const invoke = api.invoke;
+    api.invoke = (cmd: string, args: unknown) => {
+      if (cmd !== "current_draft") return invoke(cmd, args);
+      document.body.dataset.snapshot = "dispatched";
+      return Promise.resolve([3, "dispatched", null, 60000]);
+    };
+  });
+  await page.goto("/");
+  for (const remount of [false, true]) {
+    if (remount) await page.reload();
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-snapshot",
+      "dispatched",
+    );
+    await expect(
+      page.getByRole("group", { name: "Dictation shortcuts" }),
+    ).toBeVisible();
+    await expect(page.locator(".draft-recovery")).toHaveCount(0, {
+      timeout: 1000,
+    });
+  }
+});

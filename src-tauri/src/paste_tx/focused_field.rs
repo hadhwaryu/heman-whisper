@@ -116,10 +116,11 @@ fn equals_string(value: &OwnedCf, text: &str) -> bool {
     })
 }
 
+const CODEX: &str = "com.openai.codex";
 const CHROME: &str = "com.google.Chrome";
 
 fn should_prepare(bundle: &str, trusted: bool) -> bool {
-    trusted && bundle == CHROME
+    trusted && matches!(bundle, CHROME | CODEX)
 }
 
 // Chrome may be registered with NSWorkspace before its AX server is ready.
@@ -177,7 +178,7 @@ fn prepare_chrome(app: &NSRunningApplication) {
                     }
                     if CFEqual(value.0, kCFBooleanFalse.cast()) != 0 {
                         AXUIElementSetAttributeValue(owner.0, key.0.cast(), kCFBooleanTrue.cast());
-                        log::debug!("Requested Chrome accessibility tree");
+                        log::debug!("Requested Chromium accessibility tree");
                     }
                 }
                 false
@@ -222,12 +223,14 @@ pub(crate) fn prepare_chrome_accessibility() {
             }
         }
     });
-    for app in NSRunningApplication::runningApplicationsWithBundleIdentifier(
-        &objc2_foundation::NSString::from_str(CHROME),
-    )
-    .iter()
-    {
-        prepare_chrome(&app);
+    for bundle in [CHROME, CODEX] {
+        for app in NSRunningApplication::runningApplicationsWithBundleIdentifier(
+            &objc2_foundation::NSString::from_str(bundle),
+        )
+        .iter()
+        {
+            prepare_chrome(&app);
+        }
     }
 }
 
@@ -236,6 +239,7 @@ pub(crate) struct FocusedField {
     window: Option<OwnedCf>,
     session: u64,
     recovering: bool,
+    codex: bool,
     pid: i32,
     guard: PasteGuard,
 }
@@ -337,6 +341,7 @@ impl FocusedField {
                     .filter(|window| unsafe { CFGetTypeID(window.0) == AXUIElementGetTypeID() }),
                 session: crate::actions::recording_session(),
                 recovering: false,
+                codex: bundle.to_string() == CODEX,
                 element,
                 pid,
                 guard: guard.clone(),
@@ -364,7 +369,7 @@ impl FocusedField {
         }
         match (&self.window, &current.window) {
             (Some(a), Some(b)) if unsafe { CFEqual(a.0, b.0) } != 0 => {}
-            (None, None) if !self.recovering => {}
+            (None, None) if !self.recovering && !self.codex && !current.codex => {}
             _ => return Err("Cannot verify the original dictation window"),
         }
         if self.recovering && self.session != current.session {
@@ -457,6 +462,9 @@ mod chrome_tests {
         assert!(!should_prepare("com.google.Chrome.helper", true));
         assert!(!should_prepare("com.apple.TextEdit", true));
         assert!(should_prepare("com.google.Chrome", true));
+        assert!(should_prepare("com.openai.codex", true));
+        assert!(!should_prepare("com.openai.codex", false));
+        assert!(!should_prepare("com.openai.codex.helper", true));
     }
 
     #[test]
@@ -501,6 +509,7 @@ fn recovery_requires_the_original_app_window_field_and_session() {
         element: cf_string(element).unwrap(),
         session,
         recovering: true,
+        codex: true,
         guard: PasteGuard::new(Default::default()),
     };
     let target = snapshot(11, Some("window"), "field", 1);
@@ -516,6 +525,17 @@ fn recovery_requires_the_original_app_window_field_and_session() {
     ] {
         assert!(target.verify_destination(&changed).is_err());
     }
-    let unknown = snapshot(11, None, "field", 1);
+    let mut unknown = snapshot(11, None, "field", 1);
     assert!(unknown.verify_destination(&unknown).is_err());
+    unknown.recovering = false;
+    let mut initial = target;
+    initial.recovering = false;
+    assert!(initial.verify_destination(&initial).is_ok());
+    assert!(initial
+        .verify_destination(&snapshot(11, Some("other"), "field", 1))
+        .is_err());
+    assert!(
+        unknown.verify_destination(&unknown).is_err(),
+        "Codex needs a window even on initial dispatch"
+    );
 }
