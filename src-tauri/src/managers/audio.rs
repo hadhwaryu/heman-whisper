@@ -1343,6 +1343,11 @@ impl AudioRecordingManager {
     }
 
     #[cfg(target_os = "macos")]
+    pub fn queue_active(&self, at: Instant) -> bool {
+        self.state.lock().unwrap().claims(Some(at))
+    }
+
+    #[cfg(target_os = "macos")]
     pub fn abandon_queue(&self, at: Instant) {
         let mut state = self.state.lock().unwrap();
         if matches!(*state, RecordingState::Queued(start) if start == at) {

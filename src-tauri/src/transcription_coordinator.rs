@@ -764,6 +764,17 @@ pub fn is_transcribe_binding(id: &str) -> bool {
     )
 }
 
+#[cfg(target_os = "macos")]
+fn guard_queue_focus<T>(
+    arm: impl FnOnce(),
+    capture: impl FnOnce() -> T,
+    still_active: impl FnOnce() -> bool,
+) -> Option<T> {
+    arm();
+    let target = capture();
+    still_active().then_some(target)
+}
+
 impl TranscriptionCoordinator {
     pub fn new(app: AppHandle) -> Self {
         let (tx, rx) = mpsc::channel();
@@ -861,16 +872,27 @@ impl TranscriptionCoordinator {
                                 if !crate::secure_input::is_enabled_now()
                                     && recorder.confirm_queue(now)
                                 {
-                                    let target =
-                                        crate::paste_tx::focused_field::FocusedField::capture(
-                                            recorder.paste_guard(),
-                                        );
-                                    queued = Some((now, target));
-                                    crate::shortcut::register_cancel_shortcut(&app);
-                                    crate::tray::set_tray_state(
-                                        &app,
-                                        crate::tray::TrayIconState::Recording,
+                                    // AX can block. Arm Escape first and discard the
+                                    // result if cancellation or timeout won the race.
+                                    let target = guard_queue_focus(
+                                        || crate::shortcut::register_cancel_shortcut(&app),
+                                        || {
+                                            crate::paste_tx::focused_field::FocusedField::capture(
+                                                recorder.paste_guard(),
+                                            )
+                                        },
+                                        || recorder.queue_active(now),
                                     );
+                                    if let Some(target) = target {
+                                        queued = Some((now, target));
+                                        crate::tray::set_tray_state(
+                                            &app,
+                                            crate::tray::TrayIconState::Recording,
+                                        );
+                                    } else {
+                                        state.pending_press = None;
+                                        crate::shortcut::unregister_cancel_shortcut(&app);
+                                    }
                                 } else {
                                     state.pending_press = None;
                                     recorder.discard_provisional(now);
@@ -1642,6 +1664,23 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "macos")]
+    fn escape_during_focus_capture_does_not_restore_queued_audio() {
+        let armed = std::cell::Cell::new(false);
+        let active = std::cell::Cell::new(true);
+        let result = guard_queue_focus(
+            || armed.set(true),
+            || {
+                assert!(armed.get());
+                active.set(false);
+                1
+            },
+            || active.get(),
+        );
+        assert!(result.is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn queued_escape_cancels_before_previous_paste_finishes() {
         use crate::managers::audio::RecordingState;
         let mut state = CoordinatorState::new();
