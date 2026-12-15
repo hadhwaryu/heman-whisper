@@ -396,36 +396,70 @@ fn interrogative_opening(words: &[String]) -> bool {
         let lower = first.split(['\'', '’']).next().unwrap_or_default();
         matches!(
             lower,
-            "who"
-                | "whom"
-                | "whose"
-                | "what"
-                | "which"
-                | "where"
-                | "when"
-                | "why"
-                | "how"
-                | "can"
-                | "could"
-                | "would"
-                | "should"
-                | "will"
-                | "shall"
-                | "may"
-                | "might"
-                | "do"
-                | "does"
-                | "did"
-                | "is"
-                | "are"
-                | "am"
-                | "was"
-                | "were"
-                | "have"
-                | "has"
-                | "had"
-        )
+            "who" | "whom" | "whose" | "what" | "which" | "where" | "when" | "why" | "how"
+        ) || auxiliary(lower)
     })
+}
+
+fn auxiliary(word: &str) -> bool {
+    matches!(
+        word,
+        "can"
+            | "could"
+            | "would"
+            | "should"
+            | "will"
+            | "shall"
+            | "may"
+            | "might"
+            | "do"
+            | "does"
+            | "did"
+            | "is"
+            | "are"
+            | "am"
+            | "was"
+            | "were"
+            | "have"
+            | "has"
+            | "had"
+    )
+}
+
+// Inferring punctuation needs stronger evidence than blocking a potential
+// answer. Prefer the original draft when the opening is ambiguous.
+fn inferred_question(words: &[String], sentence: &str) -> bool {
+    let [first, second, rest @ ..] = words else {
+        return false;
+    };
+    if rest.is_empty() {
+        return false;
+    }
+    if matches!(
+        first.as_str(),
+        "who" | "what" | "where" | "when" | "why" | "how" | "which" | "whom"
+    ) {
+        return auxiliary(second);
+    }
+    if !auxiliary(first) {
+        return false;
+    }
+    if matches!(
+        second.as_str(),
+        "i" | "you" | "he" | "she" | "we" | "they" | "it" | "there" | "this" | "that"
+    ) {
+        return true;
+    }
+    // Keep the original case for named subjects ("Is Maya running").
+    matches!(
+        first.as_str(),
+        "is" | "are" | "does" | "did" | "was" | "were"
+    ) && sentence
+        .split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .rev()
+        .nth(rest.len())
+        .is_some_and(|word| word.starts_with(char::is_uppercase))
 }
 
 async fn post_process_transcription(
@@ -858,7 +892,11 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     if internal_questions(transcription) != internal_questions(&text) {
         return PostProcessOutcome::Failed;
     }
-    let spoken_question = transcription
+    let explicit_statement = transcription
+        .trim_end()
+        .trim_end_matches(['"', '”', '’', '\'', ')', ']'])
+        .ends_with(['.', '!', '。', '！', '…', ';', ':']);
+    let spoken_question = !explicit_statement && transcription
         .rsplit(['.', '!', '?', '？', '؟', ':', ';', '—', '\n'])
         .find(|sentence| !sentence.trim().is_empty())
         .is_some_and(|sentence| {
@@ -887,7 +925,7 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
             ) {
                 start = question_without_false_start(&start[1..]);
             }
-            interrogative_opening(start)
+            inferred_question(start, sentence)
         });
     let edited = question_words(&text);
     if ends_as_question(transcription) || spoken_question {
@@ -2029,6 +2067,21 @@ mod tests {
     #[test]
     fn cleanup_does_not_turn_statements_into_questions() {
         for (spoken, edit) in [
+            (
+                "When the meeting ends, we will send the report.",
+                "When the meeting ends, we will send the report?",
+            ),
+            ("What we need is time.", "What we need is time?"),
+            ("Please do the deployment.", "Please do the deployment?"),
+            ("Will approved the release.", "Will approved the release?"),
+            ("What we need is time", "What we need is time?"),
+            ("Please do the deployment", "Please do the deployment?"),
+            (
+                "When the meeting ends we will send it",
+                "When the meeting ends we will send it?",
+            ),
+            ("Will approved the release", "Will approved the release?"),
+            ("Can you send it.", "Can you send it?"),
             ("The release is approved.", "The release is approved?"),
             ("Maya can ship today", "Maya can ship today?"),
             (

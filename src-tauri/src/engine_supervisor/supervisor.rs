@@ -195,6 +195,7 @@ enum Command {
         reply: Reply<Result<(), EngineError>>,
     },
     Feed {
+        pending: Arc<AtomicU64>,
         id: u64,
         pcm: Vec<f32>,
     },
@@ -464,6 +465,7 @@ impl EngineSupervisor {
         })
         .unwrap_or_else(|| Err(engine_stopped()))?;
         Ok(StreamHandle {
+            pending: Default::default(),
             id,
             epoch,
             closed,
@@ -517,6 +519,7 @@ impl Unloading {
 /// A live stream in the worker. Feeds are queued without waiting, in order
 /// with finalize. Dropping the handle without finalizing resets the stream.
 pub struct StreamHandle {
+    pending: Arc<AtomicU64>,
     id: u64,
     /// Cancel epoch when the stream started.
     epoch: u64,
@@ -528,7 +531,32 @@ pub struct StreamHandle {
 
 impl StreamHandle {
     pub fn feed(&self, pcm: Vec<f32>) {
-        let _ = self.commands.send(Command::Feed { id: self.id, pcm });
+        // Keep control commands available even if live decoding falls behind.
+        // A missing chunk makes the whole preview ineligible for final text.
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
+        if self
+            .pending
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < 256).then_some(n + 1)
+            })
+            .is_err()
+        {
+            self.closed.store(true, Ordering::Release);
+            return;
+        }
+        if self
+            .commands
+            .send(Command::Feed {
+                id: self.id,
+                pcm,
+                pending: self.pending.clone(),
+            })
+            .is_err()
+        {
+            self.closed.store(true, Ordering::Release);
+        }
     }
 
     /// Flush the stream and return its final text. `Ok(None)` if the stream
@@ -684,7 +712,10 @@ impl Owner {
                 } => {
                     let _ = reply.send(self.stream_begin(active, &run, &stream, fast_preview));
                 }
-                Command::Feed { id, pcm } => self.feed(id, &pcm),
+                Command::Feed { id, pcm, pending } => {
+                    self.feed(id, &pcm);
+                    pending.fetch_sub(1, Ordering::Release);
+                }
                 Command::Finalize {
                     id,
                     want_language,
@@ -1015,7 +1046,11 @@ impl Owner {
             .deadlines()
             .audio(pcm.len() + ms_to_samples(stream.pending_ms));
         let started = Instant::now();
-        match self.call_work(&Request::Feed, Some(pcm), deadline, epoch) {
+        let response = self.call_work(&Request::Feed, Some(pcm), deadline, epoch);
+        self.finish_feed(response, started);
+    }
+    fn finish_feed(&mut self, response: Result<Response, Failure>, started: Instant) {
+        match response {
             Ok(Response::Fed { update, text }) => {
                 let Some(stream) = self.stream.as_mut() else {
                     return;
@@ -1030,8 +1065,14 @@ impl Owner {
                     error!("Live transcription callback panicked");
                 }
             }
-            Ok(other) => warn!("Stream feed failed: {}", unexpected(&other)),
-            Err(Failure::Remote(message)) => warn!("Stream feed failed: {}", message),
+            Ok(other) => {
+                warn!("Stream feed failed: {}", unexpected(&other));
+                self.end_stream();
+            }
+            Err(Failure::Remote(message)) => {
+                warn!("Stream feed failed: {}", message);
+                self.end_stream();
+            }
             // Later feeds are skipped, and finalize reports the cancel.
             Err(Failure::Cancelled) => {}
             Err(failure) => {
@@ -1054,6 +1095,14 @@ impl Owner {
                 self.end_stream();
             }
             return Err(EngineError::Cancelled);
+        }
+        if self
+            .stream
+            .as_ref()
+            .is_some_and(|s| s.id == id && s.closed.load(Ordering::Acquire))
+        {
+            self.end_stream();
+            return Ok(None);
         }
         let Some(stream) = self.stream.take_if(|s| s.id == id) else {
             // Lost earlier (or replaced): fall back to batch.
@@ -2117,4 +2166,48 @@ mod tests {
         assert!(status.success());
         set_fault(None, false);
     }
+}
+
+#[test]
+fn supervisor_feed_stall_abandons_preview() {
+    let (commands, queue) = mpsc::channel();
+    let handle = StreamHandle {
+        pending: Default::default(),
+        id: 1,
+        epoch: 0,
+        closed: Default::default(),
+        commands,
+        finished: false,
+    };
+    for _ in 0..300 {
+        handle.feed(vec![0.; 480]);
+    }
+    assert!(handle.closed.load(Ordering::Acquire));
+    assert_eq!(queue.try_iter().count(), 256);
+}
+
+#[test]
+fn supervisor_feed_error_invalidates_partial_result() {
+    let mut owner = Owner {
+        shared: Default::default(),
+        worker: None,
+        spec: None,
+        unloads_done: 0,
+        gpu_backend_error: false,
+        stream: Some(ActiveStream {
+            id: 1,
+            epoch: 0,
+            closed: Default::default(),
+            on_progress: Box::new(|_| {}),
+            pending_ms: 0,
+        }),
+    };
+    owner.finish_feed(Err(Failure::Remote("failed".into())), Instant::now());
+    assert!(owner.stream.is_none());
+    assert!(matches!(owner.finalize(1, false, 0), Ok(None)));
+    owner.shared.cancel_epoch.store(1, Ordering::Release);
+    assert!(matches!(
+        owner.finalize(1, false, 0),
+        Err(EngineError::Cancelled)
+    ));
 }
