@@ -52,6 +52,7 @@ pub enum TranscriptionOutcome {
 /// Emitted when a dictation finishes (not on cancel); onboarding uses it to measure speed.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct TranscriptionCompleteEvent {
+    pub session: u64,
     pub outcome: TranscriptionOutcome,
     pub audio_seconds: f64,
     pub wait_seconds: f64,
@@ -59,11 +60,13 @@ pub struct TranscriptionCompleteEvent {
 
 fn emit_transcription_complete(
     app: &AppHandle,
+    session: u64,
     outcome: TranscriptionOutcome,
     sample_count: usize,
     stop_time: Instant,
 ) {
     let event = TranscriptionCompleteEvent {
+        session,
         outcome,
         audio_seconds: sample_count as f64
             / crate::audio_toolkit::constants::WHISPER_SAMPLE_RATE as f64,
@@ -85,33 +88,48 @@ fn empty_outcome(input_silent: bool, interrupted: bool) -> TranscriptionOutcome 
     }
 }
 
+/// Older takes can finish after a new recording has claimed the tray and overlay.
+fn finish_session_ui(app: &AppHandle, session: u64, notice: Option<Notice>) {
+    match (recording_session() == session, notice) {
+        (true, Some(notice)) => notices::raise(app, notice),
+        (true, None) => utils::hide_recording_overlay(app),
+        (false, Some(notice)) => notices::raise_without_overlay(app, notice),
+        (false, None) => {}
+    }
+    if recording_session() == session {
+        set_tray_state(app, TrayIconState::Idle);
+    }
+}
+
 /// Ends a dictation that has nothing to type. A microphone that sent only
 /// digital silence (muted, or the wrong default device) gets a notice, so it
 /// doesn't look like the model missed the speech (#1899).
 fn finish_without_text(
     app: &AppHandle,
+    session: u64,
     input_silent: bool,
     interrupted: bool,
     sample_count: usize,
     stop_time: Instant,
 ) {
-    if interrupted {
-        notices::raise(
-            app,
-            Notice::new(NoticeCode::CaptureInterrupted, NoticeSource::Dictation),
-        );
+    let notice = if interrupted {
+        Some(Notice::new(
+            NoticeCode::CaptureInterrupted,
+            NoticeSource::Dictation,
+        ))
     } else if input_silent {
         warn!("The microphone sent only digital silence; nothing was transcribed");
-        notices::raise(
-            app,
-            Notice::new(NoticeCode::MicrophoneSilent, NoticeSource::Dictation),
-        );
+        Some(Notice::new(
+            NoticeCode::MicrophoneSilent,
+            NoticeSource::Dictation,
+        ))
     } else {
-        utils::hide_recording_overlay(app);
-    }
-    set_tray_state(app, TrayIconState::Idle);
+        None
+    };
+    finish_session_ui(app, session, notice);
     emit_transcription_complete(
         app,
+        session,
         empty_outcome(input_silent, interrupted),
         sample_count,
         stop_time,
@@ -1471,8 +1489,7 @@ impl ShortcutAction for TranscribeAction {
                 if rm.was_cancelled_since(cancel_generation) {
                     debug!("Transcription operation cancelled after recording stop");
                     tm.cancel_stream();
-                    utils::hide_recording_overlay(&ah);
-                    set_tray_state(&ah, TrayIconState::Idle);
+                    finish_session_ui(&ah, session, None);
                     return;
                 }
 
@@ -1481,7 +1498,7 @@ impl ShortcutAction for TranscribeAction {
                     // Tear down any streaming worker so its channel doesn't leak
                     // and block the next start_stream.
                     tm.cancel_stream();
-                    finish_without_text(&ah, input_silent, interrupted, 0, stop_time);
+                    finish_without_text(&ah, session, input_silent, interrupted, 0, stop_time);
                 } else {
                     // Persist WAV only when history retention is enabled.
                     let sample_count = samples.len();
@@ -1508,8 +1525,7 @@ impl ShortcutAction for TranscribeAction {
                         .await
                     else {
                         debug!("Transcription operation cancelled before output handling");
-                        utils::hide_recording_overlay(&ah);
-                        set_tray_state(&ah, TrayIconState::Idle);
+                        finish_session_ui(&ah, session, None);
                         return;
                     };
 
@@ -1536,7 +1552,10 @@ impl ShortcutAction for TranscribeAction {
                                     serde_json::json!({"session": preview_session,"text": &transcription}));
                             }
 
-                            if mode != Cleanup::Original {
+                            if mode != Cleanup::Original
+                                && recording_session() == session
+                                && !rm.was_cancelled_since(cancel_generation)
+                            {
                                 if use_streaming_overlay {
                                     tm.emit_stream_working(StreamWorkKind::Polishing);
                                 } else {
@@ -1557,15 +1576,13 @@ impl ShortcutAction for TranscribeAction {
                             .await
                             else {
                                 debug!("Transcription operation cancelled during output handling");
-                                utils::hide_recording_overlay(&ah);
-                                set_tray_state(&ah, TrayIconState::Idle);
+                                finish_session_ui(&ah, session, None);
                                 return;
                             };
 
                             if rm.was_cancelled_since(cancel_generation) {
                                 debug!("Transcription operation cancelled before paste");
-                                utils::hide_recording_overlay(&ah);
-                                set_tray_state(&ah, TrayIconState::Idle);
+                                finish_session_ui(&ah, session, None);
                                 return;
                             }
 
@@ -1592,6 +1609,7 @@ impl ShortcutAction for TranscribeAction {
                             if final_text.is_empty() {
                                 finish_without_text(
                                     &ah,
+                                    session,
                                     input_silent,
                                     interrupted,
                                     sample_count,
@@ -1611,15 +1629,10 @@ impl ShortcutAction for TranscribeAction {
                                             debug!(
                                                 "Transcription operation cancelled before paste"
                                             );
-                                            utils::hide_recording_overlay(&ah_clone);
-                                            set_tray_state(&ah_clone, TrayIconState::Idle);
+                                            finish_session_ui(&ah_clone, session, None);
                                             return;
                                         }
 
-                                        // A new session may have taken over the
-                                        // UI while this paste ran.
-                                        let owns_ui =
-                                            || RECORDING_SESSION.load(Ordering::SeqCst) == session;
                                         #[cfg(target_os = "macos")]
                                         let recover = || {
                                             let (id, file_name) = saved_take?;
@@ -1645,23 +1658,10 @@ impl ShortcutAction for TranscribeAction {
                                         if rm_for_paste.was_cancelled_since(cancel_generation) {
                                             return;
                                         }
-                                        match (owns_ui(), notice) {
-                                            (true, Some(notice)) => {
-                                                notices::raise(&ah_clone, notice)
-                                            }
-                                            (true, None) => {
-                                                utils::hide_recording_overlay(&ah_clone)
-                                            }
-                                            (false, Some(notice)) => {
-                                                notices::raise_without_overlay(&ah_clone, notice)
-                                            }
-                                            (false, None) => {}
-                                        }
-                                        if owns_ui() {
-                                            set_tray_state(&ah_clone, TrayIconState::Idle);
-                                        }
+                                        finish_session_ui(&ah_clone, session, notice);
                                         emit_transcription_complete(
                                             &ah_clone,
+                                            session,
                                             outcome,
                                             sample_count,
                                             stop_time,
@@ -1670,10 +1670,10 @@ impl ShortcutAction for TranscribeAction {
                                     .map(|_| ())
                                     .unwrap_or_else(|e| {
                                         error!("Failed to start the paste thread: {:?}", e);
-                                        utils::hide_recording_overlay(&ah);
-                                        set_tray_state(&ah, TrayIconState::Idle);
+                                        finish_session_ui(&ah, session, None);
                                         emit_transcription_complete(
                                             &ah,
+                                            session,
                                             TranscriptionOutcome::Failed,
                                             sample_count,
                                             stop_time,
@@ -1686,19 +1686,21 @@ impl ShortcutAction for TranscribeAction {
                                 debug!(
                                     "Transcription operation cancelled after transcription error"
                                 );
-                                utils::hide_recording_overlay(&ah);
-                                set_tray_state(&ah, TrayIconState::Idle);
+                                finish_session_ui(&ah, session, None);
                                 return;
                             }
 
                             error!("Transcription failed: {}", err);
-                            notices::raise(
+                            finish_session_ui(
                                 &ah,
-                                Notice::new(
-                                    NoticeCode::TranscriptionFailed,
-                                    NoticeSource::Dictation,
-                                )
-                                .with_detail(err.to_string()),
+                                session,
+                                Some(
+                                    Notice::new(
+                                        NoticeCode::TranscriptionFailed,
+                                        NoticeSource::Dictation,
+                                    )
+                                    .with_detail(err.to_string()),
+                                ),
                             );
                             // Save entry with empty text so user can retry
                             if let Some(wav) =
@@ -1715,9 +1717,9 @@ impl ShortcutAction for TranscribeAction {
                                     )
                                 });
                             }
-                            set_tray_state(&ah, TrayIconState::Idle);
                             emit_transcription_complete(
                                 &ah,
+                                session,
                                 TranscriptionOutcome::Failed,
                                 sample_count,
                                 stop_time,
@@ -1729,10 +1731,15 @@ impl ShortcutAction for TranscribeAction {
                 debug!("No samples retrieved from recording stop");
                 // Tear down any streaming worker so its channel doesn't leak.
                 tm.cancel_stream();
-                utils::hide_recording_overlay(&ah);
-                set_tray_state(&ah, TrayIconState::Idle);
+                finish_session_ui(&ah, session, None);
                 if !rm.was_cancelled_since(cancel_generation) {
-                    emit_transcription_complete(&ah, TranscriptionOutcome::Empty, 0, stop_time);
+                    emit_transcription_complete(
+                        &ah,
+                        session,
+                        TranscriptionOutcome::Empty,
+                        0,
+                        stop_time,
+                    );
                 }
             }
         });

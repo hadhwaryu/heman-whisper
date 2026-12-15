@@ -32,11 +32,17 @@ pub enum RecordingPhase {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct RecordingStateEvent {
+    pub session: u64,
     pub phase: RecordingPhase,
 }
 
 fn emit_recording_phase(app: &AppHandle, phase: RecordingPhase) {
-    if let Err(e) = (RecordingStateEvent { phase }).emit(app) {
+    if let Err(e) = (RecordingStateEvent {
+        session: crate::actions::recording_session(),
+        phase,
+    })
+    .emit(app)
+    {
         warn!("Failed to emit recording state {phase:?}: {e}");
     }
 }

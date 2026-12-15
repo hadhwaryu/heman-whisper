@@ -1035,7 +1035,10 @@ test("Voice score follows live levels and reports cancellation and failure", asy
   const phase = (phase: string) =>
     page.evaluate(
       (value) =>
-        (window as any).sendVoice("recording-state-event", { phase: value }),
+        (window as any).sendVoice("recording-state-event", {
+          phase: value,
+          session: 2,
+        }),
       phase,
     );
   await page.getByRole("button", { name: "Preferences", exact: true }).click();
@@ -1052,12 +1055,37 @@ test("Voice score follows live levels and reports cancellation and failure", asy
       }),
     )
     .toBe("91");
+  await page.evaluate(() => {
+    (window as any).sendVoice("transcription-complete-event", {
+      session: 1,
+      outcome: "failed",
+    });
+  });
+  await page.waitForFunction(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+      ),
+  );
+  await expect(status).toHaveText("Listening", { timeout: 500 });
   await phase("cancelled");
   await expect(status).toHaveText("Recording cancelled");
-  await phase("stopped");
+  await page.evaluate(() =>
+    (window as any).sendVoice("recording-state-event", {
+      phase: "started",
+      session: 3,
+    }),
+  );
+  await page.evaluate(() =>
+    (window as any).sendVoice("recording-state-event", {
+      phase: "stopped",
+      session: 3,
+    }),
+  );
   await expect(status).toHaveAttribute("data-phase", "processing");
   await page.evaluate(() =>
     (window as any).sendVoice("transcription-complete-event", {
+      session: 3,
       outcome: "failed",
     }),
   );

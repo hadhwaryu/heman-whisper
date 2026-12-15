@@ -276,3 +276,31 @@ test("show refreshes language with full settings denied", async ({ page }) => {
     "true",
   );
 });
+
+for (const state of ["recording", "streaming"]) {
+  test(
+    state + " limit warning belongs only to the active take",
+    async ({ page }) => {
+      await openOverlay(page);
+      const start = async (session: number) => {
+        await emit(page, "show-overlay", {
+          state,
+          session,
+          withAi: false,
+          position: "top",
+        });
+        await emit(page, "recording-ready");
+      };
+      const label = page.getByRole("status");
+      await start(42);
+      await emit(page, "recording-limit-warning", 42);
+      await expect(label).toContainText("1 min left");
+      await start(43);
+      await expect(label).toContainText("Listening", { timeout: 1000 });
+      await emit(page, "recording-limit-warning", 42);
+      await expect(label).toContainText("Listening");
+      await emit(page, "recording-limit-warning", 43);
+      await expect(label).toContainText("1 min left");
+    },
+  );
+}

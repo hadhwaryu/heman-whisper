@@ -86,7 +86,22 @@ pub struct HistoryEntry {
     pub language_source: Option<LanguageSource>,
 }
 
+// SQLite alone cannot serialize marker removal and UI notifications after commit.
+#[derive(Default)]
+struct RecordingLifecycle(std::sync::Mutex<()>);
+
+impl RecordingLifecycle {
+    fn run<T>(&self, operation: impl FnOnce() -> Result<T>) -> Result<T> {
+        let _guard = self
+            .0
+            .lock()
+            .map_err(|_| anyhow!("Recording lifecycle unavailable"))?;
+        operation()
+    }
+}
+
 pub struct HistoryManager {
+    lifecycle: RecordingLifecycle,
     app_handle: AppHandle,
     recordings_dir: PathBuf,
     db_path: PathBuf,
@@ -188,6 +203,7 @@ impl HistoryManager {
 
         verify_recordings_dir(&recordings_dir)?;
         let manager = Self {
+            lifecycle: RecordingLifecycle::default(),
             app_handle: app_handle.clone(),
             recordings_dir,
             db_path,
@@ -418,7 +434,11 @@ impl HistoryManager {
     }
 
     /// Insert `entry`, filling in its id and title, and announce it.
-    fn insert_entry(&self, mut entry: HistoryEntry) -> Result<HistoryEntry> {
+    fn insert_entry(&self, entry: HistoryEntry) -> Result<HistoryEntry> {
+        self.lifecycle.run(|| self.insert_and_notify(entry))
+    }
+
+    fn insert_and_notify(&self, mut entry: HistoryEntry) -> Result<HistoryEntry> {
         entry.title = self.format_timestamp_title(entry.timestamp);
 
         let conn = self.get_connection()?;
@@ -620,7 +640,8 @@ impl HistoryManager {
     }
 
     fn prune(&self, cutoff: i64, keep: usize, explicit: Option<i64>) -> Result<()> {
-        self.prune_entries(cutoff, keep, explicit)
+        self.lifecycle
+            .run(|| self.prune_entries(cutoff, keep, explicit))
             .inspect_err(|_| self.report_cleanup_pending())
     }
 
@@ -921,6 +942,42 @@ mod tests {
             ],
         )
         .expect("insert history entry");
+    }
+
+    #[test]
+    fn pruning_cannot_reuse_a_just_committed_insert_marker() {
+        let db = setup_conn();
+        let dir = tempfile::tempdir().unwrap();
+        let name = "whisperpace-1.wav";
+        let path = dir.path().join(name);
+        let marker = path.with_extension("wav.pending");
+        fs::write(&path, b"fixture").unwrap();
+        track_pending(&path).unwrap();
+        let lifecycle = RecordingLifecycle::default();
+        lifecycle
+            .run(|| {
+                insert_entry(&db, 1, "synthetic", None);
+                // The insert is committed but its marker still exists. A concurrent
+                // zero-limit prune must not acquire ownership until Added is sent.
+                std::thread::scope(|scope| {
+                    scope
+                        .spawn(|| assert!(lifecycle.0.try_lock().is_err()))
+                        .join()
+                        .unwrap();
+                });
+                fs::remove_file(&marker)?;
+                assert!(lifecycle.0.try_lock().is_err());
+                Ok(())
+            })
+            .unwrap();
+        lifecycle
+            .run(|| {
+                track_pending(&path)?;
+                db.execute("DELETE FROM transcription_history", [])?;
+                HistoryManager::finish_deletion(dir.path(), &db, name)
+            })
+            .unwrap();
+        assert!(!path.exists() && !marker.exists());
     }
 
     #[test]

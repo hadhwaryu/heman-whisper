@@ -1440,7 +1440,7 @@ export type RecordingPhase =
  */
 "cancelled"
 export type RecordingRetentionPeriod = "never" | "preserve_limit" | "days_3" | "weeks_2" | "months_3"
-export type RecordingStateEvent = { phase: RecordingPhase }
+export type RecordingStateEvent = { session: number; phase: RecordingPhase }
 /**
  * A retired ONNX model found on disk.
  */
@@ -1539,7 +1539,7 @@ export type TranscribeAcceleratorSetting = "auto" | "cpu" | "gpu"
 /**
  * Emitted when a dictation finishes (not on cancel); onboarding uses it to measure speed.
  */
-export type TranscriptionCompleteEvent = { outcome: TranscriptionOutcome; audio_seconds: number; wait_seconds: number }
+export type TranscriptionCompleteEvent = { session: number; outcome: TranscriptionOutcome; audio_seconds: number; wait_seconds: number }
 /**
  * A background transcription of one History entry.
  */

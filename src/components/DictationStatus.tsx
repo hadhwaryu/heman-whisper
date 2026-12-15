@@ -11,20 +11,27 @@ export function useDictationPhase() {
   >("idle");
   useEffect(() => {
     let active = true;
+    let latest = -1;
+    let finished = -1;
     const subscriptions = [
       events.recordingStateEvent.listen(({ payload }) => {
-        if (!active) return;
+        if (!active || payload.session < latest || payload.session <= finished)
+          return;
+        latest = payload.session;
+        if (payload.phase === "cancelled") finished = latest;
         if (payload.phase === "cancelled") setPhase("cancelled");
         else if (payload.phase === "stopped") setPhase("processing");
         else setPhase("listening");
       }),
       events.transcriptionCompleteEvent.listen(({ payload }) => {
-        if (active)
-          setPhase(
-            ["failed", "blocked", "interrupted"].includes(payload.outcome)
-              ? "failed"
-              : "idle",
-          );
+        if (!active || payload.session < latest || payload.session <= finished)
+          return;
+        finished = payload.session;
+        setPhase(
+          ["failed", "blocked", "interrupted"].includes(payload.outcome)
+            ? "failed"
+            : "idle",
+        );
       }),
     ];
     subscriptions.forEach(

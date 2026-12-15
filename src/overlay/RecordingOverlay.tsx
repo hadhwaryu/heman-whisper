@@ -106,17 +106,7 @@ const RecordingOverlay: React.FC = () => {
     tentative: "",
   });
   const [limitWarning, setLimitWarning] = useState(false);
-  useEffect(() => {
-    const warning = listen("recording-limit-warning", () =>
-      setLimitWarning(true),
-    );
-    return () => {
-      void warning.then((stop) => stop()).catch(console.warn);
-    };
-  }, []);
-  useEffect(() => {
-    if (!isVisible) setLimitWarning(false);
-  }, [isVisible]);
+  const captureSession = useRef<number>();
   const [smart, setSmart] = useState(false);
   const [phase, setPhase] = useState<StreamPhase>("listening");
   const [gesture, setGesture] = useState<"holding" | "handsFree" | null>(null);
@@ -169,10 +159,26 @@ const RecordingOverlay: React.FC = () => {
         },
       );
 
+      const unlistenWarning = await listen<number>(
+        "recording-limit-warning",
+        ({ payload }) => {
+          if (
+            captureSession.current !== undefined &&
+            payload === captureSession.current
+          )
+            setLimitWarning(true);
+        },
+      );
       const unlistenShow = await listen<OverlayPresentation>(
         "show-overlay",
         ({ payload }) => {
           clearTimeout(exitTimer.current);
+          const nextSession =
+            payload.state === "recording" || payload.state === "streaming"
+              ? payload.session
+              : undefined;
+          if (captureSession.current !== nextSession) setLimitWarning(false);
+          captureSession.current = nextSession;
           liveSession.current =
             payload.state === "streaming" ? payload.session : undefined;
           ended.current = false;
@@ -211,6 +217,8 @@ const RecordingOverlay: React.FC = () => {
       );
 
       const unlistenHide = await listen("hide-overlay", () => {
+        captureSession.current = undefined;
+        setLimitWarning(false);
         liveSession.current = undefined;
         // Use the native 300 ms dismissal window. Paste never waits on this timer.
         if (ended.current)
@@ -303,6 +311,7 @@ const RecordingOverlay: React.FC = () => {
       return () => {
         unlistenNotice();
         unlistenGesture();
+        unlistenWarning();
         unlistenShow();
         unlistenUpgrade();
         unlistenHide();
