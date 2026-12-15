@@ -745,6 +745,9 @@ test("shortcut settings explain the new roles even when legacy cleanup was off",
     page.getByRole("button", { name: /Reset.*Smart Cleanup/ }),
   ).toBeVisible();
   await expect(page.getByText(/press Shift during/i)).toBeVisible();
+  await expect(
+    page.getByText("Hold to record or tap to toggle", { exact: true }),
+  ).toBeVisible();
 });
 
 test("shortcut settings flag overlapping migrated shortcuts regardless of order", async ({

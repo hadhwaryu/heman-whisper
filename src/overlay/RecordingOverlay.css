@@ -313,6 +313,21 @@ body {
   color: var(--s-accent);
   padding: 0;
 }
+.slistening .sready {
+  display: inline-block;
+  vertical-align: middle;
+  line-height: 14px;
+}
+.slistening .smode {
+  padding-inline: 5px;
+  vertical-align: middle;
+}
+.sgesture {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--s-text);
+}
 .stimer {
   font-size: 11px;
   color: var(--s-muted);
@@ -486,7 +501,7 @@ body {
   --ov-cap-max-h: 2lh;
   --s-mask: linear-gradient(to bottom, transparent, #000 6px);
 }
-.live-listening .sready::before {
+.live-listening .sready:not(:has(.sgesture))::before {
   content: "";
   display: inline-block;
   width: 6px;

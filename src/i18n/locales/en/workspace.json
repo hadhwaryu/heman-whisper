@@ -42,6 +42,8 @@
   "recordingCancelled": "Recording cancelled",
   "dictationFailed": "Dictation failed",
   "overlayListening": "Listening",
+  "overlayHolding": "Holding",
+  "overlayHandsFree": "Hands-free",
   "overlayLight": "LIGHT",
   "overlaySmart": "SMART",
   "cleaning": "Cleaning up…",
