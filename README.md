@@ -1,7 +1,7 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
 <p align="center">
-  <strong>Dictate into the Mac app you’re using.</strong>
+  <strong>Dictate on your Mac. Fix a word before it lands in your document.</strong>
 </p>
 
 <p align="center">
@@ -13,24 +13,27 @@
 <p align="center">
   <a href="#getting-started"><strong>Get started</strong></a> ·
   <a href="https://hadhwaryu.github.io/heman-whisper/">Try the simulation</a> ·
+  <a href="#recording-controls">Shortcuts</a> ·
   <a href="#correct-a-word-while-you-speak">Edit in Live</a> ·
   <a href="#speech-models">Models</a> ·
   <a href="#privacy-and-permissions">Privacy</a> ·
   <a href="#troubleshooting">Help</a>
 </p>
 
-After setup, place your cursor in a text field. Tap **Control** to speak and tap it again to paste. With a speech model downloaded, Light works offline without an account or API key.
+Heman Whisper turns speech into text on Apple silicon Macs. Speak into the app you’re using, correct names in the live preview, or let an optional editor remove a false start. Once you download a speech model, basic dictation works offline without an account or API key.
+
+**Source beta** · [Build the Mac app](#build-the-macos-app) or [try the browser simulation](https://hadhwaryu.github.io/heman-whisper/) without installing anything.
 
 ## One sentence, two ways to write it
 
-Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Light keeps the change of plan. Smart can leave just the new date.
+Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use the same speech model. The difference is what happens to the transcript.
 
 | Mode and default key | Example text at your cursor |
 | --- | --- |
 | **Light Cleanup**<br><kbd>⌃&nbsp;Control</kbd> | Lunch on Tuesday, actually no, Wednesday at three. |
 | **Smart Cleanup**<br><kbd>⌥&nbsp;Option</kbd> | Lunch on Wednesday at three. |
 
-Use Light when the correction itself matters. For just the final plan, [set up Smart](#optional-smart-cleanup). These are illustrative results. Check names, dates and numbers before sending.
+**Light** keeps the spoken correction. [Smart](#optional-smart-cleanup) can leave just the final plan. These examples are illustrative. Check names, dates and numbers before sending.
 
 <details open>
 <summary>Compare Light and Smart · simulated dictation</summary>
@@ -46,17 +49,22 @@ Use Light when the correction itself matters. For just the final plan, [set up S
 
 ## Why Heman Whisper?
 
-- **Keep your place.** If you move to another field before the paste, Whisper skips insertion. You can recover a saved transcript from History.
-- **Fix a name mid-sentence.** In [Live](#correct-a-word-while-you-speak), select a word and speak its replacement. For recurring names, add a **Vocabulary** hint for supported models.
-- **Change your mind as you talk.** Switch between Light and Smart without starting a second recording.
+- **Switch mid-sentence.** Start with Light and switch to Smart without recording again.
+- **Correct a name by voice.** Select a word in [Live](#correct-a-word-while-you-speak) and say its replacement.
+- **Keep control of the destination.** If you switch fields, the app skips the paste. With saving enabled, recover the transcript from History.
 
 ## Getting started
 
-The beta is available as source code. If you prefer an installer, [watch for releases](https://github.com/hadhwaryu/heman-whisper/releases).
+| Before you start | What you need |
+| --- | --- |
+| Mac | Apple silicon. Intel Macs, Windows and Linux are outside this beta. |
+| Installation | Build from source using the [required tools](BUILD.md#prerequisites). For an installer, [watch for releases](https://github.com/hadhwaryu/heman-whisper/releases). |
+| First download | The recommended English speech model is 731 MB. Allow additional space for the build and tools. Ollama is optional. |
+| Permissions | Microphone for recording and Accessibility for native shortcuts and paste. |
 
 ### Build the macOS app
 
-First, [install and check the build tools](BUILD.md#prerequisites). Then run these commands in Terminal. The first build can take several minutes.
+After installing the tools, run these commands in Terminal. The first build can take several minutes.
 
 ```sh
 git clone https://github.com/hadhwaryu/heman-whisper.git
@@ -90,6 +98,45 @@ The last command opens the local debug app using Cargo’s default build folder.
 
 [If the sentence doesn’t appear](#troubleshooting)
 
+## Recording controls
+
+With **Auto**, tap for **Hands-free** dictation or hold for at least 300 ms and release to finish. The overlay shows **Holding** while you hold. Preferences also offers **Hold** and **Toggle**.
+
+These are the defaults for a new Mac profile. Either side of the keyboard works. Check **Dictate** for custom keys. Switching modes during a recording requires native Mac shortcuts.
+
+| While dictating | What to do |
+| --- | --- |
+| Start | Tap **Control** for Light or **Option** for Smart and speak. **Listening** means audio is arriving. A sleeping microphone may take a moment to wake. |
+| Switch | Tap the other key to switch modes. For unedited speech the last mode applies to the whole draft. |
+| Finish | Tap the active key again to paste once. With native Mac shortcuts you can also press **Return** or **keypad Enter** in hands-free mode. By default the text stays in the field for review. |
+| Cancel | Press <kbd>Escape</kbd> while recording to discard the take instead of pasting it. |
+| Start again | If the last recording is still processing, let the new recording become active before using Return. |
+
+The green **LIGHT** and purple **SMART** badges show the selected mode. **Cleaning up…** means Light is applying local rules. **Refining…** means Smart is reviewing the Light draft.
+
+<details>
+<summary>Switch modes while holding a key or using Shift</summary>
+
+**Hold to talk.** Hold either shortcut, speak and release to finish. With the default Mac shortcuts, keep **Control** down and tap **Option** to switch to Smart. Tap **Option** again to return to Light. You can also start with **Option** and tap **Control**. To change hands, press the other shortcut before releasing the first. The badge shows the cleanup mode for unedited speech. Release the last key to paste once.
+
+**Use Shift.** If you tapped **Control** to start Light, pressing **Shift** changes only the cleanup mode to Smart. It leaves **Control** as the finish key, even after you release Shift.
+
+</details>
+
+<details>
+<summary>Upgrading from a version with Raw mode</summary>
+
+A saved Smart shortcut takes priority over a former Raw shortcut. If only the Raw shortcut was customized, it now starts Smart Cleanup.
+
+</details>
+
+<details open>
+<summary>Recording indicators · simulated examples</summary>
+
+[First launch](docs/images/tour/setup.png) · [Light](docs/images/tour/listening.png) · [Smart](docs/images/tour/smart-listening.png) · [Refining](docs/images/tour/processing.png) · [Result](docs/images/tour/result.png)
+
+</details>
+
 ### Optional Smart cleanup
 
 **Light needs only the speech model.** Smart can send the transcript to a second model for editing. The default local setup uses [Ollama](https://ollama.com/) and **Qwen3 4B Instruct**. Start Ollama and run `ollama list`. If `qwen3:4b-instruct-2507-q4_K_M` is missing, download it once.
@@ -103,6 +150,12 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M
 The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Option**, repeat the same sentence without editing it, then tap **Option** again. Smart may keep only Wednesday. If the model is unavailable or the edit fails validation, you’ll see the Light result.
 
 ## Speech models
+
+| If you want to… | Choose |
+| --- | --- |
+| Dictate in English and edit the live preview | **Parakeet Unified English 0.6B**. Start here. |
+| Transcribe speech in multiple languages | **Qwen3-ASR 1.7B**. Check support for your languages in Models. |
+| Try another English recognizer | **Whisper Medium English**. Compare it with Parakeet using the same sentence. |
 
 Open the selector at the bottom left of **Dictate**. The model marked **Active** transcribes your speech. The recording shows three installed models. You choose your first model during setup.
 
@@ -131,6 +184,8 @@ On one **M4 Max with 36 GiB of memory**, Parakeet transcribed a 3.58-second synt
 
 Each time is the median of ten warm file transcriptions. Model loading, live capture, cleanup and paste are outside the timer. Peak process memory for Parakeet was **203 MiB on Metal** and **1,196 MiB on CPU**. GPU allocations can fall outside this measure.
 
+To reproduce the warm runs, choose a model unload delay other than **Immediately**. Otherwise the app reloads the model between passes, outside the timer.
+
 [Compare memory, first runs and transcripts](docs/benchmarks/README.md) · [Raw measurements](docs/benchmarks/runs.json)
 
 ## Correct a word while you speak
@@ -154,43 +209,9 @@ Imagine you’re inviting Maya to lunch and the preview says “Mia.” Select *
 
 When you finish, the app keeps the entire edited segment as written, including words you added after the correction. Neither Light nor Smart cleans it up again. This changes only the pending text, never words already pasted. [How Live protects edits](docs/features/editable-live.md)
 
-## Recording controls
+### Teach the app a recurring name
 
-The default **Auto** setting follows your gesture. A quick tap starts **Hands-free** dictation. Hold for 300 ms or longer and release to finish. The overlay shows **Holding** while you hold. You can also choose **Hold** or **Toggle** in Preferences.
-
-On a new Mac profile, use <kbd>⌃ Control</kbd> for Light or <kbd>⌥ Option</kbd> for Smart. Either side works with the native shortcuts. If your keys differ, follow the bindings shown in **Dictate**. Switching mid-recording requires the native Mac handler.
-
-| While dictating | What to do |
-| --- | --- |
-| Start | Tap **Control** for Light or **Option** for Smart and speak. **Listening** means audio is arriving. A sleeping microphone may take a moment to wake. |
-| Switch | Tap the other key to switch modes. For unedited speech the last mode applies to the whole draft. |
-| Finish | Tap the active key again to paste once. With native Mac shortcuts you can also press **Return** or **keypad Enter** in hands-free mode. By default the text stays in the field for review. |
-| Start again | If the last recording is still processing, let the new recording become active before using Return. |
-
-The green **LIGHT** and purple **SMART** badges show the selected mode. **Cleaning up…** means Light is applying local rules. **Refining…** means Smart is reviewing the Light draft.
-
-<details open>
-<summary>Other ways to dictate</summary>
-
-**Hold to talk.** Hold either shortcut, speak and release to finish. With the default Mac shortcuts, keep **Control** down and tap **Option** to switch to Smart. Tap **Option** again to return to Light. You can also start with **Option** and tap **Control**. To change hands, press the other shortcut before releasing the first. The badge shows the cleanup mode for unedited speech. Release the last key to paste once.
-
-**Use Shift.** If you tapped **Control** to start Light, pressing **Shift** changes only the cleanup mode to Smart. It leaves **Control** as the finish key, even after you release Shift.
-
-</details>
-
-<details open>
-<summary>Upgrading from a version with Raw mode</summary>
-
-A saved Smart shortcut takes priority over a former Raw shortcut. If only the Raw shortcut was customized, it now starts Smart Cleanup.
-
-</details>
-
-<details open>
-<summary>Recording indicators · simulated examples</summary>
-
-[First launch](docs/images/tour/setup.png) · [Light](docs/images/tour/listening.png) · [Smart](docs/images/tour/smart-listening.png) · [Refining](docs/images/tour/processing.png) · [Result](docs/images/tour/result.png)
-
-</details>
+Open **Vocabulary**, enter `Project Aurora` in **Word or phrase** and press **Enter**. Check that it appears under **Saved words**. Then dictate “Send the Project Aurora notes to Maya” in TextEdit. Review the spelling. Models differ in how they use saved phrases, so a match isn’t guaranteed.
 
 ## Privacy and permissions
 
@@ -218,6 +239,13 @@ A [confirmed Live edit](#correct-a-word-while-you-speak) takes a shorter path st
 
 ## Developer architecture
 
+| Technology | Role |
+| --- | --- |
+| React | Displays Dictate, the Live preview, Vocabulary and History. |
+| Tauri | Connects the interface to native commands and events. |
+| Rust | Coordinates capture, recognition, cleanup and the final destination check. |
+| SQLite | Indexes local History entries. Audio lives in separate WAV files. |
+
 Follow **Mac shortcuts** down the middle for an unedited recording. The left side shows how the React interface sends Vocabulary changes and History retries to Rust through Tauri. The right side shows the optional Smart provider.
 
 <details open>
@@ -241,22 +269,40 @@ Follow **Mac shortcuts** down the middle for an unedited recording. The left sid
 
 [Cleanup evaluation](docs/plans/smart-cleanup.md) · [Paste behavior](docs/plans/reliable-paste.md) · [Release checklist](docs/public-beta-release.md)
 
+## Known limitations
+
+- Secure fields, terminals and a change of focus can prevent insertion. Test in a blank TextEdit document first.
+- Live editing requires streaming support and noise reduction turned off. Confirmed manual edits skip both cleanup modes.
+- Smart can change a detail or leave the draft unchanged. Review the result before sending.
+
 ## Troubleshooting
+
+### Setup and recording
 
 | What happened | What to try |
 | --- | --- |
 | The build stops with “command not found” | [Check the tools](BUILD.md#prerequisites), reopen Terminal and return to the project folder. |
 | Nothing happens when I press the keys | Leave password fields and release all keys. Secure Input pauses modifier-only shortcuts. Check the keys in Dictate. If another app uses them, change them in **Preferences → Shortcuts**. |
 | The app hears silence | Check **System Settings → Sound → Input** for a moving level meter and confirm Microphone access. |
+
+### Transcription and paste
+
+| What happened | What to try |
+| --- | --- |
 | The sentence never appears | If saving was on, open **History** and copy the transcript. Check Accessibility for the copy you opened. Try a blank TextEdit document and keep it focused. Secure fields, terminals and focus changes can block insertion. |
+| Dictation fails offline | Reconnect and finish downloading the speech model. Light needs no extra cleanup model. |
 | Speech recognition failed | If History saved the audio, choose **History → Re-transcribe**. Copy the new text from the updated entry. A retry does not paste. |
+
+### Smart cleanup
+
+| What happened | What to try |
+| --- | --- |
 | Smart changed a detail | Review names, numbers and negation. If the app rejects a proposed edit, it keeps the Light draft. The default Ollama setup allows 400 ms to check the model and two seconds for live refinement. |
 | Smart leaves my words unchanged | Check for a manual Live edit first. Try the [lunch correction](#optional-smart-cleanup). Clean sentences may stay the same. Check that Ollama is running and `ollama list` shows the [cleanup model](#optional-smart-cleanup). If cleanup fails or times out, the app uses the Light Cleanup result. |
-| Dictation fails offline | Reconnect and finish downloading the speech model. Light needs no extra cleanup model. |
 
 ## Contributing
 
-[Run the app and tests](BUILD.md#build-and-run) · [Contribution guide](CONTRIBUTING.md) · [Project overview](START_HERE.md)
+[Development backlog](docs/backlog.md) · [Run the app and tests](BUILD.md#build-and-run) · [Contribution guide](CONTRIBUTING.md) · [Project overview](START_HERE.md)
 
 [Report a problem](https://github.com/hadhwaryu/heman-whisper/issues/new/choose) with your macOS version, chip, model, shortcut and destination app. Use a made-up phrase. Leave private audio, transcripts and clipboard contents out of public reports.
 
