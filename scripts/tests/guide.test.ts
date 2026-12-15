@@ -9,7 +9,7 @@ test("review guides, diagrams and tour when Mac defaults change", () => {
   expect(settings).toContain("Profile::Fresh => MAC_SMART_SHORTCUT");
 });
 
-test("Mac guides teach both new shortcuts and ordered switching", () => {
+test("Mac guides teach both new shortcuts and switching within one draft", () => {
   for (const path of ["README.md", "site/index.html"]) {
     const text = readFileSync(path, "utf8")
       .replace(/<[^>]+>/g, "")
@@ -17,7 +17,9 @@ test("Mac guides teach both new shortcuts and ordered switching", () => {
     expect(text).not.toContain("Option + Command");
     expect(text).toMatch(/Light Cleanup.{0,100}\bControl\b/);
     expect(text).toMatch(/Smart Cleanup.{0,100}\bOption\b/);
-    expect(text).toContain("other key");
+    expect(text).toMatch(/other key to switch modes/i);
+    expect(text).toMatch(/whole draft.*paste once/i);
+    expect(text).not.toMatch(/other key to paste/i);
     expect(text).not.toMatch(/wait for Listening/i);
     expect(text).toContain("Light Cleanup result");
   }
@@ -63,6 +65,11 @@ test("all Mac diagrams match the guide, including accessible labels", () => {
     const svg = readFileSync(`assets/diagrams/${name}.svg`, "utf8");
     expect(svg).toContain("Control");
     expect(svg).toContain("Option");
+    if (name === "local-dictation" || name === "dictation-architecture") {
+      expect(svg).toContain("other key to switch");
+      expect(svg).toContain("paste once");
+      expect(svg).not.toContain("other key to paste");
+    }
     expect(svg).not.toMatch(
       /\bCommand\b|Wait for Listening|Speak after Listening/,
     );

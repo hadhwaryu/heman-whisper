@@ -36,7 +36,7 @@ for (const width of [320, 768, 1024, 1440]) {
     const alternatives = page.locator("#setup details");
     await alternatives.locator("summary").press("Enter");
     await expect(alternatives).toContainText(
-      /tap the other key to paste.*keep speaking/is,
+      /tap the other key to switch modes.*whole draft.*paste once/is,
     );
     await expect(alternatives.getByText(/release to\s+finish/)).toBeVisible();
     await expect(

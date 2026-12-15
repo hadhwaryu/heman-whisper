@@ -216,6 +216,22 @@ mod tests {
     }
 
     #[test]
+    fn mode_taps_keep_every_frame_in_the_same_live_draft() {
+        let mut audio = Segments::active(Vec::new());
+        let at = Instant::now();
+        audio.push(&[1.], 1);
+        for i in 2..=8 {
+            let press = at + std::time::Duration::from_millis(i * 100);
+            audio.mark(press);
+            audio.push(&[i as f32], 1);
+            // Native key-up clears the provisional boundary after dispatch.
+            audio.discard(press);
+            assert_eq!(audio.current.as_ref().unwrap().len(), i as usize);
+        }
+        assert_eq!(audio.finish().unwrap(), [1., 2., 3., 4., 5., 6., 7., 8.]);
+    }
+
+    #[test]
     fn typing_chord_keeps_speech_in_existing_take_only() {
         let at = Instant::now();
         let mut audio = Segments::active(vec![1.]);

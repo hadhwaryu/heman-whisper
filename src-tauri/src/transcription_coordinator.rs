@@ -202,8 +202,7 @@ enum Effect {
     Switch {
         previous: String,
         next: String,
-        pressed: Instant,
-        upgraded: bool,
+        previous_upgrade: bool,
     },
     Start {
         binding_id: String,
@@ -308,7 +307,7 @@ impl CoordinatorState {
     }
 
     fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
-        // A confirmed physical modifier tap can split a locked take. External
+        // A confirmed physical modifier tap can change cleanup on a locked take. External
         // controls and Shift aliases retain their original stop semantics.
         #[cfg(target_os = "macos")]
         if input.is_pressed
@@ -343,12 +342,14 @@ impl CoordinatorState {
                         let next = input.binding_id;
                         self.stage = Stage::Recording(next.clone());
                         self.last_press = Some(now);
-                        let upgraded = self.hold.as_ref().is_some_and(|h| h.upgraded);
+                        let previous_upgrade = self
+                            .hold
+                            .as_mut()
+                            .is_some_and(|hold| std::mem::take(&mut hold.upgraded));
                         return Some(Effect::Switch {
                             previous,
                             next,
-                            pressed: now,
-                            upgraded,
+                            previous_upgrade,
                         });
                     }
                 }
@@ -785,7 +786,7 @@ impl TranscriptionCoordinator {
                         }
                         Command::Upgrade => {
                             if state.upgrade() {
-                                let _ = tauri::Emitter::emit(&app, "upgrade-cleanup", true);
+                                crate::overlay::emit_cleanup_mode(&app, true);
                             }
                         }
                         Command::Input(input) => {
@@ -932,20 +933,17 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
         Effect::Switch {
             previous,
             next,
-            pressed,
-            upgraded,
+            previous_upgrade,
         } => {
-            if !crate::secure_input::is_enabled_now()
-                && crate::actions::handoff(app, &previous, &next, pressed, upgraded)
-            {
-                state.hold = Some(Hold {
-                    pressed_at: pressed,
-                    owner: pressed,
-                    locked: true,
-                    upgraded: false,
-                });
+            let rm = app.state::<Arc<AudioRecordingManager>>();
+            if !crate::secure_input::is_enabled_now() && rm.select_cleanup(&previous, &next) {
+                // Change only the badge. Showing the overlay again resets the live draft.
+                crate::overlay::emit_cleanup_mode(app, next == "transcribe_with_post_process");
             } else {
                 state.stage = Stage::Recording(previous);
+                if let Some(hold) = &mut state.hold {
+                    hold.upgraded = previous_upgrade;
+                }
             }
         }
         Effect::Start {
@@ -1472,27 +1470,58 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "macos")]
-    fn modifier_handoff_keeps_recording_in_both_directions() {
+    fn selecting_light_after_smart_clears_an_earlier_shift_upgrade() {
         let mut state = CoordinatorState::new();
         let at = Instant::now();
-        for (index, (binding, key)) in [
-            (BINDING, "ctrl"),
-            (OTHER_BINDING, "option"),
-            (BINDING, "ctrl"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        state.on_input(toggle_input(false), at);
+        assert!(state.upgrade());
+        for (delay, binding, key) in [(200, OTHER_BINDING, "option"), (400, BINDING, "ctrl")] {
             let mut event = toggle_input_for(binding, false);
             event.hotkey_string = key.into();
-            let effect = state.on_input(event, at + ms(index as u64 * 90));
-            assert!(effect.is_some(), "missing action for {key}");
-            assert_eq!(state.stage, Stage::Recording(binding.into()));
+            assert!(matches!(
+                state.on_input(event, at + ms(delay)),
+                Some(Effect::Switch { .. })
+            ));
         }
         assert!(matches!(
-            state.on_input(toggle_input(false), at + ms(400)),
-            Some(Effect::Stop { .. })
+            state.on_input(toggle_input(false), at + ms(700)),
+            Some(Effect::Stop { binding_id, upgraded: false, .. }) if binding_id == BINDING
         ));
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn modifier_handoff_keeps_recording_in_both_directions() {
+        for (start, finish) in [(BINDING, OTHER_BINDING), (OTHER_BINDING, BINDING)] {
+            let mut state = CoordinatorState::new();
+            let at = Instant::now();
+            let tap = |binding: &str| {
+                let mut event = toggle_input_for(binding, false);
+                event.hotkey_string = if binding == BINDING { "ctrl" } else { "option" }.into();
+                event
+            };
+            assert!(matches!(
+                state.on_input(tap(start), at),
+                Some(Effect::Start { .. })
+            ));
+            for (index, (from, to)) in [(start, finish), (finish, start), (start, finish)]
+                .into_iter()
+                .enumerate()
+            {
+                let effect = state.on_input(tap(to), at + ms((index as u64 + 1) * 90));
+                assert!(
+                    matches!(effect, Some(Effect::Switch { previous, next, .. }) if previous == from && next == to)
+                );
+                assert_eq!(state.stage, Stage::Recording(to.into()));
+                assert!(state.is_recording_locked());
+            }
+            assert!(matches!(
+                state.on_input(tap(finish), at + ms(400)),
+                Some(Effect::Stop { binding_id, upgraded: false, .. }) if binding_id == finish
+            ));
+            assert_eq!(state.stage, Stage::Processing);
+            assert!(state.on_processing_finished().is_none());
+        }
     }
 
     #[test]

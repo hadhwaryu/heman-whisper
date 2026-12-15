@@ -178,8 +178,9 @@ const RecordingOverlay: React.FC = () => {
 
       // Processing presentations don't carry a mode. Keep this recording's
       // selection until the next start, without resetting its clock or text.
-      const unlistenUpgrade = await listen("upgrade-cleanup", () =>
-        setSmart(true),
+      const unlistenUpgrade = await listen<boolean>(
+        "upgrade-cleanup",
+        ({ payload }) => setSmart(payload),
       );
 
       const unlistenHide = await listen("hide-overlay", () => {

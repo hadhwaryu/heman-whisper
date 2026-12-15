@@ -313,6 +313,22 @@ for (const state of ["recording", "streaming"]) {
     const green = await wave.evaluate(
       (el) => getComputedStyle(el).backgroundColor,
     );
+    if (state === "streaming") {
+      await emit(page, "stream-text-event", {
+        committed: "Keep this draft",
+        tentative: " visible",
+      });
+    }
+    await emit(page, "upgrade-cleanup", true);
+    await expect(page.getByRole("status")).toHaveText("SMART Listening");
+    await emit(page, "upgrade-cleanup", false);
+    await expect(page.getByRole("status")).toHaveText("LIGHT Listening");
+    await expect(page.getByRole("timer")).toHaveText("00:01.3");
+    if (state === "streaming") {
+      await expect(page.locator(".scard")).toContainText(
+        "Keep this draft visible",
+      );
+    }
     await emit(page, "upgrade-cleanup", true);
     await expect(page.getByRole("status")).toHaveText("SMART Listening");
     await expect(page.getByRole("timer")).toHaveText("00:01.3");
