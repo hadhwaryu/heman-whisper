@@ -11,6 +11,8 @@ Tap **Control** for Light or **Option** for Smart. The app requests microphone i
 
 ![Tap Control for Light or Option for Smart. Local recognition and cleanup feed a shared destination check before paste.](../assets/diagrams/local-dictation.svg)
 
+The [Live preview](features/live-preview.md) displays provisional recognition results without taking keyboard focus. Only the final recognition result feeds cleanup. The overlay cannot submit replacement text.
+
 Supported speech models can use Vocabulary hints in either mode. Light applies local rules. Smart uses an optional local model to refine the Light draft. If the model is unavailable, refinement fails or it takes longer than two seconds, the app keeps the Light result. Both routes use the [same paste checks](plans/reliable-paste.md).
 
 [Detailed architecture diagram adapted from Archify](../assets/diagrams/dictation-architecture.svg) · [Privacy and permissions](../PRIVACY.md)

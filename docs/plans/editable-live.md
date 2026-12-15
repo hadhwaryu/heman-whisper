@@ -1,4 +1,6 @@
-# Editable Live transcript
+# Editable Live transcript (archived)
+
+> Superseded by [read-only Live preview](../features/live-preview.md). This document records the retired design. Make corrections in the destination app after insertion.
 Session b840a863f2f049ae936c3959ac05a13e on hadhwaryu/heman-whisper main de4d591. The owner's direct request to build the discussed behavior covers specification, plan and implementation through verification. Focus and transcript handling require human review before publication. No delivery grant or changes to permission policy.
 
 1. Test then implement editing and streamed revisions in src/overlay. Verify selection, deletion, undo, late speech and session reset with synthetic text.

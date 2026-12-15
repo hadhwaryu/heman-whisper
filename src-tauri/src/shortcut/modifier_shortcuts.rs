@@ -289,7 +289,7 @@ impl ModifierShortcuts {
                     return g.started.then_some(Action::Switch(g.id, g.pressed));
                 }
                 if shift && (g.started || g.paired.is_some()) {
-                    if g.id == SMART || crate::actions::live_edit::focused() {
+                    if g.id == SMART {
                         return None;
                     }
                     // Shift selects the same effective mode before or after
@@ -370,9 +370,7 @@ impl ModifierShortcuts {
         };
         let id = match action {
             Action::Upgrade => {
-                if !crate::actions::live_edit::focused() {
-                    coordinator.upgrade();
-                }
+                coordinator.upgrade();
                 return;
             }
             Action::CancelChord(at) => {

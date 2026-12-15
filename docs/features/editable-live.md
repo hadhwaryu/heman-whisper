@@ -1,4 +1,6 @@
-# Edit while listening on Mac
+# Edit while listening on Mac (archived)
+
+> Superseded by [read-only Live preview](../features/live-preview.md). This document records the retired design. Make corrections in the destination app after insertion.
 
 Proposed · revision 1 · main de4d591 · session b840a863f2f049ae936c3959ac05a13e
 

@@ -20,6 +20,8 @@ On macOS the default keyboard backend observes modifier events locally. Check or
 
 ### Recording overlay smoke test
 
+In a blank TextEdit document, start Live with a streaming model and Noise reduction off. Click and scroll the preview. Confirm the document keeps keyboard focus and the preview has no insertion point. Finish in each mode, verify one insertion and edit the result in TextEdit.
+
 Verify that Command+C and Command+V do not trigger dictation. On a new Mac profile, test two separate recordings in Minimal and Live overlays. Tap Control for Light or Option for Smart. Speak on key-down, then tap the same key again. Compare the first two words after idle and with a warm microphone. Test Control → Option and Option → Control during speech. Confirm the timer and Live preview continue with no paste. Switch back and forth, then tap the active key again. Verify one paste containing all speech with the final cleanup mode. Repeat and cancel before finishing to verify nothing is pasted. Repeat after changing focus and check that no text goes to the wrong field. Check the timer resets between recordings. Verify green “LIGHT Listening” and purple “SMART Listening”. In a separate test, press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
 
 ## macOS update verification
