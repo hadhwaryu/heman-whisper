@@ -435,29 +435,46 @@ fn inferred_question(words: &[String], sentence: &str) -> bool {
     if rest.is_empty() {
         return false;
     }
-    if matches!(
-        first.as_str(),
-        "who" | "what" | "where" | "when" | "why" | "how" | "which" | "whom"
-    ) {
-        return auxiliary(second);
-    }
-    if !auxiliary(first) {
+    // Only infer a single clause. A comma in a conversational prefix
+    // ("Well, what is chess") is outside the candidate word span.
+    let mut tokens = sentence
+        .split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .rev()
+        .take(words.len());
+    if tokens.clone().any(|token| token.contains([',', '，'])) {
         return false;
     }
-    if matches!(
-        second.as_str(),
-        "i" | "you" | "he" | "she" | "we" | "they" | "it" | "there" | "this" | "that"
-    ) {
+    let pronoun = |word: &str| {
+        matches!(
+            word,
+            "i" | "you" | "he" | "she" | "we" | "they" | "it" | "there" | "this" | "that"
+        )
+    };
+    // A wh-clause can itself be the subject of a statement. Recognize
+    // short copular questions and simple inversion, never arbitrary tails.
+    // In particular do not infer a modal from a name like Will or May.
+    if !auxiliary(first) {
+        return match (first.as_str(), second.as_str(), rest) {
+            (
+                "what" | "who" | "where" | "how" | "when",
+                "is" | "are" | "was" | "were",
+                [subject],
+            ) => !auxiliary(subject),
+            ("how" | "why" | "when" | "where" | "what", "do" | "does" | "did", [subject, verb]) => {
+                !auxiliary(subject) && !auxiliary(verb) && !pronoun(verb)
+            }
+            _ => false,
+        };
+    }
+    if pronoun(second) {
         return true;
     }
     // Keep the original case for named subjects ("Is Maya running").
     matches!(
         first.as_str(),
         "is" | "are" | "does" | "did" | "was" | "were"
-    ) && sentence
-        .split_whitespace()
-        .filter(|word| word.chars().any(char::is_alphanumeric))
-        .rev()
+    ) && tokens
         .nth(rest.len())
         .is_some_and(|word| word.starts_with(char::is_uppercase))
 }
@@ -2068,6 +2085,30 @@ mod tests {
     fn cleanup_does_not_turn_statements_into_questions() {
         for (spoken, edit) in [
             (
+                "What is needed is more time",
+                "What is needed is more time?",
+            ),
+            (
+                "When Will arrives, start the meeting",
+                "When Will arrives, start the meeting?",
+            ),
+            (
+                "What is missing will arrive tomorrow",
+                "What is missing will arrive tomorrow?",
+            ),
+            (
+                "When Will arrives start the meeting",
+                "When Will arrives start the meeting?",
+            ),
+            (
+                "What does matter is the result",
+                "What does matter is the result?",
+            ),
+            (
+                "What is available depends on timing",
+                "What is available depends on timing?",
+            ),
+            (
                 "When the meeting ends, we will send the report.",
                 "When the meeting ends, we will send the report?",
             ),
@@ -2108,6 +2149,8 @@ mod tests {
             ("how how does chess work", "How does chess work?"),
             ("Is Maya running", "Is Maya running?"),
             ("what is chess", "What is chess?"),
+            ("when does it start", "When does it start?"),
+            ("where are they", "Where are they?"),
             (
                 "I see can you explain chess",
                 "I see, can you explain chess?",
