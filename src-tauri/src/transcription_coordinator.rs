@@ -103,6 +103,8 @@ enum Remembered {
 
 /// Bookkeeping for the key press that started the current recording.
 struct Hold {
+    #[cfg(target_os = "macos")]
+    modifier_shortcut: bool,
     upgraded: bool,
     pressed_at: Instant,
     owner: Instant,
@@ -218,6 +220,8 @@ enum Effect {
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
     #[cfg(target_os = "macos")]
+    FinishEnter(Instant),
+    #[cfg(target_os = "macos")]
     Provisional(Option<Instant>, Option<Instant>),
     CancelChord(Instant),
     Upgrade,
@@ -304,6 +308,28 @@ impl CoordinatorState {
     /// A recording is running and outlives its key (a tap, or toggle mode).
     fn is_recording_locked(&self) -> bool {
         matches!(self.stage, Stage::Recording(_)) && self.hold.as_ref().is_some_and(|h| h.locked)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn enter_owner(&self) -> Option<Instant> {
+        let hold = self.hold.as_ref()?;
+        (hold.modifier_shortcut
+            && self.is_recording_locked()
+            && matches!(&self.stage, Stage::Recording(id)
+                if matches!(id.as_str(), "transcribe" | "transcribe_with_post_process")))
+        .then_some(hold.owner)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn finish_enter(&mut self, owner: Instant) -> Option<Effect> {
+        // A queued Enter must never start a take or finish a later one.
+        if self.enter_owner() != Some(owner) {
+            return None;
+        }
+        let Stage::Recording(id) = &self.stage else {
+            return None;
+        };
+        Some(self.begin_processing(id.clone(), "Return".into()))
     }
 
     fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
@@ -664,6 +690,10 @@ impl CoordinatorState {
     ) -> Effect {
         self.stage = Stage::Recording(binding_id.clone());
         self.hold = Some(Hold {
+            #[cfg(target_os = "macos")]
+            modifier_shortcut: hotkey_string
+                .parse::<handy_keys::Hotkey>()
+                .is_ok_and(|key| key.key.is_none()),
             pressed_at,
             owner,
             locked,
@@ -739,7 +769,18 @@ impl TranscriptionCoordinator {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut state = CoordinatorState::new();
 
+                #[cfg(target_os = "macos")]
+                let mut enter_owner = None;
                 loop {
+                    #[cfg(target_os = "macos")]
+                    if enter_owner != state.enter_owner() {
+                        enter_owner = state.enter_owner();
+                        if let Some(keys) =
+                            app.try_state::<crate::shortcut::native_keys::NativeKeysState>()
+                        {
+                            keys.set_enter_owner(enter_owner);
+                        }
+                    }
                     let cmd = if let Some(deadline) = state.grace_deadline() {
                         match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                             Ok(cmd) => cmd,
@@ -784,6 +825,12 @@ impl TranscriptionCoordinator {
                                 emit_recording_phase(&app, RecordingPhase::Cancelled);
                             }
                         }
+                        #[cfg(target_os = "macos")]
+                        Command::FinishEnter(owner) => {
+                            if let Some(effect) = state.finish_enter(owner) {
+                                run_effect(&app, &mut state, effect);
+                            }
+                        }
                         Command::Upgrade => {
                             if state.upgrade() {
                                 crate::overlay::emit_cleanup_mode(&app, true);
@@ -822,6 +869,10 @@ impl TranscriptionCoordinator {
                 }
                 debug!("Transcription coordinator exited");
             }));
+            #[cfg(target_os = "macos")]
+            if let Some(keys) = app.try_state::<crate::shortcut::native_keys::NativeKeysState>() {
+                keys.set_enter_owner(None);
+            }
             if let Err(e) = result {
                 error!("Transcription coordinator panicked: {e:?}");
             }
@@ -841,6 +892,11 @@ impl TranscriptionCoordinator {
     #[cfg(target_os = "macos")]
     pub fn cancel_chord(&self, pressed_at: Instant) {
         let _ = self.tx.send(Command::CancelChord(pressed_at));
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn finish_enter(&self, owner: Instant) {
+        let _ = self.tx.send(Command::FinishEnter(owner));
     }
 
     #[cfg(target_os = "macos")]
@@ -1412,6 +1468,61 @@ mod tests {
         let effect = state.on_input(toggle_input(true), now + Duration::from_millis(100));
         assert!(matches!(effect, Some(Effect::Stop { .. })));
         assert_eq!(state.stage, Stage::Processing);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn enter_finishes_only_its_locked_take_once() {
+        for (binding, key) in [(BINDING, "ctrl"), (OTHER_BINDING, "option")] {
+            let mut state = CoordinatorState::new();
+            let at = Instant::now();
+            let mut tap = toggle_input_for(binding, false);
+            tap.hotkey_string = key.into();
+            state.on_input(tap, at);
+            assert_eq!(state.enter_owner(), Some(at));
+            assert!(state.finish_enter(at + ms(1)).is_none());
+            assert!(matches!(state.finish_enter(at),
+                Some(Effect::Stop { binding_id, .. }) if binding_id == binding));
+            assert!(state.finish_enter(at).is_none());
+            assert!(state.on_processing_finished().is_none());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn enter_follows_tap_switch_shift_and_cancel() {
+        let at = Instant::now();
+        for action in ["switch", "shift", "cancel"] {
+            let mut state = CoordinatorState::new();
+            for pressed in [true, false] {
+                let mut edge = input(ShortcutActivation::HoldOrToggle, pressed);
+                edge.hotkey_string = "ctrl".into();
+                state.on_input(edge, if pressed { at } else { at + ms(60) });
+                assert_eq!(state.enter_owner(), None);
+            }
+            state.on_grace_expired();
+            assert_eq!(state.enter_owner(), Some(at));
+            match action {
+                "switch" => {
+                    let mut switch = toggle_input_for(OTHER_BINDING, false);
+                    switch.hotkey_string = "option".into();
+                    state.on_input(switch, at + ms(300));
+                    assert!(matches!(state.finish_enter(at),
+                        Some(Effect::Stop { binding_id, .. }) if binding_id == OTHER_BINDING));
+                }
+                "shift" => {
+                    assert!(state.upgrade());
+                    assert!(matches!(
+                        state.finish_enter(at),
+                        Some(Effect::Stop { upgraded: true, .. })
+                    ));
+                }
+                _ => {
+                    state.on_cancel(true);
+                    assert!(state.finish_enter(at).is_none());
+                }
+            }
+        }
     }
 
     #[test]
