@@ -1,6 +1,6 @@
 # Live dictation preview
 
-Proposed revision 2 for Heman Whisper on main. Keep the existing Live overlay and refine its appearance before paste.
+Proposed revision 2 for WhisperPace on main. Keep the existing Live overlay and refine its appearance before paste.
 
 | Requirement | Overlay test |
 | --- | --- |

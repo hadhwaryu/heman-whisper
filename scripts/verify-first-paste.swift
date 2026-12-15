@@ -38,7 +38,7 @@ func option(_ pressed: Bool) {
 // recording. The real run makes one attempt per app and never restarts Whisper.
 let probe = CommandLine.arguments.contains("--probe")
 let whisperID = "com.hadhwaryu.hemanwhisper"
-let installed = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Heman Whisper.app")
+let installed = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/WhisperPace.app")
 func whisperPID() -> pid_t? {
     let apps = NSRunningApplication.runningApplications(withBundleIdentifier: whisperID)
     guard apps.count == 1, let app = apps.first, app.bundleURL?.path == installed.path else { return nil }

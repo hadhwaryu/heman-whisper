@@ -1010,10 +1010,7 @@ struct PendingWav {
 
 impl PendingWav {
     fn save(dir: &std::path::Path, samples: Vec<f32>) -> impl Future<Output = Option<Self>> {
-        let name = format!(
-            "heman-whisper-{}.wav",
-            chrono::Utc::now().timestamp_micros()
-        );
+        let name = format!("whisperpace-{}.wav", chrono::Utc::now().timestamp_micros());
         let path = dir.join(&name);
         let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Self> {
             // Only remove a file this take actually created.
@@ -1547,7 +1544,7 @@ impl ShortcutAction for TranscribeAction {
                                 // before the next session can start.
                                 let session = RECORDING_SESSION.load(Ordering::SeqCst);
                                 // Off the main thread: paste sleeps between steps, and a
-                                // paste into Heman Whisper's own windows needs the main thread free.
+                                // paste into WhisperPace's own windows needs the main thread free.
                                 std::thread::Builder::new()
                                     .name("paste".into())
                                     .spawn(move || {

@@ -60,3 +60,14 @@ test("codesign receives the earlier designated requirement as a literal", async 
     "/tmp/Test.app",
   ]);
 });
+
+test("update checks include the previous app name during a rename", async () => {
+  const { installedApps } = await import("../installed-apps");
+  const legacy = "/Applications/Heman Whisper.app";
+  const current = "/Applications/WhisperPace.app";
+  expect(installedApps("/Applications", (path) => path === legacy)).toEqual([
+    legacy,
+  ]);
+  expect(installedApps("/Applications", () => true)).toEqual([current, legacy]);
+  expect(installedApps("/Applications", () => false)).toEqual([]);
+});

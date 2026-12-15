@@ -25,7 +25,7 @@ for (const [path, module] of Object.entries(localeModules)) {
   }
 }
 
-// Heman Whisper workspace copy uses the configured English fallback.
+// WhisperPace workspace copy uses the configured English fallback.
 resources.en.workspace = workspaceEnglish;
 
 // Build supported languages list from discovered locales + metadata

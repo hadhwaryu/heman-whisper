@@ -1,8 +1,8 @@
 // Offline A/B check for synthetic test WAVs only.
-use heman_whisper_lib::audio_toolkit::audio::{CaptureSink, CaptureVad, VadPolicy};
-use heman_whisper_lib::audio_toolkit::vad::*;
 use handy_recorder::{AudioChunk, Sink};
 use std::sync::{mpsc, Arc};
+use whisperpace_lib::audio_toolkit::audio::{CaptureSink, CaptureVad, VadPolicy};
+use whisperpace_lib::audio_toolkit::vad::*;
 
 // Match the app's default offline detector on both sides of the comparison.
 fn capture(samples: &[f32], enabled: bool) -> anyhow::Result<Vec<f32>> {

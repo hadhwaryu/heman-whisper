@@ -1,6 +1,6 @@
 # Live preview implementation plan
 
-Heman Whisper · feat/live-preview · session 44d3fc8b1f334f2ea7664f9d7fed2ebe  
+WhisperPace · feat/live-preview · session 44d3fc8b1f334f2ea7664f9d7fed2ebe<br>
 Target hadhwaryu/heman-whisper main at de4d591ed0963274e85c8f80cd78e8668d914746
 
 The owner approved [revision 2](../features/live-preview.md) and requested implementation. Prioritize faster words and a visible ending without changing final accuracy. The original delivery grant covers visual polish only. The expanded engine work requires separate human handling for publication. No installation, settings edits, downloaded models, personal audio, new persistence or external services.

@@ -4,7 +4,7 @@
 - [ ] Verify macOS toolchain (previously Xcode full installation and Rust were missing; recheck current state).
 - [ ] Build and test the initial macOS baseline.
 - [ ] Finalize spec and plan using heman-dev gates.
-- [ ] Verify the Heman Whisper bundle ID, branding, and required notices.
+- [ ] Verify the WhisperPace bundle ID, branding, and required notices.
 - [ ] Deliver missing P0 features in tested slices.
 - [ ] Evaluate quality, latency, memory, offline behavior and failure recovery.
 - [ ] Package macOS app; document permissions, model setup, signing limitations and troubleshooting.

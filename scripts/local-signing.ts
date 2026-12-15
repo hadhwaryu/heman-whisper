@@ -1,4 +1,5 @@
 // Local development only. Release updates still require mac-update.ts.
+import { installedApps } from "./installed-apps";
 import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
@@ -43,9 +44,8 @@ if (import.meta.main) {
   );
   const pin = cert.fingerprint.replaceAll(":", "");
   const path = realpathSync(process.argv[3]);
-  const installed = join(homedir(), "Applications/Heman Whisper.app");
   if (process.argv[2] === "sign") {
-    if (path !== resolve("src-tauri/target/local/next/Heman Whisper.app"))
+    if (path !== resolve("src-tauri/target/local/next/WhisperPace.app"))
       throw Error("Sign only the staged development app");
     const bundle = execFileSync(
       "/usr/libexec/PlistBuddy",
@@ -67,9 +67,11 @@ if (import.meta.main) {
       path,
     );
   } else if (process.argv[2] === "update") {
-    verify(installed, pin);
+    const apps = installedApps(join(homedir(), "Applications"));
+    if (!apps.length) throw Error("No installed app to verify");
+    for (const installed of apps) verify(installed, pin);
   } else if (process.argv[2] !== "verify")
     throw Error("Expected sign, verify or update");
   verify(path, pin);
-  console.log("Local Heman Whisper signature verified", cert.fingerprint256);
+  console.log("Local WhisperPace signature verified", cert.fingerprint256);
 }

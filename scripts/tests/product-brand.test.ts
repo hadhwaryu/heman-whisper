@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 
 test("both menu titles identify the installed product", async () => {
   const tray = await Bun.file("src-tauri/src/tray.rs").text();
-  expect(tray.match(/"Heman Whisper v\{\}(?: \(Dev\))?"/g)?.sort()).toEqual(
-    ['"Heman Whisper v{}"', '"Heman Whisper v{} (Dev)"'].sort(),
+  expect(tray.match(/"WhisperPace v\{\}(?: \(Dev\))?"/g)?.sort()).toEqual(
+    ['"WhisperPace v{}"', '"WhisperPace v{} (Dev)"'].sort(),
   );
 });
 
@@ -54,7 +54,7 @@ test("packaging and onboarding direct users to this project", () => {
   ]) {
     const source = readFileSync(path, "utf8");
     expect(source).not.toMatch(/Handy|handy\.computer/);
-    expect(source).toMatch(/Heman Whisper|hadhwaryu\/heman-whisper/);
+    expect(source).toMatch(/WhisperPace|hadhwaryu\/heman-whisper/);
   }
 });
 

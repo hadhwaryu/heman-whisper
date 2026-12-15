@@ -1,6 +1,6 @@
 # Cosmetic signing metadata · proposed policy
 
-Only the existing Heman Whisper Windows description may change from the upstream name to the existing product name. The original literal command and new structured arguments must match exactly. Executable, endpoint, account, certificate profile, flags and input placeholder stay fixed. No command is executed.
+Only the existing WhisperPace Windows description may change from the upstream name to the existing product name. The original literal command and new structured arguments must match exactly. Executable, endpoint, account, certificate profile, flags and input placeholder stay fixed. No command is executed.
 
 The configuration must remain a regular non-executable file. Reject duplicate keys, ambiguous input, changed settings, additional files, invalid revisions and non-ancestor bases. A matching result is classification evidence only. All existing review and merge requirements remain in force. No previous session acquires authority. Do not split a mixed change to qualify.
 

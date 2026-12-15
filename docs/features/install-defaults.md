@@ -1,6 +1,6 @@
 # Mac installation defaults
 
-Approved. Applies when Heman Whisper creates new preferences on macOS.
+Approved. Applies when WhisperPace creates new preferences on macOS.
 
 | Requirement | Verification |
 | --- | --- |

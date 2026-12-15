@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="WhisperPace"></picture>
 
 <p align="center">
   <strong>Dictate on your Mac. Fix a word before it lands in your document.</strong>
@@ -20,7 +20,7 @@
   <a href="#troubleshooting">Help</a>
 </p>
 
-Heman Whisper turns speech into text on Apple silicon Macs. Speak into the app you’re using, correct names in the live preview, or let an optional editor remove a false start. Once you download a speech model, basic dictation works offline without an account or API key.
+WhisperPace turns speech into text on Apple silicon Macs. Speak into the app you’re using, correct names in the live preview, or let an optional editor remove a false start. Once you download a speech model, basic dictation works offline without an account or API key.
 
 **Source beta** · [Build the Mac app](#build-the-macos-app) or [try the browser simulation](https://hadhwaryu.github.io/heman-whisper/) without installing anything.
 
@@ -47,7 +47,7 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 
 </details>
 
-## Why Heman Whisper?
+## Why WhisperPace?
 
 - **Switch mid-sentence.** Start with Light and switch to Smart without recording again.
 - **Correct a name by voice.** Select a word in [Live](#correct-a-word-while-you-speak) and say its replacement.
@@ -67,11 +67,11 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 After installing the tools, run these commands in Terminal. The first build can take several minutes.
 
 ```sh
-git clone https://github.com/hadhwaryu/heman-whisper.git
-cd heman-whisper
+git clone https://github.com/hadhwaryu/heman-whisper.git whisperpace
+cd whisperpace
 bun install --frozen-lockfile
 bun run tauri build --debug --bundles app
-open "src-tauri/target/debug/bundle/macos/Heman Whisper.app"
+open "src-tauri/target/debug/bundle/macos/WhisperPace.app"
 ```
 
 The last command opens the local debug app using Cargo’s default build folder. Keep it separate from any installed version. [Updating an existing installation](docs/operations.md#macos-update-verification) takes additional steps.
@@ -308,7 +308,7 @@ Follow **Mac shortcuts** down the middle for an unedited recording. The left sid
 
 ## License
 
-Heman Whisper is developed and maintained by Himanshu Adhwaryu, with original enhancements to local dictation, intelligent cleanup, and macOS integration.
+WhisperPace is developed and maintained by Himanshu Adhwaryu, with original enhancements to local dictation, intelligent cleanup, and macOS integration.
 
 Licensed under the [MIT License](LICENSE). Downloaded models retain their respective licenses.
 

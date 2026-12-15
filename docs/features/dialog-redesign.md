@@ -1,8 +1,8 @@
-# Heman Whisper dialog redesign
+# WhisperPace dialog redesign
 
 Status: Approved
 
-Open Heman Whisper to see whether dictation is ready, which shortcut starts it, and whether it uses Raw or Smart mode. Use a light, warm workspace with plum accents, prominent typography, and top-level navigation organized around user tasks.
+Open WhisperPace to see whether dictation is ready, which shortcut starts it, and whether it uses Raw or Smart mode. Use a light, warm workspace with plum accents, prominent typography, and top-level navigation organized around user tasks.
 
 | ID | Requirement | Acceptance check |
 |---|---|---|
@@ -14,4 +14,4 @@ Open Heman Whisper to see whether dictation is ready, which shortcut starts it, 
 
 The recording overlay, transcription engine, insert behavior, and operating-system dialogs are outside this pass. The redesign introduces no new data inputs, secrets, network services, or external writes. Use existing settings, permission, and model status as inputs.
 
-Manual acceptance: Launch the macOS build with a clean profile, finish setup, dictate into another app, then reopen Heman Whisper and change the shortcut and a vocabulary entry using the new navigation. Check visual hierarchy and keyboard focus at the smallest supported window size.
+Manual acceptance: Launch the macOS build with a clean profile, finish setup, dictate into another app, then reopen WhisperPace and change the shortcut and a vocabulary entry using the new navigation. Check visual hierarchy and keyboard focus at the smallest supported window size.

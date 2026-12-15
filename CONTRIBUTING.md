@@ -1,10 +1,10 @@
-# Contributing to Heman Whisper
+# Contributing to WhisperPace
 
 The beta focuses on Apple Silicon Macs. Useful reports include dropped words at normal speed, cleanup that changes meaning, spacing between dictations and text inserted into the wrong field.
 
 ## Share a reproducible example
 
-Open a [Heman Whisper issue](https://github.com/hadhwaryu/heman-whisper/issues/new/choose). Search for an existing report first. Include the build or commit, macOS version, chip, model names, shortcut and destination app. Reproduce the behavior in a blank document with a made-up sentence and compare what you said with what actually appeared. Mark anything you could not observe as unknown.
+Open a [WhisperPace issue](https://github.com/hadhwaryu/heman-whisper/issues/new/choose). Search for an existing report first. Include the build or commit, macOS version, chip, model names, shortcut and destination app. Reproduce the behavior in a blank document with a made-up sentence and compare what you said with what actually appeared. Mark anything you could not observe as unknown.
 
 Reports are public. Follow the [privacy guide](PRIVACY.md). For suspected vulnerabilities, keep exploit details private. Use GitHub's private vulnerability reporting option if available, or request a private contact from the maintainer without disclosing the issue.
 

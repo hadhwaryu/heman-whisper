@@ -133,7 +133,7 @@ impl TranscriptionJobManager {
 
         let hm = self.app.state::<Arc<HistoryManager>>();
         let file_name = format!(
-            "heman-whisper-file-{}.wav",
+            "whisperpace-file-{}.wav",
             chrono::Utc::now().timestamp_millis()
         );
         let recording = hm.get_audio_file_path(&file_name);

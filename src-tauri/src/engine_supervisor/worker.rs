@@ -503,7 +503,7 @@ fn init_logger() {
 }
 
 /// SIGUSR2 toggles transcription in the app (and WebKitGTK uses SIGUSR1).
-/// Aimed at Heman Whisper by name, e.g. the README's `pkill -USR2 -n heman-whisper`, one
+/// Aimed at WhisperPace by name, e.g. the README's `pkill -USR2 -n whisperpace`, one
 /// can reach this worker instead, and its default action would kill it.
 #[cfg(unix)]
 fn ignore_app_signals() {
@@ -515,8 +515,8 @@ fn ignore_app_signals() {
 }
 
 /// Started from /proc/self/exe, the kernel names this process "exe". Name it
-/// as Heman Whisper's, but not `heman-whisper`: `pkill`/`killall` match names case-sensitively,
-/// so `pkill -USR2 -n heman-whisper` keeps reaching the app, never this newer process.
+/// as WhisperPace's, but not `whisperpace`: `pkill`/`killall` match names case-sensitively,
+/// so `pkill -USR2 -n whisperpace` keeps reaching the app, never this newer process.
 #[cfg(target_os = "linux")]
 fn set_process_name() {
     // SAFETY: PR_SET_NAME copies a NUL-terminated name of up to 16 bytes.

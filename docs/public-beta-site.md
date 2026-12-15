@@ -20,7 +20,7 @@ Open-source dictation for Apple silicon Macs. Speak into your apps with local sp
 
 ## Draft post for the source preview
 
-I built Heman Whisper because I wanted to dictate a message at normal speed and spend less time fixing the result. It runs speech recognition on my Mac and can use a second local model to clean up grammar.
+I built WhisperPace because I wanted to dictate a message at normal speed and spend less time fixing the result. It runs speech recognition on my Mac and can use a second local model to clean up grammar.
 
 One detail I care about is the difference between “test” and “tests.” I’d love to hear where your own words get lost. Try two sentences in TextEdit and tell me what changed. Please use made-up examples and leave private recordings out of GitHub.
 
