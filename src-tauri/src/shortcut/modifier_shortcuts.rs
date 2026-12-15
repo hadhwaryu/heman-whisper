@@ -18,13 +18,20 @@ pub(super) enum Action {
     Tap(&'static str, Instant),
     Down(&'static str, Instant),
     Up(&'static str),
+    Switch(&'static str, Instant),
+    EndPair(&'static str, Instant),
     Upgrade,
     CancelChord(Instant),
 }
 
+const PAIR: Modifiers = Modifiers::CTRL.union(Modifiers::OPT);
+
 struct Gesture {
     id: &'static str,
     release: Modifiers,
+    // Physical keys in a default two-key hold, distinct from a custom chord.
+    paired: Option<Modifiers>,
+    cancel: Option<Modifiers>,
     pressed: Instant,
     selected_at: Instant,
     started: bool,
@@ -73,11 +80,11 @@ impl ModifierShortcuts {
         self.bindings.remove(id);
         // Suspension can hide the release from this binding. Cancel only
         // its active hold, and ignore the rest of this chord after rebinding.
-        if self
-            .gesture
-            .as_ref()
-            .is_some_and(|g| g.id == id || (id == LIGHT && g.alias.is_some()))
-        {
+        if self.gesture.as_ref().is_some_and(|g| {
+            g.id == id
+                || (g.paired.is_some() && matches!(id, LIGHT | SMART))
+                || (id == LIGHT && g.alias.is_some())
+        }) {
             self.wait_for_release = true;
             return self.interrupt();
         }
@@ -113,14 +120,16 @@ impl ModifierShortcuts {
         let Some(g) = self.gesture.as_mut() else {
             return;
         };
-        if let Some(alias) = g.alias {
-            if cancel
-                .and_then(|s| s.parse::<Hotkey>().ok())
-                .is_some_and(|k| k.key.is_none() && k.modifiers.matches(alias))
-            {
-                self.gesture = None;
-                return;
-            }
+        g.cancel = cancel
+            .and_then(|s| s.parse::<Hotkey>().ok())
+            .filter(|k| k.key.is_none())
+            .map(|k| k.modifiers);
+        if g.alias
+            .zip(g.cancel)
+            .is_some_and(|(alias, cancel)| cancel.matches(alias))
+        {
+            self.gesture = None;
+            return;
         }
         // Never use an in-progress Option chord to end an existing locked take.
         g.hold_after = match mode {
@@ -217,12 +226,25 @@ impl ModifierShortcuts {
         }
         self.typing_chord = event.key.is_some() && event.is_key_down && !event.modifiers.is_empty();
         if !event.is_key_down {
-            let g = self.gesture.as_ref()?;
+            let g = self.gesture.as_mut()?;
             if !event
                 .changed_modifier
                 .is_some_and(|m| g.release.intersects(m))
             {
                 return None;
+            }
+            if g.paired.is_some() {
+                if event.modifiers.intersects(PAIR) {
+                    g.paired = Some(event.modifiers & PAIR);
+                    return None;
+                }
+                let g = self.gesture.take()?;
+                if g.started {
+                    return Some(Action::EndPair(g.id, g.pressed));
+                }
+                // A quick Control+Option chord must never latch the microphone.
+                return (now.duration_since(g.pressed) >= g.hold_after?)
+                    .then_some(Action::Tap(g.id, g.pressed));
             }
             let g = self.gesture.take()?;
             return Some(if g.started {
@@ -235,6 +257,49 @@ impl ModifierShortcuts {
             });
         }
 
+        if let Some(g) = self.gesture.as_mut() {
+            // Only the two standalone Mac defaults can share a hold. Keep
+            // the original provisional capture when the second key arrives early.
+            if g.hold_after.is_some()
+                && event.key.is_none()
+                && !g.cancel.is_some_and(|key| key.matches(event.modifiers))
+                && self
+                    .bindings
+                    .get(LIGHT)
+                    .is_some_and(|b| b.0 == Modifiers::CTRL)
+                && self
+                    .bindings
+                    .get(SMART)
+                    .is_some_and(|b| b.0 == Modifiers::OPT)
+            {
+                let down = event.modifiers - Modifiers::SHIFT;
+                if event.changed_modifier.is_some_and(|m| m.intersects(PAIR))
+                    && (down - PAIR).is_empty()
+                {
+                    // Ignore duplicate down events while one mode key is held.
+                    if !PAIR.matches(down) {
+                        return None;
+                    }
+                    let previous = g.paired.replace(down).unwrap_or(g.release);
+                    g.release = PAIR;
+                    if PAIR.matches(previous) {
+                        return None;
+                    }
+                    g.id = if g.id == LIGHT { SMART } else { LIGHT };
+                    return g.started.then_some(Action::Switch(g.id, g.pressed));
+                }
+                if shift && (g.started || g.paired.is_some()) {
+                    if g.id == SMART || crate::actions::live_edit::focused() {
+                        return None;
+                    }
+                    // Shift selects the same effective mode before or after
+                    // capture starts. Control still owns the physical release.
+                    g.paired.get_or_insert(down);
+                    g.id = SMART;
+                    return g.started.then_some(Action::Switch(SMART, g.pressed));
+                }
+            }
+        }
         self.preview_handoff = None;
         if self.gesture.as_ref().is_some_and(|g| g.started) {
             let smart_chord = event.key.is_none()
@@ -285,6 +350,8 @@ impl ModifierShortcuts {
             self.gesture = Some(Gesture {
                 id,
                 release,
+                paired: None,
+                cancel: None,
                 pressed,
                 selected_at: now,
                 started: false,
@@ -312,7 +379,11 @@ impl ModifierShortcuts {
                 coordinator.cancel_chord(at);
                 return;
             }
-            Action::Down(id, _) | Action::Tap(id, _) | Action::Up(id) => id,
+            Action::Switch(id, _)
+            | Action::EndPair(id, _)
+            | Action::Down(id, _)
+            | Action::Tap(id, _)
+            | Action::Up(id) => id,
         };
         let shortcut = match self.bindings.get(id) {
             Some((_, key)) => key.clone(),
@@ -339,6 +410,15 @@ impl ModifierShortcuts {
             Action::Tap(_, at) => {
                 send(true, at);
                 send(false, now);
+            }
+            Action::Switch(_, owner) | Action::EndPair(_, owner) => {
+                coordinator.held_mode(
+                    owner,
+                    id,
+                    &shortcut,
+                    matches!(action, Action::Switch(..)),
+                    now,
+                );
             }
             Action::Down(_, at) => send(true, at),
             Action::Up(_) => send(false, now),
@@ -843,5 +923,181 @@ mod tests {
             keys.input(event(shift, shift, true), held),
             Some(Action::Upgrade)
         );
+    }
+
+    #[test]
+    fn held_modes_wait_for_the_last_release() {
+        let mut keys = ModifierShortcuts::default();
+        keys.register(LIGHT, "ctrl");
+        keys.register(SMART, "option");
+        let at = Instant::now();
+        let later = at + Duration::from_secs(60);
+        let (a, b) = (M::CTRL_LEFT, M::OPT_RIGHT);
+        keys.input(event(a, a, true), at);
+        keys.arm(
+            ShortcutActivation::HoldOrToggle,
+            Duration::from_millis(300),
+            false,
+            None,
+        );
+        assert_eq!(keys.tick(later, false), Some(Action::Down(LIGHT, at)));
+        let change = keys.input(event(a | b, b, true), later);
+        assert_eq!(change, Some(Action::Switch(SMART, at)));
+        assert_eq!(keys.input(event(b, a, false), later), None);
+        assert_eq!(
+            keys.input(event(M::empty(), b, false), later),
+            Some(Action::EndPair(SMART, at))
+        );
+    }
+
+    #[test]
+    fn held_modes_preserve_custom_chord_release() {
+        let mut keys = ModifierShortcuts::default();
+        keys.register(LIGHT, "ctrl+option");
+        let at = Instant::now();
+        let (a, b) = (M::CTRL_LEFT, M::OPT_RIGHT);
+        keys.input(event(a | b, b, true), at);
+        keys.arm(ShortcutActivation::PushToTalk, Duration::ZERO, false, None);
+        assert_eq!(keys.tick(at, false), Some(Action::Down(LIGHT, at)));
+        assert_eq!(keys.input(event(a, b, false), at), Some(Action::Up(LIGHT)));
+    }
+
+    #[test]
+    fn held_modes_repeat_without_restarting_and_cancel_on_typing() {
+        for (a, b, start, other) in [
+            (M::CTRL_RIGHT, M::OPT_LEFT, LIGHT, SMART),
+            (M::OPT_RIGHT, M::CTRL_LEFT, SMART, LIGHT),
+        ] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(LIGHT, "ctrl");
+            keys.register(SMART, "option");
+            let at = Instant::now();
+            keys.input(event(a, a, true), at);
+            keys.arm(
+                ShortcutActivation::HoldOrToggle,
+                Duration::from_millis(300),
+                false,
+                None,
+            );
+            assert_eq!(
+                keys.input(event(a | b, b, true), at + Duration::from_millis(100)),
+                None
+            );
+            assert_eq!(keys.provisional_press(), Some(at));
+            assert_eq!(keys.pending_preview(), Some(other == SMART));
+            let held = at + Duration::from_millis(300);
+            assert_eq!(keys.tick(held, false), Some(Action::Down(other, at)));
+            for expected in [start, other, start] {
+                assert_eq!(keys.input(event(a, b, false), held), None);
+                assert_eq!(
+                    keys.input(event(a | b, b, true), held),
+                    Some(Action::Switch(expected, at))
+                );
+                assert_eq!(keys.input(event(a | b, b, true), held), None);
+            }
+            assert_eq!(keys.input(letter(), held), Some(Action::CancelChord(at)));
+            assert_eq!(keys.input(event(M::empty(), a, false), held), None);
+        }
+    }
+
+    #[test]
+    fn held_modes_ignore_repeated_down_and_respect_cancel_binding() {
+        for (key, other, id) in [
+            (M::CTRL_LEFT, M::OPT_RIGHT, LIGHT),
+            (M::OPT_LEFT, M::CTRL_RIGHT, SMART),
+        ] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(LIGHT, "ctrl");
+            keys.register(SMART, "option");
+            let at = Instant::now();
+            keys.input(event(key, key, true), at);
+            keys.arm(
+                ShortcutActivation::PushToTalk,
+                Duration::ZERO,
+                false,
+                Some("ctrl+option"),
+            );
+            assert_eq!(keys.tick(at, false), Some(Action::Down(id, at)));
+            assert_eq!(keys.input(event(key, key, true), at), None);
+            assert_eq!(
+                keys.input(event(key | other, other, true), at),
+                Some(Action::CancelChord(at))
+            );
+        }
+    }
+
+    #[test]
+    fn held_modes_discard_quick_chords_and_cancel_secure_holds() {
+        for started in [false, true] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(LIGHT, "ctrl");
+            keys.register(SMART, "option");
+            let at = Instant::now();
+            let (a, b) = (M::CTRL_LEFT, M::OPT_RIGHT);
+            keys.observe(event(a, a, true), at, false);
+            keys.arm(
+                ShortcutActivation::HoldOrToggle,
+                Duration::from_millis(300),
+                false,
+                None,
+            );
+            assert_eq!(keys.observe(event(a | b, b, true), at, false), None);
+            let now = if started {
+                at + Duration::from_secs(1)
+            } else {
+                at
+            };
+            if started {
+                assert_eq!(keys.tick(now, false), Some(Action::Down(SMART, at)));
+                assert_eq!(keys.tick(now, true), Some(Action::CancelChord(at)));
+            }
+            assert_eq!(keys.observe(event(a, b, false), now, false), None);
+            assert_eq!(keys.observe(event(M::empty(), a, false), now, false), None);
+            assert_eq!(keys.tick(now, false), None);
+            assert_eq!(keys.provisional_press(), None);
+        }
+    }
+
+    #[test]
+    fn held_modes_option_after_shift_returns_to_light_on_either_side_of_threshold() {
+        for early in [true, false] {
+            let mut keys = ModifierShortcuts::default();
+            keys.register(LIGHT, "ctrl");
+            keys.register(SMART, "option");
+            let at = Instant::now();
+            let threshold = Duration::from_millis(300);
+            let held = at + threshold;
+            let (ctrl, opt, shift) = (M::CTRL_LEFT, M::OPT_RIGHT, M::SHIFT_LEFT);
+            keys.input(event(ctrl, ctrl, true), at);
+            keys.arm(ShortcutActivation::HoldOrToggle, threshold, false, None);
+            if !early {
+                assert_eq!(keys.tick(held, false), Some(Action::Down(LIGHT, at)));
+            }
+            let when = if early {
+                at + Duration::from_millis(150)
+            } else {
+                held
+            };
+            let upgrade = keys.input(event(ctrl | shift, shift, true), when);
+            if early {
+                assert_eq!(upgrade, None);
+                keys.arm(ShortcutActivation::HoldOrToggle, threshold, false, None);
+            } else {
+                assert!(matches!(upgrade, Some(Action::Switch(SMART, _))));
+            }
+            assert_eq!(keys.input(event(ctrl, shift, false), when), None);
+            if early {
+                assert_eq!(keys.tick(held, false), Some(Action::Down(SMART, at)));
+            }
+            assert_eq!(
+                keys.input(event(ctrl | opt, opt, true), held),
+                Some(Action::Switch(LIGHT, at))
+            );
+            assert_eq!(keys.input(event(ctrl, opt, false), held), None);
+            assert_eq!(
+                keys.input(event(M::empty(), ctrl, false), held),
+                Some(Action::EndPair(LIGHT, at))
+            );
+        }
     }
 }

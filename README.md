@@ -79,7 +79,7 @@ Look for the green **LIGHT** or purple **SMART** badge. The app requests audio a
 <details>
 <summary>Other ways to dictate</summary>
 
-**Hold to talk.** Hold either shortcut, speak and release to finish.
+**Hold to talk.** Hold either shortcut, speak and release to finish. With the default Mac shortcuts, keep **Control** down and tap **Option** to switch to Smart. Tap **Option** again to return to Light. You can also start with **Option** and tap **Control**. To change hands, press the other shortcut before releasing the first. The badge shows the mode for the whole draft. Release the last key to paste once.
 
 **Use Shift.** Press **Shift** during Light to apply Smart to the whole draft. Releasing Shift keeps Smart active. Tap the Light shortcut to finish.
 
