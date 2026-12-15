@@ -48,6 +48,8 @@ use super::handler::handle_shortcut_event;
 #[cfg(target_os = "macos")]
 #[derive(Default)]
 struct DictationKeys {
+    enter_down: [bool; 2],
+    pending: std::collections::VecDeque<handy_keys::KeyEvent>,
     enter_owner: Option<std::time::Instant>,
     bindings: HashMap<String, Hotkey>,
     routes: Vec<(&'static str, Hotkey)>,
@@ -129,9 +131,32 @@ impl DictationKeys {
         // The tap observes Shift and Option themselves without blocking them.
         if let Some(blocked) = listener.blocking_hotkeys() {
             let mut blocked = blocked.lock().unwrap_or_else(|poison| poison.into_inner());
+            // The listener uses this lock to decide which presses to swallow.
+            // Preserve events already queued before enabling a new finish route.
+            if self
+                .routes
+                .iter()
+                .any(|(id, key)| *id == "finish_enter" && !blocked.contains(key))
+            {
+                self.preserve_pending(std::iter::from_fn(|| listener.try_recv()));
+            }
             blocked.clear();
             blocked.extend(self.routes.iter().map(|(_, key)| *key));
         }
+    }
+
+    fn preserve_pending(&mut self, events: impl IntoIterator<Item = handy_keys::KeyEvent>) {
+        self.pending.extend(events);
+    }
+
+    fn next_event(
+        &mut self,
+        receive: impl FnOnce() -> Option<handy_keys::KeyEvent>,
+    ) -> Option<(handy_keys::KeyEvent, bool)> {
+        self.pending
+            .pop_front()
+            .map(|event| (event, false))
+            .or_else(|| receive().map(|event| (event, true)))
     }
 
     fn cancel_hidden_release(&mut self, app: &AppHandle) {
@@ -143,15 +168,37 @@ impl DictationKeys {
     }
 
     fn interrupt_hold(&mut self) -> Option<std::time::Instant> {
+        self.enter_down = [false; 2];
         self.held.take().map(|(_, _, pressed_at)| pressed_at)
     }
 
+    #[cfg(test)]
     fn edge(
         &mut self,
         now: std::time::Instant,
         event: handy_keys::KeyEvent,
     ) -> Option<(&'static str, Hotkey, bool)> {
+        self.routed_edge(now, event, true)
+    }
+
+    fn routed_edge(
+        &mut self,
+        now: std::time::Instant,
+        event: handy_keys::KeyEvent,
+        armed: bool,
+    ) -> Option<(&'static str, Hotkey, bool)> {
         let physical = event.key?;
+        // A repeat loses its modifiers when Shift or Command comes up.
+        // Track only the two finish keys, including presses begun while idle.
+        let repeat = match physical {
+            handy_keys::Key::Return => {
+                std::mem::replace(&mut self.enter_down[0], event.is_key_down)
+            }
+            handy_keys::Key::KeypadEnter => {
+                std::mem::replace(&mut self.enter_down[1], event.is_key_down)
+            }
+            _ => false,
+        };
         if !event.is_key_down {
             let (id, hotkey, _) = self.held?;
             if hotkey.key != Some(physical) {
@@ -169,6 +216,9 @@ impl DictationKeys {
             .routes
             .iter()
             .find(|(_, h)| h.key == Some(physical) && h.modifiers.matches(event.modifiers))?;
+        if id == "finish_enter" && (!armed || repeat) {
+            return None;
+        }
         self.held = Some((id, hotkey, now));
         Some((id, hotkey, true))
     }
@@ -306,7 +356,7 @@ impl NativeKeysState {
                         }
                     }
                 };
-                while let Some(event) = listener.try_recv() {
+                while let Some((event, armed)) = alias.next_event(|| listener.try_recv()) {
                     let now = std::time::Instant::now();
                     let secure = crate::secure_input::is_enabled_now();
                     let before = modifiers.provisional_press();
@@ -318,7 +368,9 @@ impl NativeKeysState {
                     sync_capture(before, modifiers.provisional_press());
                     if secure {
                         alias.cancel_hidden_release(&app);
-                    } else if let Some((binding, hotkey, pressed)) = alias.edge(now, event) {
+                    } else if let Some((binding, hotkey, pressed)) =
+                        alias.routed_edge(now, event, armed)
+                    {
                         if let Some(coordinator) =
                             app.try_state::<crate::TranscriptionCoordinator>()
                         {
@@ -801,6 +853,34 @@ mod cleanup_alias_tests {
     use super::*;
 
     #[test]
+    fn queued_return_before_activation_cannot_finish() {
+        use handy_keys::{Key, KeyEvent, Modifiers};
+        let at = std::time::Instant::now();
+        let mut keys = DictationKeys::default();
+        keys.registered("transcribe", "ctrl");
+        let down = KeyEvent {
+            key: Some(Key::Return),
+            modifiers: Modifiers::empty(),
+            is_key_down: true,
+            changed_modifier: None,
+        };
+        keys.enter_owner = Some(at);
+        keys.update_routes(None);
+        keys.preserve_pending([down]);
+        let (event, armed) = keys.next_event(|| None).unwrap();
+        assert!(keys.routed_edge(at, event, armed).is_none());
+        assert!(keys.edge(at, down).is_none());
+        keys.edge(
+            at,
+            KeyEvent {
+                is_key_down: false,
+                ..down
+            },
+        );
+        assert_eq!(keys.edge(at, down).unwrap().0, "finish_enter");
+    }
+
+    #[test]
     fn enter_routes_only_plain_unassigned_keys_during_a_take() {
         use handy_keys::{Key, KeyEvent, Modifiers};
         let mut keys = DictationKeys::default();
@@ -818,6 +898,7 @@ mod cleanup_alias_tests {
             keys.edge(at, event(Key::Return, plain, true)).is_none(),
             "suspending all bindings must release Enter for shortcut capture"
         );
+        keys.edge(at, event(Key::Return, plain, false));
         keys.enter_owner = None;
         keys.registered("transcribe", "ctrl");
         for key in [Key::Return, Key::KeypadEnter] {
@@ -826,19 +907,28 @@ mod cleanup_alias_tests {
             assert!(keys.edge(at, down).is_none());
             keys.enter_owner = Some(at);
             keys.update_routes(None);
-            assert!(keys
-                .edge(at, event(key, Modifiers::CMD_LEFT, true))
-                .is_none());
+            assert!(keys.edge(at, down).is_none(), "idle repeat after locking");
+            keys.edge(at, event(key, plain, false));
+            for modifier in [Modifiers::CMD_LEFT, Modifiers::SHIFT_LEFT] {
+                assert!(keys.edge(at, event(key, modifier, true)).is_none());
+                assert!(
+                    keys.edge(at, down).is_none(),
+                    "repeat after modifier release"
+                );
+                keys.edge(at, event(key, plain, false));
+            }
             assert_eq!(keys.edge(at, down).unwrap().0, "finish_enter");
             assert!(keys.edge(at, down).is_none());
             keys.enter_owner = None;
             keys.update_routes(None);
             keys.edge(at, event(key, plain, false));
             assert!(keys.edge(at, down).is_none());
+            keys.edge(at, event(key, plain, false));
         }
         keys.enter_owner = Some(at);
         keys.update_routes(Some("return"));
         assert!(keys.edge(at, event(Key::Return, plain, true)).is_none());
+        keys.edge(at, event(Key::Return, plain, false));
         keys.registered("transcribe", "return");
         keys.update_routes(None);
         assert_eq!(
