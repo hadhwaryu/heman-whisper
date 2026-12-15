@@ -230,6 +230,8 @@ enum Command {
     FinishEnter(Instant),
     #[cfg(target_os = "macos")]
     Provisional(Option<Instant>, Option<Instant>),
+    #[cfg(target_os = "macos")]
+    HeldMode(Instant, InputEvent),
     CancelChord(Instant),
     Upgrade,
     Input(InputEvent),
@@ -355,7 +357,31 @@ impl CoordinatorState {
         })
     }
 
-    fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
+    fn on_input(&mut self, input: InputEvent, now: Instant) -> Option<Effect> {
+        self.route_input(input, now, false)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn held_mode(&mut self, owner: Instant, mut input: InputEvent) -> Option<Effect> {
+        // An overlap is part of one physical hold. Never let a stale switch
+        // start a new recording or stop a locked one after cancellation.
+        let active = match (&self.stage, &self.hold, &self.pending_press) {
+            (Stage::Recording(id), Some(h), _) if !h.locked && h.owner == owner => id,
+            (Stage::Processing, _, Some(p)) if !p.locked && p.owner == owner => &p.binding_id,
+            _ => return None,
+        };
+        if self.pending_release.is_some() {
+            return None;
+        }
+        if !input.is_pressed {
+            // A rejected mode change must still release the actual recording.
+            input.binding_id.clone_from(active);
+        }
+        let now = input.received_at;
+        self.route_input(input, now, true)
+    }
+
+    fn route_input(&mut self, mut input: InputEvent, now: Instant, paired: bool) -> Option<Effect> {
         // A confirmed physical modifier tap can change cleanup on a locked take. External
         // controls and Shift aliases retain their original stop semantics.
         #[cfg(target_os = "macos")]
@@ -375,7 +401,7 @@ impl CoordinatorState {
                 }
             }
             if let Some(pending) = &mut self.pending_press {
-                if pending.locked
+                if (pending.locked || paired)
                     && is_mode_modifier(&pending.hotkey_string)
                     && matches!(
                         (pending.binding_id.as_str(), input.binding_id.as_str()),
@@ -390,7 +416,7 @@ impl CoordinatorState {
                     return None;
                 }
             }
-            if self.is_recording_locked() {
+            if self.is_recording_locked() || paired {
                 if let Stage::Recording(active) = &self.stage {
                     if matches!(
                         (active.as_str(), input.binding_id.as_str()),
@@ -413,6 +439,9 @@ impl CoordinatorState {
                     }
                 }
             }
+        }
+        if paired && input.is_pressed {
+            return None;
         }
         // Only a locked take or an explicit external stop can use another
         // shortcut to stop. A physical hold must keep its own release, even
@@ -890,6 +919,12 @@ impl TranscriptionCoordinator {
                                 crate::overlay::emit_cleanup_mode(&app, true);
                             }
                         }
+                        #[cfg(target_os = "macos")]
+                        Command::HeldMode(owner, input) => {
+                            if let Some(effect) = state.held_mode(owner, input) {
+                                run_effect(&app, &mut state, effect);
+                            }
+                        }
                         Command::Input(input) => {
                             // Hold durations are measured edge-to-edge via the
                             // sender's stamp, so time spent blocked in a prior
@@ -1018,6 +1053,22 @@ impl TranscriptionCoordinator {
     #[cfg(target_os = "macos")]
     pub fn provisional(&self, before: Option<Instant>, after: Option<Instant>) {
         let _ = self.tx.send(Command::Provisional(before, after));
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn held_mode(&self, owner: Instant, id: &str, shortcut: &str, pressed: bool, now: Instant) {
+        let _ = self.tx.send(Command::HeldMode(
+            owner,
+            InputEvent {
+                binding_id: id.into(),
+                hotkey_string: shortcut.into(),
+                is_pressed: pressed,
+                mode: ShortcutActivation::PushToTalk,
+                hold_threshold: Duration::ZERO,
+                external: false,
+                received_at: now,
+            },
+        ));
     }
 
     #[cfg(target_os = "macos")]
@@ -2525,5 +2576,57 @@ mod tests {
             "held 400ms since the real key-down: must stop, not lock"
         );
         assert_eq!(state.stage, Stage::Processing);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn held_modes_switch_live_and_queued_then_stop_once() {
+        for queued in [false, true] {
+            let mut state = CoordinatorState::new();
+            let t = Instant::now();
+            if queued {
+                drive_into_processing(&mut state, t);
+            }
+            let at = t + ms(1000);
+            let edge = |id: &str, pressed| InputEvent {
+                binding_id: id.into(),
+                hotkey_string: if id == BINDING { "ctrl" } else { "option" }.into(),
+                received_at: at + ms(500),
+                ..ptt_input(pressed)
+            };
+            let start = state.on_input(edge(BINDING, true), at);
+            assert_eq!(start.is_none(), queued);
+            assert!(state.held_mode(t, edge(OTHER_BINDING, true)).is_none());
+            let switch = state.held_mode(at, edge(OTHER_BINDING, true));
+            if queued {
+                assert!(switch.is_none());
+                assert!(
+                    matches!(state.on_processing_finished(),Some(Effect::Start{binding_id,..}) if binding_id==OTHER_BINDING)
+                );
+            } else {
+                assert!(matches!(switch,Some(Effect::Switch{next,..}) if next==OTHER_BINDING));
+            }
+            assert!(
+                matches!(state.held_mode(at,edge(BINDING,true)),Some(Effect::Switch{next,..}) if next==BINDING)
+            );
+            // Enter belongs only to hands-free dictation, even after a switch.
+            assert_eq!(state.enter_owner(), None);
+            assert!(state.finish_enter(at).is_none());
+            assert!(state.upgrade());
+            assert!(matches!(
+                state.held_mode(at, edge(OTHER_BINDING, true)),
+                Some(Effect::Switch {
+                    previous_upgrade: true,
+                    ..
+                })
+            ));
+            assert!(state.held_mode(at, edge(OTHER_BINDING, false)).is_none());
+            assert!(
+                matches!(state.on_grace_expired(),Some(Effect::Stop{binding_id,upgraded:false,..}) if binding_id==OTHER_BINDING)
+            );
+            assert!(state.finish_enter(at).is_none());
+            assert!(state.held_mode(at, edge(BINDING, true)).is_none());
+            assert!(state.on_processing_finished().is_none());
+        }
     }
 }
