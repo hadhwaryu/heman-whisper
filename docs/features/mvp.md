@@ -11,7 +11,7 @@ Convert this into the actual heman-dev spec format after discovery. Product scop
 | R6 | Configurable technical vocabulary | Dictionary persistence and recognition/correction tests |
 | R7 | Live refinement failure or timeout keeps Light edits and preserves the raw transcript in enabled history | Inject failure and timeout; verify fallback |
 | R8 | Audio and transcripts local by default | Offline test, outbound traffic check, retention review |
-| R9 | Heman Whisper branding and distinct identifiers | Inspect package metadata, UI and notices |
+| R9 | WhisperPace branding and distinct identifiers | Inspect package metadata, UI and notices |
 | R10 | Installable macOS app with permissions and model setup documented | Build and launch on target Mac |
 
 Out of scope: meetings, speaker diarization, translation, advanced personalization, shared runtime, Windows/Linux expansion. App-aware profiles and selected-text commands deferred.

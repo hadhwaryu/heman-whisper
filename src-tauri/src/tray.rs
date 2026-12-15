@@ -616,9 +616,9 @@ pub fn tray_tooltip() -> String {
 
 fn version_label() -> String {
     if cfg!(debug_assertions) {
-        format!("Heman Whisper v{} (Dev)", env!("CARGO_PKG_VERSION"))
+        format!("WhisperPace v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
-        format!("Heman Whisper v{}", env!("CARGO_PKG_VERSION"))
+        format!("WhisperPace v{}", env!("CARGO_PKG_VERSION"))
     }
 }
 
@@ -795,7 +795,7 @@ fn last_transcript_text(entry: &HistoryEntry) -> &str {
         .unwrap_or(&entry.transcription_text)
 }
 
-/// Whether Heman Whisper shows a tray (menu bar) icon: the setting is on and `--no-tray`
+/// Whether WhisperPace shows a tray (menu bar) icon: the setting is on and `--no-tray`
 /// wasn't passed. See AGENTS.md "Window and tray behavior".
 pub fn tray_enabled(settings: &settings::AppSettings, cli: &crate::cli::CliArgs) -> bool {
     settings.show_tray_icon && !cli.no_tray
@@ -831,7 +831,7 @@ pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
 /// Recovery for the macOS tray-disappearance bug (#1948, tauri-apps/tauri#12060):
 /// the `NSStatusItem` can silently vanish with no error surfaced to the app.
 /// Hiding and re-showing the tray recreates it with its current icon, menu and
-/// tooltip. Called when the user "relaunches" Heman Whisper while it is already running
+/// tooltip. Called when the user "relaunches" WhisperPace while it is already running
 /// (`RunEvent::Reopen` for Spotlight/Finder/Dock, the single-instance callback
 /// for a second process) — the natural "where did my icon go?" moment — so a
 /// relaunch brings the icon back without a full quit.
@@ -943,7 +943,7 @@ mod tests {
     #[test]
     fn menu_and_tooltip_use_the_product_name() {
         let suffix = if cfg!(debug_assertions) { " (Dev)" } else { "" };
-        let expected = format!("Heman Whisper v{}{suffix}", env!("CARGO_PKG_VERSION"));
+        let expected = format!("WhisperPace v{}{suffix}", env!("CARGO_PKG_VERSION"));
         assert_eq!(super::version_label(), expected);
         assert_eq!(super::tray_tooltip(), expected);
     }
@@ -1041,7 +1041,7 @@ mod tests {
     fn build_entry(transcription: &str, post_processed: Option<&str>) -> HistoryEntry {
         HistoryEntry {
             id: 1,
-            file_name: "heman-whisper-1.wav".to_string(),
+            file_name: "whisperpace-1.wav".to_string(),
             timestamp: 0,
             saved: false,
             title: "Recording".to_string(),

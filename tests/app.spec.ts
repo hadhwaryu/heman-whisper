@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-test.describe("Heman Whisper", () => {
+test.describe("WhisperPace", () => {
   test("dev server responds", async ({ page }) => {
     // Just verify the dev server is running and responds
     const response = await page.goto("/");
@@ -411,7 +411,7 @@ test("Smart settings label fields and fit the minimum window", async ({
   }
 });
 
-test("setup identifies Heman Whisper and explains why each permission is needed", async ({
+test("setup identifies WhisperPace and explains why each permission is needed", async ({
   page,
 }) => {
   await mockDesktop(page, false, "macos");
@@ -421,7 +421,7 @@ test("setup identifies Heman Whisper and explains why each permission is needed"
     page.getByRole("heading", { name: "Allow access to dictate" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("banner").getByText("Heman Whisper", { exact: true }),
+    page.getByRole("banner").getByText("WhisperPace", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(/briefly activate the microphone/i),
@@ -498,10 +498,10 @@ test("green brand renders in the browser and in both appearances", async ({
   await page.goto("/");
   const logo = page.locator(".workspace-brand img");
   await expect(logo).toBeVisible();
-  await expect(logo).toHaveAttribute("src", "/heman-whisper-green.png");
+  await expect(logo).toHaveAttribute("src", "/whisperpace-green.png");
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
     "href",
-    "/heman-whisper-green.png",
+    "/whisperpace-green.png",
   );
   await expect
     .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))

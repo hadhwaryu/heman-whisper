@@ -35,5 +35,5 @@ The approved [full product spec](../features/full-product-redesign.md) expands t
 ## Installed History controls
 
 - History controls pause saving without deleting previous entries or discarding the count. Enabling an older count-based profile with a zero limit starts at 50. Reducing the count requests confirmation before the existing retention cleanup runs.
-- Audited Dictate, Vocabulary, History, and Preferences plus all ten Preferences destinations at 720 × 600 in light and dark. All 24 browser tests and six targeted Heman checks passed. The production arm64 bundle retained the app identifier and purple icon, passed strict signature verification, and opened from the regular Applications path.
+- Audited Dictate, Vocabulary, History, and Preferences plus all ten Preferences destinations at 720 × 600 in light and dark. All 24 browser tests and six targeted product checks passed. The production arm64 bundle retained the app identifier and purple icon, passed strict signature verification, and opened from the regular Applications path.
 - The prior regular bundle was backed up and the separate preview bundle moved to Trash. Existing app data was retained. macOS requested Microphone and Accessibility reauthorization for the signed update.

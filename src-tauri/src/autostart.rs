@@ -20,11 +20,20 @@ use tauri_plugin_autostart::ManagerExt;
 /// enable()/disable() results.
 pub fn apply_autostart(app: &AppHandle, enabled: bool) {
     #[cfg(target_os = "macos")]
-    if macos::login_item_api_available() {
-        macos::remove_plugin_launch_agent(app);
-        macos::set_login_item(enabled);
-        return;
-    }
+    let enabled = {
+        let modern = macos::login_item_api_available();
+        // Reconcile the old name even when the user is turning startup off.
+        let action = macos::prepare_login_items(app, modern, enabled);
+        if modern {
+            macos::set_login_item(enabled);
+            return;
+        }
+        let Some(preference) = action else {
+            log::warn!("Skipping startup change for an unrecognized login item");
+            return;
+        };
+        preference
+    };
 
     let manager = app.autolaunch();
     let result = if enabled {
@@ -87,15 +96,126 @@ mod macos {
         }
     }
 
-    /// Remove the launch agent plist that tauri-plugin-autostart (via the
-    /// auto-launch crate) wrote on older versions, so login doesn't start the
-    /// app twice after migrating to `SMAppService`. Runs on every launch;
-    /// missing file is the normal case.
-    pub fn remove_plugin_launch_agent(app: &AppHandle) {
-        let Ok(home) = app.path().home_dir() else {
-            return;
+    pub fn prepare_login_items(app: &AppHandle, modern: bool, enabled: bool) -> Option<bool> {
+        let home = app.path().home_dir().ok()?;
+        let name = &app.package_info().name;
+        prepare_launch_agents(&home, name, modern);
+        if modern {
+            return None;
+        }
+        legacy_plugin_action(&home, name, enabled)
+    }
+
+    fn prepare_launch_agents(home: &Path, name: &str, modern: bool) {
+        // Older macOS still uses the current plugin entry. SMAppService replaces both.
+        retire_plugin_agent(home, "Heman Whisper", "heman-whisper");
+        if modern {
+            retire_plugin_agent(home, name, "whisperpace");
+        }
+    }
+
+    // The plugin creates or truncates on enable and unlinks on disable.
+    // Only pass it an absent path or a recognized entry, never a symlink.
+    fn legacy_plugin_action(home: &Path, name: &str, enabled: bool) -> Option<bool> {
+        let path = plugin_launch_agent_path(home, name);
+        match inspect_agent(&path, name, "whisperpace") {
+            Agent::Missing | Agent::Owned => Some(enabled),
+            Agent::Unknown => None,
+        }
+    }
+
+    fn retire_plugin_agent(home: &Path, label: &str, binary: &str) {
+        let path = plugin_launch_agent_path(home, label);
+        if matches!(inspect_agent(&path, label, binary), Agent::Owned) {
+            remove_launch_agent_file(&path);
+        }
+    }
+
+    enum Agent {
+        Missing,
+        Owned,
+        Unknown,
+    }
+
+    fn inspect_agent(path: &Path, label: &str, binary: &str) -> Agent {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        use std::process::Command;
+
+        let open = || {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
+                .open(path)
         };
-        remove_launch_agent_file(&plugin_launch_agent_path(&home, &app.package_info().name));
+        let file = match open() {
+            Ok(file) => file,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && path
+                        .symlink_metadata()
+                        .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                return Agent::Missing
+            }
+            Err(_) => return Agent::Unknown,
+        };
+        let Ok(meta) = file.metadata() else {
+            return Agent::Unknown;
+        };
+        // SAFETY: geteuid has no preconditions.
+        if !meta.is_file()
+            || meta.len() > 16384
+            || meta.nlink() != 1
+            || meta.uid() != unsafe { libc::geteuid() }
+        {
+            return Agent::Unknown;
+        }
+
+        // Parse the opened file, never execute the command stored in it. The
+        // auto-launch plugin writes exactly these three keys with no extra args.
+        let Ok(input) = file.try_clone() else {
+            return Agent::Unknown;
+        };
+        let Ok(output) = Command::new("/usr/bin/plutil")
+            .args(["-convert", "json", "-o", "-", "--", "-"])
+            .stdin(input)
+            .output()
+        else {
+            return Agent::Unknown;
+        };
+        if !output.status.success() {
+            return Agent::Unknown;
+        }
+        let Ok(agent) = serde_json::from_slice::<serde_json::Value>(&output.stdout) else {
+            return Agent::Unknown;
+        };
+        let Some(program) = agent["ProgramArguments"][0].as_str() else {
+            return Agent::Unknown;
+        };
+        let executable = Path::new(program);
+        let bundle = format!("{label}.app/Contents/MacOS/{binary}");
+        let plugin_target = executable.ends_with(&bundle)
+            || ["debug", "release"]
+                .iter()
+                .any(|profile| executable.ends_with(Path::new(profile).join(binary)));
+        if !executable.is_absolute()
+            || !plugin_target
+            || agent
+                != serde_json::json!({"Label":label, "ProgramArguments":[program], "RunAtLoad":true})
+        {
+            return Agent::Unknown;
+        }
+        // Skip a file replaced while the plist was being inspected.
+        let Ok(now) = open().and_then(|f| f.metadata()) else {
+            return Agent::Unknown;
+        };
+        if (now.dev(), now.ino(), now.ctime(), now.ctime_nsec())
+            == (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec())
+        {
+            Agent::Owned
+        } else {
+            Agent::Unknown
+        }
     }
 
     /// Path of the plist the auto-launch crate writes:
@@ -129,17 +249,136 @@ mod macos {
 
         #[test]
         fn launch_agent_path_matches_auto_launch_crate() {
-            let path = plugin_launch_agent_path(Path::new("/Users/someone"), "Heman Whisper");
+            let path = plugin_launch_agent_path(Path::new("/Users/someone"), "WhisperPace");
             assert_eq!(
                 path,
-                Path::new("/Users/someone/Library/LaunchAgents/Heman Whisper.plist")
+                Path::new("/Users/someone/Library/LaunchAgents/WhisperPace.plist")
             );
+        }
+
+        fn agent(label: &str, program: &str) -> String {
+            format!(
+                r#"<plist version="1.0"><dict>
+                <key>Label</key><string>{label}</string>
+                <key>ProgramArguments</key><array><string>{program}</string></array>
+                <key>RunAtLoad</key><true/>
+            </dict></plist>"#
+            )
+        }
+
+        #[test]
+        fn retires_previous_login_item_on_both_startup_paths() {
+            for modern in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let home = dir.path().canonicalize().unwrap();
+                let previous = plugin_launch_agent_path(&home, "Heman Whisper");
+                let current = plugin_launch_agent_path(&home, "WhisperPace");
+                std::fs::create_dir_all(previous.parent().unwrap()).unwrap();
+                std::fs::write(
+                    &previous,
+                    agent(
+                        "Heman Whisper",
+                        "/Applications/Heman Whisper.app/Contents/MacOS/heman-whisper",
+                    ),
+                )
+                .unwrap();
+                std::fs::write(
+                    &current,
+                    agent(
+                        "WhisperPace",
+                        "/Applications/WhisperPace.app/Contents/MacOS/whisperpace",
+                    ),
+                )
+                .unwrap();
+                prepare_launch_agents(&home, "WhisperPace", modern);
+                prepare_launch_agents(&home, "WhisperPace", modern);
+                assert!(!previous.exists());
+                assert_eq!(current.exists(), !modern);
+            }
+        }
+
+        #[test]
+        fn disabling_login_after_a_source_build_leaves_no_old_agent() {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path().canonicalize().unwrap();
+            let previous = plugin_launch_agent_path(&home, "Heman Whisper");
+            std::fs::create_dir_all(previous.parent().unwrap()).unwrap();
+            std::fs::write(
+                &previous,
+                agent("Heman Whisper", "/tmp/target/debug/heman-whisper"),
+            )
+            .unwrap();
+            // No current agent exists. Disabling the current name alone would do nothing.
+            prepare_launch_agents(&home, "WhisperPace", false);
+            assert!(!previous.exists());
+        }
+
+        #[test]
+        fn leaves_unknown_or_linked_login_items_alone() {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path().canonicalize().unwrap();
+            let previous = plugin_launch_agent_path(&home, "Heman Whisper");
+            std::fs::create_dir_all(previous.parent().unwrap()).unwrap();
+            for text in [
+                String::from("invalid"),
+                agent("Other", "/tmp/target/debug/heman-whisper"),
+                agent("Heman Whisper", "/tmp/target/debug/heman-whisper")
+                    .replace("</array>", "<string>--custom</string></array>"),
+                agent("Heman Whisper", "/usr/bin/true"),
+                agent("Heman Whisper", "/other/heman-whisper"),
+            ] {
+                std::fs::write(&previous, &text).unwrap();
+                prepare_launch_agents(&home, "WhisperPace", true);
+                assert_eq!(std::fs::read_to_string(&previous).unwrap(), text);
+            }
+            let target = home.join("other.plist");
+            std::fs::rename(&previous, &target).unwrap();
+            std::fs::write(
+                &target,
+                agent("Heman Whisper", "/tmp/target/debug/heman-whisper"),
+            )
+            .unwrap();
+            std::os::unix::fs::symlink(&target, &previous).unwrap();
+            prepare_launch_agents(&home, "WhisperPace", false);
+            assert!(previous.is_symlink() && target.exists());
+        }
+
+        #[test]
+        fn legacy_plugin_only_manages_its_own_current_entry() {
+            use std::os::unix::fs::symlink;
+            for enabled in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let home = dir.path().canonicalize().unwrap();
+                let current = plugin_launch_agent_path(&home, "WhisperPace");
+                std::fs::create_dir_all(current.parent().unwrap()).unwrap();
+                let decision = || legacy_plugin_action(&home, "WhisperPace", enabled);
+                assert_eq!(decision(), Some(enabled));
+                std::fs::write(
+                    &current,
+                    agent(
+                        "WhisperPace",
+                        "/Applications/WhisperPace.app/Contents/MacOS/whisperpace",
+                    ),
+                )
+                .unwrap();
+                assert_eq!(decision(), Some(enabled));
+                std::fs::write(&current, "unrelated").unwrap();
+                assert_eq!(decision(), None);
+                assert_eq!(std::fs::read_to_string(&current).unwrap(), "unrelated");
+                let target = home.join("target");
+                std::fs::rename(&current, &target).unwrap();
+                symlink(&target, &current).unwrap();
+                assert_eq!(decision(), None);
+                std::fs::remove_file(&target).unwrap();
+                assert_eq!(decision(), None);
+                assert!(current.is_symlink());
+            }
         }
 
         #[test]
         fn removes_existing_launch_agent() {
             let dir = tempfile::tempdir().unwrap();
-            let plist = dir.path().join("Heman Whisper.plist");
+            let plist = dir.path().join("WhisperPace.plist");
             std::fs::write(&plist, "<plist/>").unwrap();
 
             remove_launch_agent_file(&plist);
@@ -149,7 +388,7 @@ mod macos {
         #[test]
         fn missing_launch_agent_is_a_no_op() {
             let dir = tempfile::tempdir().unwrap();
-            remove_launch_agent_file(&dir.path().join("Heman Whisper.plist"));
+            remove_launch_agent_file(&dir.path().join("WhisperPace.plist"));
         }
     }
 }

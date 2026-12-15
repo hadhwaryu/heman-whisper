@@ -1,8 +1,8 @@
-# Heman Whisper full product redesign
+# WhisperPace full product redesign
 
 Status: Approved
 
-The previous dialog pass covered navigation, part of setup, and two prompts. This proposal expands the scope to every user-facing surface owned by Heman Whisper on macOS. The existing product brief defines the audience, capabilities, and local-first constraints.
+The previous dialog pass covered navigation, part of setup, and two prompts. This proposal expands the scope to every user-facing surface owned by WhisperPace on macOS. The existing product brief defines the audience, capabilities, and local-first constraints.
 
 ## Design direction
 
@@ -19,6 +19,6 @@ Use cool graphite and slate surfaces, a restrained clear-blue accent for focus a
 | P3 | Redesign first-run setup, permission recovery, model migration, model choice, progress and retry, and the practice step. Use one task per screen and make the next required action clear. | Exercise clean setup, denied permissions, an interrupted download, a legacy saved step, a simple practice dictation, and return to the main window. |
 | P4 | Redesign Vocabulary, History, file-drop and transcription progress, update notices, release notes, confirmations, and About. Apply the new field and state patterns to empty lists and failed actions. | Add and remove a vocabulary entry, check enabled and disabled history, cancel a destructive prompt with focus restored, and inspect update and job failure states. |
 | P5 | Redesign the floating recording UI for capture, processing, insertion where reported, cancellation where supported, and failure feedback. Carry the same visual cues from the main window into the overlay. | Capture and stop dictation over another app with the existing global shortcut. Observe overlay state changes and the typing result without a focus change. |
-| P6 | Provide accessible interaction at the supported minimum macOS window size. Preserve native window and OS-owned permission behavior, the existing Heman Whisper brand name and approved app icon, saved user settings, shortcuts, and current local processing and retention semantics. | Inspect all representative surfaces in both appearances at 720 × 600 and at a larger size. Verify tab order, visible focus, readable contrast, reduced motion, and long labels. Run a native Raw and Smart dictation smoke test and confirm history-disabled use adds no retention. |
+| P6 | Provide accessible interaction at the supported minimum macOS window size. Preserve native window and OS-owned permission behavior, the existing WhisperPace brand name and approved app icon, saved user settings, shortcuts, and current local processing and retention semantics. | Inspect all representative surfaces in both appearances at 720 × 600 and at a larger size. Verify tab order, visible focus, readable contrast, reduced motion, and long labels. Run a native Raw and Smart dictation smoke test and confirm history-disabled use adds no retention. |
 
 The transcription pipeline, model choices, application storage policy, and OS-owned controls stay within the existing product behavior. The redesign adds no service, account, telemetry, or requirement to store a transcript. Implement a code-led design proof covering Dictate, a dense preferences page, and the overlay early in the implementation plan so the layout and controls can be judged together before applying them to every screen.

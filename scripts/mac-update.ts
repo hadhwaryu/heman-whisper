@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { existsSync } from "node:fs";
+import { installedApps } from "./installed-apps";
 
 export function checkIdentity(details: string) {
   if (!/^Identifier=com\.hadhwaryu\.hemanwhisper$/m.test(details))
@@ -36,11 +36,10 @@ function inspect(path: string) {
 }
 
 if (import.meta.main) {
-  const installed = join(homedir(), "Applications", "Heman Whisper.app");
   const candidate = process.argv[2];
   if (!candidate) throw Error("Supply the candidate .app path");
   const next = inspect(candidate);
-  if (existsSync(installed)) {
+  for (const installed of installedApps(join(homedir(), "Applications"))) {
     const previous = inspect(installed);
     if (previous.team !== next.team) throw Error("Signing team changed");
     execFileSync(

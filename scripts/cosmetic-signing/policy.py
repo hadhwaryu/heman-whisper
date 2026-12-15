@@ -1,4 +1,4 @@
-"""Candidate policy for Heman Whisper. No signing, credentials or GitHub writes."""
+"""Candidate policy for WhisperPace. No signing, credentials or GitHub writes."""
 import hashlib
 import json
 import os
@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 CONFIG = 'src-tauri/tauri.conf.json'
-PRODUCT = 'Heman Whisper'
+PRODUCT = 'WhisperPace'
 TOOL = 'trusted-signing-cli'
 PREFIX = ['-e','https://eus.codesigning.azure.net/','-a','CJ-Signing','-c','cjpais-dev','-d']
 # Exact historical command, preserved in historical-command.txt for tests.

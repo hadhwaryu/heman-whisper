@@ -1,4 +1,4 @@
-//! Spoken-language detection for Auto: Heman Whisper's detector picks between the
+//! Spoken-language detection for Auto: WhisperPace's detector picks between the
 //! person's languages for models that can't detect the language themselves
 //! (and, in Always mode, for those that can). It never blocks a transcription.
 
@@ -95,9 +95,9 @@ pub enum LanguageSource {
     Selected,
     /// The model decides: its own detection, or its only language.
     Model,
-    /// Heman Whisper's detector picked it.
+    /// WhisperPace's detector picked it.
     Detected,
-    /// Heman Whisper had to pick without detecting (too little speech, detection
+    /// WhisperPace had to pick without detecting (too little speech, detection
     /// failed or unavailable, or Auto can't work for these languages).
     Fallback,
 }
@@ -114,7 +114,7 @@ impl LanguageSource {
     }
 
     /// Reads [`as_str`](Self::as_str); `None` for anything else (a newer
-    /// Heman Whisper's value).
+    /// WhisperPace's value).
     pub fn parse(value: &str) -> Option<Self> {
         [Self::Selected, Self::Model, Self::Detected, Self::Fallback]
             .into_iter()

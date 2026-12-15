@@ -1,11 +1,11 @@
 [package]
-name = "heman-whisper"
+name = "whisperpace"
 version = "0.10.3"
-description = "Heman Whisper, local speech-to-text dictation"
+description = "WhisperPace, local speech-to-text dictation"
 authors = ["cjpais"]
 edition = "2021"
 license = "MIT"
-default-run = "heman-whisper"
+default-run = "whisperpace"
 
 [profile.dev]
 incremental = true # Compile your binary in smaller steps.
@@ -16,7 +16,7 @@ incremental = true # Compile your binary in smaller steps.
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "heman_whisper_lib"
+name = "whisperpace_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -138,7 +138,7 @@ winreg = "0.55"
 # buys nothing on ARM — ALL_VARIANTS is an x86 concept, so a DL build there is
 # just a single portable CPU module shipped as a DLL. So ARM links transcribe-cpp
 # STATICALLY (no features = static CPU-only): the one CPU backend is compiled into
-# heman-whisper.exe and we ship zero DLLs, which sidesteps the installer's per-DLL
+# whisperpace.exe and we ship zero DLLs, which sidesteps the installer's per-DLL
 # signtool verify entirely. CI pins -DGGML_NATIVE=OFF (see build.yml) so the
 # static build targets a portable ARM baseline, not the build runner's CPU.
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
@@ -199,7 +199,7 @@ transcribe-cpp = { version = "0.6.0", default-features = false, features = [
 # tao #1231 (removed window subclassing), which left the thread event target's
 # WNDPROC falling through to DefSubclassProc. On a no-longer-subclassed window
 # that returns 0, so WM_QUERYENDSESSION answered FALSE and vetoed Windows
-# shutdown (upstream #1710). `heman-whisper` = 07f3742b + a cherry-pick of tao #1274
+# shutdown (upstream #1710). The patched revision = 07f3742b + a cherry-pick of tao #1274
 # (DefSubclassProc → DefWindowProcW). Repoint at upstream once #1274 merges.
 #
 # tao-macros must be patched to the SAME rev even though nothing here depends on

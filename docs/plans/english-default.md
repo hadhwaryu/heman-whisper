@@ -1,5 +1,5 @@
 # English-only dictation
-Owner requested implementation of the English default for hadhwaryu/heman-whisper main d9d9cd8, session 4eb50e97bc7949dda36d4e7f30600917. Build and verify locally. Publication and merge unspecified.
+Owner requested implementation of the English default for WhisperPace main d9d9cd8, session 4eb50e97bc7949dda36d4e7f30600917. Build and verify locally. Publication and merge unspecified.
 
 1. Test fresh and legacy settings through settings.rs defaults and migration. Preserve deliberate overrides after restart.
 2. Test fixed English routing in language_detection and transcription including unsupported models. Check the Qwen3-ASR request without changing model weights.

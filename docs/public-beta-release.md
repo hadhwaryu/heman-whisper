@@ -1,4 +1,4 @@
-# Heman Whisper public beta release checklist
+# WhisperPace public beta release checklist
 
 Distribution is pending. Work from a clean, reviewed macOS checkout. This checklist covers direct Apple Silicon distribution through GitHub Releases. Record evidence for each candidate privately, including failures. Stop on any failed or missing check.
 
@@ -19,7 +19,7 @@ Distribution is pending. Work from a clean, reviewed macOS checkout. This checkl
 bun scripts/public-beta.ts "$DMG" "$TEAM_ID" "$VERSION"
 ```
 
-The check assesses the image before mounting it read-only, verifies the enclosed Heman Whisper app, and prints the final SHA-256 on success. It never launches or installs the app. A successful check still requires the manual tests below.
+The check assesses the image before mounting it read-only, verifies the enclosed WhisperPace app, and prints the final SHA-256 on success. It never launches or installs the app. A successful check still requires the manual tests below.
 
 ## Acceptance on a separate Mac
 

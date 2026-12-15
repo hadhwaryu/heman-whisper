@@ -1,6 +1,6 @@
 # Start here
 
-Heman Whisper is a local-first dictation app designed for Apple Silicon Macs.
+WhisperPace is a local-first dictation app designed for Apple Silicon Macs.
 
 - Read the [product brief](docs/product.md) for the core experience and scope.
 - Read the [MVP specification](docs/features/mvp.md) for acceptance criteria.

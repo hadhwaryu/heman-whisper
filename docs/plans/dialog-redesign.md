@@ -1,4 +1,4 @@
-# Heman Whisper dialog redesign implementation plan
+# WhisperPace dialog redesign implementation plan
 
 Status: Approved
 
@@ -39,6 +39,6 @@ Run each new Playwright case against the old behavior before implementing its sl
 
 - Eight Playwright tests passed against the production frontend, served from a local static server because Vite denies development serving from a worktree inside Git metadata. The tests mock the desktop command bridge.
 - Reviewed the Dictate and permission screens in Chromium at 720 × 600. Verified the release notes keyboard loop and focus restoration on model deletion cancellation.
-- The frontend build, lint, keyboard tests, five Heman-specific Bun checks, base translation parity, and color fallback check passed. New workspace copy uses the English fallback.
+- The frontend build, lint, keyboard tests, five product-specific Bun checks, base translation parity, and color fallback check passed. New workspace copy uses the English fallback.
 - Live microphone input, global shortcut handling, Raw and Smart processing, and insertion into another app require an interactive macOS smoke test.
 - The isolated macOS package built successfully. The executable is arm64, the expected bundle ID is present, and strict signature verification passed. The package is ad-hoc signed.

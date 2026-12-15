@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 160" role="img" aria-label="Heman Whisper">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 160" role="img" aria-label="WhisperPace">
   <defs>
     <linearGradient id="wave">
       <stop stop-color="#32aab6" stop-opacity=".25"/>
@@ -10,5 +10,5 @@
     <path d="M12 77v6 M21 74v12 M30 69v22 M39 73v14 M48 63v34 M57 51v58 M66 62v36 M75 72v16 M84 67v26 M93 54v52 M102 38v84 M111 26v108 M120 46v68 M129 60v40 M138 69v22 M147 63v34 M156 52v56 M165 66v28 M174 72v16 M183 76v8 M192 74v12 M201 77v6"/>
   </g>
   <use href="#signal" transform="translate(960 0) scale(-1 1)"/>
-  <text x="480" y="101" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="66" letter-spacing="-2.5" font-weight="700" fill="#f0faf6">Heman <tspan fill="#92e3bb">Whisper</tspan></text>
+  <text x="480" y="101" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="66" letter-spacing="-2.5" font-weight="700" fill="#f0faf6">Whisper<tspan fill="#92e3bb">Pace</tspan></text>
 </svg>

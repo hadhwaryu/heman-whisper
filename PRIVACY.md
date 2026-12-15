@@ -1,8 +1,8 @@
-# Privacy in Heman Whisper
+# Privacy in WhisperPace
 
 ## Before you speak
 
-The Apple Silicon build uses a speech model on your Mac. Downloading models contacts their hosts and uses disk space. You can try dictation offline after setup. The local speech path requires no Heman Whisper account.
+The Apple Silicon build uses a speech model on your Mac. Downloading models contacts their hosts and uses disk space. You can try dictation offline after setup. The local speech path requires no WhisperPace account.
 
 The optional Smart setup in the [guide](README.md#optional-smart-cleanup) passes transcript text to a local service on your Mac at `127.0.0.1:11434`. Use a model and service you trust. The service controls its own logs and network behavior. A local endpoint alone cannot guarantee that a third-party service keeps data on this computer.
 

@@ -25,7 +25,7 @@
     "customModelDescription": "Não suportado oficialmente",
     "migration": {
       "title": "Seus modelos precisam de uma atualização",
-      "description": "O Heman Whisper agora usa um tipo de modelo mais recente. Baixe a nova versão para continuar transcrevendo. As versões antigas serão removidas.",
+      "description": "O WhisperPace agora usa um tipo de modelo mais recente. Baixe a nova versão para continuar transcrevendo. As versões antigas serão removidas.",
       "replaces": "Substitui {{name}}",
       "oldFormat": "Formato antigo",
       "failed": "Falha no download",
@@ -62,11 +62,11 @@
     "permissions": {
       "microphone": {
         "name": "Microfone",
-        "why": "Para o Heman Whisper poder ouvir você. O áudio vira texto neste computador e nunca é enviado."
+        "why": "Para o WhisperPace poder ouvir você. O áudio vira texto neste computador e nunca é enviado."
       },
       "accessibility": {
         "name": "Acessibilidade",
-        "why": "Para o seu atalho funcionar em todos os apps e o Heman Whisper digitar o texto onde está o cursor."
+        "why": "Para o seu atalho funcionar em todos os apps e o WhisperPace digitar o texto onde está o cursor."
       },
       "errors": {
         "checkFailed": "Erro ao verificar permissões. Por favor, tente novamente.",
@@ -80,12 +80,12 @@
       "openSettings": "Abrir ajustes",
       "allowed": "Permitido",
       "waiting": "Aguardando",
-      "turnOnMac": "Ative o Heman Whisper em Ajustes do Sistema e depois volte aqui.",
+      "turnOnMac": "Ative o WhisperPace em Ajustes do Sistema e depois volte aqui.",
       "turnOnWindows": "Ative o acesso ao microfone em Configurações do Windows e depois volte aqui.",
       "hintBoth": "Permita as duas para continuar",
       "hintMicrophone": "Permita o microfone para continuar",
       "welcomeBack": "Bem-vindo de volta. Retomando de onde você parou.",
-      "relaunch": "O atalho não responde depois disso? <relaunch>Reinicie o Heman Whisper</relaunch> e você volta direto para cá."
+      "relaunch": "O atalho não responde depois disso? <relaunch>Reinicie o WhisperPace</relaunch> e você volta direto para cá."
     },
     "shell": {
       "back": "Voltar",
@@ -96,11 +96,11 @@
       "title": "Fale em vez de digitar, em qualquer app",
       "subtitle": "Escolha os idiomas em que você vai ditar",
       "languagesLabel": "Idiomas",
-      "noMatch": "Nenhum idioma corresponde a “{{query}}”. Os modelos do Heman Whisper cobrem cerca de 100 idiomas; há mais nos ajustes.",
+      "noMatch": "Nenhum idioma corresponde a “{{query}}”. Os modelos do WhisperPace cobrem cerca de 100 idiomas; há mais nos ajustes.",
       "appLanguage": "Idioma do app",
       "menusIn": "Menus em <b>{{language}}</b>",
       "chinese": {
-        "question": "Você fala {{languages}}. Quais caracteres o Heman Whisper deve escrever?",
+        "question": "Você fala {{languages}}. Quais caracteres o WhisperPace deve escrever?",
         "label": "Caracteres chineses",
         "zh-Hans": "Simplificado",
         "zh-Hant": "Taiwan",
@@ -170,7 +170,7 @@
     },
     "try": {
       "title": "Experimente!",
-      "subtitle": "O Heman Whisper está no canto para guiar você",
+      "subtitle": "O WhisperPace está no canto para guiar você",
       "noteLabel": "Nota",
       "placeholder": "Nova nota",
       "hold": "Mantenha <keys/> pressionado e fale.",
@@ -198,14 +198,14 @@
     },
     "done": {
       "title": "Tudo pronto",
-      "subMac": "O Heman Whisper agora está na barra de menus. Mantenha pressionado ou toque em <keys/> em qualquer app para falar.",
-      "subTray": "O Heman Whisper agora está na bandeja do sistema. Mantenha pressionado ou toque em <keys/> em qualquer app para falar.",
+      "subMac": "O WhisperPace agora está na barra de menus. Mantenha pressionado ou toque em <keys/> em qualquer app para falar.",
+      "subTray": "O WhisperPace agora está na bandeja do sistema. Mantenha pressionado ou toque em <keys/> em qualquer app para falar.",
       "hint": "Você pode alterar isso depois nos Ajustes",
       "highFiveLabel": "Toca aqui",
-      "atLogin": "Abrir o Heman Whisper quando eu entrar",
+      "atLogin": "Abrir o WhisperPace quando eu entrar",
       "finish": "Concluído",
       "panel": {
-        "name": "Heman Whisper",
+        "name": "WhisperPace",
         "ready": "Pronto",
         "languages": "Idiomas",
         "model": "Modelo de fala",
@@ -330,7 +330,7 @@
     "general": {
       "title": "Geral",
       "shortcut": {
-        "title": "Atalhos do Heman Whisper",
+        "title": "Atalhos do WhisperPace",
         "description": "Configure atalhos de teclado para iniciar a gravação de voz para texto",
         "loading": "Carregando atalhos...",
         "none": "Nenhum atalho configurado",
@@ -364,7 +364,7 @@
       },
       "preferredLanguages": {
         "title": "Idiomas preferidos",
-        "description": "Os idiomas que você fala. O Heman Whisper os usa para recomendar modelos.",
+        "description": "Os idiomas que você fala. O WhisperPace os usa para recomendar modelos.",
         "noMatch": "Nenhum idioma corresponde a “{{query}}”",
         "weak": "Nenhum modelo reconhece bem {{languages}} ainda."
       },
@@ -391,17 +391,17 @@
         "fits": "Para os seus idiomas",
         "untested": "Não testados"
       },
-      "untestedNote": "Não testados com o Heman Whisper. Podem ser mais lentos ou cometer mais erros.",
+      "untestedNote": "Não testados com o WhisperPace. Podem ser mais lentos ou cometer mais erros.",
       "untestedHidden_one": "Mais {{count}} modelo não é otimizado para ditado. Busque para encontrá-lo.",
       "untestedHidden_other": "Mais {{count}} modelos não são otimizados para ditado. Busque para encontrar um.",
-      "emptyYours": "Nenhum modelo ainda. Escolha um abaixo: ele é baixado e o Heman Whisper passa a usá-lo.",
+      "emptyYours": "Nenhum modelo ainda. Escolha um abaixo: ele é baixado e o WhisperPace passa a usá-lo.",
       "showMore": "Mostrar mais {{count}}",
       "showFewer": "Mostrar menos",
       "download": "Baixar e usar",
       "downloadingThenUse": "{{percent}}% de {{total}}, depois troca",
       "loading": "Carregando…",
       "deleteAsk": "Excluir {{name}}? Libera {{size}}.",
-      "deleteAskActive": "Excluir {{name}}? O Heman Whisper não poderá transcrever até você escolher outro.",
+      "deleteAskActive": "Excluir {{name}}? O WhisperPace não poderá transcrever até você escolher outro.",
       "cancel": "Cancelar",
       "deleteModel": "Excluir {{name}}",
       "cancelDownload": "Parar o download de {{name}}",
@@ -415,14 +415,14 @@
         "marks": "? ainda não foi medido. — não entende esse idioma."
       },
       "retiredNotice": {
-        "title": "Os modelos antigos não funcionam mais com o Heman Whisper",
+        "title": "Os modelos antigos não funcionam mais com o WhisperPace",
         "description": "Eles estão ocupando {{size}} no seu computador.",
         "delete": "Excluir modelos",
         "deleteFailed": "Não foi possível excluir alguns modelos antigos. Verifique o log para mais detalhes."
       },
       "rescan": {
         "label": "Reescanear",
-        "tooltip": "Reescaneia em busca de modelos adicionados à pasta de modelos ou ao cache do Hugging Face fora do Heman Whisper"
+        "tooltip": "Reescaneia em busca de modelos adicionados à pasta de modelos ou ao cache do Hugging Face fora do WhisperPace"
       }
     },
     "languages": {
@@ -489,16 +489,16 @@
       "startHidden": {
         "label": "Iniciar Oculto",
         "description": "Iniciar sem abrir a janela.",
-        "needsTray": "Requer o ícone na bandeja do sistema. Sem ele, fechar a janela encerra o Heman Whisper."
+        "needsTray": "Requer o ícone na bandeja do sistema. Sem ele, fechar a janela encerra o WhisperPace."
       },
       "autostart": {
         "label": "Iniciar na Inicialização",
-        "description": "Iniciar automaticamente o Heman Whisper quando você fizer login no seu computador."
+        "description": "Iniciar automaticamente o WhisperPace quando você fizer login no seu computador."
       },
       "showTrayIcon": {
         "label": "Mostrar ícone na bandeja",
-        "description": "Mostrar o ícone do Heman Whisper na bandeja do sistema. Quando desativado, fechar a janela encerra o Heman Whisper.",
-        "descriptionMacos": "Mostrar o ícone do Heman Whisper na barra de menus. Quando desativado, o Heman Whisper fica no Dock."
+        "description": "Mostrar o ícone do WhisperPace na bandeja do sistema. Quando desativado, fechar a janela encerra o WhisperPace.",
+        "descriptionMacos": "Mostrar o ícone do WhisperPace na barra de menus. Quando desativado, o WhisperPace fica no Dock."
       },
       "overlay": {
         "style": {
@@ -735,7 +735,7 @@
       },
       "updateChecks": {
         "label": "Verificar Atualizações",
-        "description": "Verificar automaticamente novas versões do Heman Whisper",
+        "description": "Verificar automaticamente novas versões do WhisperPace",
         "lockedDescription": "Desativado pela configuração do sistema"
       },
       "whatsNewPreview": {
@@ -837,7 +837,7 @@
       },
       "keyboardDiagnostic": {
         "title": "Diagnóstico do teclado",
-        "description": "Verifica se os eventos de teclado chegam ao Heman Whisper. Apenas a contagem de eventos é registrada — nunca quais teclas você pressiona.",
+        "description": "Verifica se os eventos de teclado chegam ao WhisperPace. Apenas a contagem de eventos é registrada — nunca quais teclas você pressiona.",
         "run": "Executar diagnóstico de 10 s",
         "running": "Ouvindo… pressione seu atalho algumas vezes (ex.: Option+Space)",
         "secureInputLabel": "Secure Input",
@@ -851,7 +851,7 @@
         "mouse": "Mouse",
         "verdictBlocked": "O Secure Input está bloqueando os eventos de tecla — atalhos que incluem uma tecla normal não funcionam até que isso seja resolvido.",
         "verdictSuspicious": "Chegaram eventos de modificadores, mas nenhum evento de tecla — algo está suprimindo as teclas mesmo com o Secure Input indicando desativado. Por favor, relate isso no GitHub.",
-        "verdictOk": "Os eventos de tecla estão chegando normalmente ao Heman Whisper.",
+        "verdictOk": "Os eventos de tecla estão chegando normalmente ao WhisperPace.",
         "verdictNoEvents": "Nenhum evento capturado — você pressionou alguma tecla durante o teste?",
         "failed": "Falha no diagnóstico: {{error}}"
       }
@@ -860,15 +860,15 @@
       "title": "Sobre",
       "version": {
         "title": "Versão",
-        "description": "Versão atual do Heman Whisper"
+        "description": "Versão atual do WhisperPace"
       },
       "whatsNewUpdates": {
         "label": "Mostrar novidades",
-        "description": "Mostrar notas de versão após atualizações do Heman Whisper"
+        "description": "Mostrar notas de versão após atualizações do WhisperPace"
       },
       "appDataDirectory": {
         "title": "Diretório de Dados do App",
-        "description": "Local onde o Heman Whisper armazena seus dados"
+        "description": "Local onde o WhisperPace armazena seus dados"
       },
       "sourceCode": {
         "title": "Código Fonte",
@@ -880,7 +880,7 @@
         "ggml": {
           "title": "ggml",
           "description": "Inferência de alto desempenho do modelo de reconhecimento automático de fala Whisper da OpenAI",
-          "details": "O Heman Whisper usa ggml para processamento rápido e local de fala para texto. Agradecemos ao incrível trabalho de Georgi Gerganov e colaboradores."
+          "details": "O WhisperPace usa ggml para processamento rápido e local de fala para texto. Agradecemos ao incrível trabalho de Georgi Gerganov e colaboradores."
         }
       }
     }
@@ -901,7 +901,7 @@
     "portableUpdateBrowseButton": "Abrir GitHub Releases"
   },
   "whatsNew": {
-    "title": "Novidades no Heman Whisper v{{version}}"
+    "title": "Novidades no WhisperPace v{{version}}"
   },
   "common": {
     "playbackPosition": "Posição de reprodução",
@@ -928,17 +928,17 @@
     "microphoneSilentTitle": "O microfone está mudo",
     "microphoneSilent": "Seu microfone enviou apenas silêncio. Verifique se ele não está silenciado ou escolha outro microfone em Configurações.",
     "recordingFailedTitle": "Falha ao iniciar a gravação",
-    "modelLoadFailed": "O Heman Whisper não conseguiu carregar este modelo. Tente novamente ou escolha outro.",
+    "modelLoadFailed": "O WhisperPace não conseguiu carregar este modelo. Tente novamente ou escolha outro.",
     "modelLoadFailedTitle": "Falha ao carregar o modelo",
     "noModelSelected": "Baixe ou escolha um modelo em Configurações > Modelos.",
     "noModelSelectedTitle": "Nenhum modelo selecionado",
     "modelDownloadFailed": "Falha no download",
     "accessibilityRequiredTitle": "Acessibilidade · Abrir ajustes",
-    "accessibilityRequired": "Ative o Heman Whisper em Ajustes do Sistema e depois volte aqui.",
+    "accessibilityRequired": "Ative o WhisperPace em Ajustes do Sistema e depois volte aqui.",
     "pasteFailedTitle": "Falha ao colar o texto",
     "pasteFailed": "Não foi possível colar o texto no aplicativo ativo.",
     "pasteBlockedElevatedTitle": "Colagem bloqueada por app admin",
-    "pasteBlockedElevated": "O aplicativo ativo está sendo executado como administrador, então o Heman Whisper não consegue colar nele. Você pode copiar a transcrição do Histórico.",
+    "pasteBlockedElevated": "O aplicativo ativo está sendo executado como administrador, então o WhisperPace não consegue colar nele. Você pode copiar a transcrição do Histórico.",
     "postProcessFailedTitle": "Modo Light usado",
     "postProcessFailed": "O modo Smart não concluiu a revisão. Foi usado o modo Light.",
     "filePostProcessFailedTitle": "Transcrito sem pós-processamento",
@@ -955,11 +955,11 @@
   },
   "appLanguage": {
     "title": "Idioma da Aplicação",
-    "description": "Alterar o idioma da interface do Heman Whisper"
+    "description": "Alterar o idioma da interface do WhisperPace"
   },
   "theme": {
     "title": "Tema do aplicativo",
-    "description": "Escolha se o Heman Whisper segue o tema do sistema ou permanece claro ou escuro",
+    "description": "Escolha se o WhisperPace segue o tema do sistema ou permanece claro ou escuro",
     "options": {
       "system": "Sistema",
       "light": "Claro",

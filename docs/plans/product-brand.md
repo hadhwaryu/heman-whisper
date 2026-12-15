@@ -1,6 +1,6 @@
 # Product identity correction
 
-Session 72abaf7d3cde418db79be46c35c3266b, hadhwaryu/heman-whisper main d9d9cd8. User explicitly requested removal of old branding across GitHub and installed product. Build, install and publish reviewed PR only. Preserve copyright, working dependencies, stored keys and separate apps.
+Session 72abaf7d3cde418db79be46c35c3266b, WhisperPace main d9d9cd8. User explicitly requested removal of old branding across GitHub and installed product. Build, install and publish reviewed PR only. Preserve copyright, working dependencies, stored keys and separate apps.
 
 1. Reproduce with a failing Bun check on tray.rs, locales, product links and public docs. Fix both titles, translations, visible links and client identity. Rerun checks and build.
 2. Verify packaged Mac binary, signing and version. Back up existing bundle, replace and check running application if safe. Keep user data untouched. Independently review before publication.

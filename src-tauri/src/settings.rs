@@ -234,7 +234,7 @@ pub enum KeyboardImplementation {
     Tauri,
     #[serde(rename = "handy_keys")]
     NativeKeys,
-    /// No built-in global shortcuts; trigger Heman Whisper via CLI flags or signals
+    /// No built-in global shortcuts; trigger WhisperPace via CLI flags or signals
     /// (e.g. from a Wayland compositor keybinding).
     None,
 }
@@ -259,7 +259,7 @@ impl Default for KeyboardImplementation {
 impl Default for PasteMethod {
     fn default() -> Self {
         // Default to CtrlV for macOS and Windows. On Linux, Shift+Insert pastes in
-        // terminals and GUI apps alike (Heman Whisper also puts the text on the primary
+        // terminals and GUI apps alike (WhisperPace also puts the text on the primary
         // selection, which terminals read), and unlike Direct typing it doesn't
         // depend on the keyboard layout.
         #[cfg(target_os = "linux")]
@@ -320,7 +320,7 @@ impl SoundTheme {
 }
 
 /// UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
-/// and `Dark` force one of the two palettes Heman Whisper already ships.
+/// and `Dark` force one of the two palettes WhisperPace already ships.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
@@ -358,7 +358,7 @@ pub enum VadBackend {
     Earshot,
 }
 
-/// When Heman Whisper's spoken-language detector picks the language for Auto.
+/// When WhisperPace's spoken-language detector picks the language for Auto.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguageDetectionMode {
@@ -699,7 +699,7 @@ fn default_paste_delay_ms() -> u64 {
 }
 
 fn default_paste_delay_after_ms() -> u64 {
-    // Linux apps fetch the pasted text from Heman Whisper only when they handle the
+    // Linux apps fetch the pasted text from WhisperPace only when they handle the
     // key, so restoring the old clipboard too soon pastes the old content
     // (#502). Only new installs get this; existing settings keep their value.
     #[cfg(target_os = "linux")]
@@ -1518,7 +1518,7 @@ fn apply_settings_migrations(
     }
 
     if stored_schema_version < 4 {
-        // Early Heman Whisper builds inherited the five-entry default.
+        // Early WhisperPace builds inherited the five-entry default.
         // Disable that implicit setting without touching existing recordings
         // or a different retention policy the user chose.
         if settings.recording_retention_period == RecordingRetentionPeriod::PreserveLimit

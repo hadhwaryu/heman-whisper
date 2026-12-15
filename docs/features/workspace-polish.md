@@ -1,4 +1,4 @@
-# Heman Whisper workspace redesign
+# WhisperPace workspace redesign
 
 Approved against 9f900e4
 

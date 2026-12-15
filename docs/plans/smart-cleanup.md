@@ -1,6 +1,6 @@
 # Smart cleanup implementation plan
 
-Status: Proposed. The Smart cleanup spec was approved on December 13, 2026. Base: feat/heman-whisper-mvp at cac0a1e.
+Status: Proposed. The Smart cleanup spec was approved on December 13, 2026. The base was the MVP branch at `cac0a1e`.
 
 ## Implementation slices
 
