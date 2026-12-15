@@ -1,6 +1,6 @@
 # Cleanup modes
 
-Authorized for hadhwaryu/heman-whisper main cfa215b, isolated as codex/cleanup-base-cfa215b. Scope covers implementation, fixes, review, publication and eligible merge of the approved cleanup modes only. Application changes require human review and merge under heman-dev 3.2.
+Authorized for WhisperPace main cfa215b, isolated as codex/cleanup-base-cfa215b. Scope covers implementation, fixes, review, publication and eligible merge of the approved cleanup modes only. Application changes require human review and merge under heman-dev 3.2.
 
 Start each behavior with a failing test at the indicated boundary.
 

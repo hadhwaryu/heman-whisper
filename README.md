@@ -64,10 +64,12 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 
 ### Build the macOS app
 
-After installing the tools, run these commands in Terminal. The first build can take several minutes.
+The first build can take several minutes. Install the tools above before you start.
+
+On the [WhisperPace repository page](https://github.com/hadhwaryu/heman-whisper), choose **Code → HTTPS** and copy the clone URL. In Terminal, replace `<clone-url>` with that URL.
 
 ```sh
-git clone https://github.com/hadhwaryu/heman-whisper.git whisperpace
+git clone "<clone-url>" whisperpace
 cd whisperpace
 bun install --frozen-lockfile
 bun run tauri build --debug --bundles app

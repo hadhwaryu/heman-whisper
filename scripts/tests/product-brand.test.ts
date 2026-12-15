@@ -105,3 +105,27 @@ test("the Windows signing description is a single product-name argument", () => 
   expect(cmd).toBe("trusted-signing-cli");
   expect(args.slice(-3)).toEqual(["-d", config.productName, "%1"]);
 });
+
+test("documentation and diagrams use the current product name", () => {
+  const files = Bun.spawnSync([
+    "git",
+    "ls-files",
+    "-z",
+    "*.md",
+    "*.svg",
+    "site/index.html",
+  ]);
+  expect(files.exitCode).toBe(0);
+  const outdated = files.stdout
+    .toString()
+    .split("\0")
+    .filter(Boolean)
+    .filter((path) => {
+      // The hosted repository and Pages URLs stay valid during a local rename.
+      const visible = readFileSync(path, "utf8")
+        .replace(/\]\(https:\/\/[^)]+\)/g, "]")
+        .replace(/href="https:\/\/[^"]+"/g, "");
+      return /h[eu]man[ ._-]*whisper/i.test(visible);
+    });
+  expect(outdated).toEqual([]);
+});

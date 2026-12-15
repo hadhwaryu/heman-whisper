@@ -1,6 +1,6 @@
 ## What changed and why
 
-<!-- Link related issues in hadhwaryu/heman-whisper. Use synthetic examples only. -->
+<!-- Link related issues in this repository. Use synthetic examples only. -->
 
 ## Verification
 

@@ -13,6 +13,6 @@ Reports are public. Follow the [privacy guide](PRIVACY.md). For suspected vulner
 1. Fork this repository. Follow the [build guide](BUILD.md), substituting your fork's clone URL.
 2. Create a topic branch. Include a focused regression test for changed behavior. Use synthetic fixtures.
 3. Run the relevant [checks](BUILD.md#check-your-changes). For translations, see the [translation guide](CONTRIBUTING_TRANSLATIONS.md) and run `bun run check:translations`.
-4. Open a pull request against **hadhwaryu/heman-whisper → main**. Describe the user-visible change, tests you actually ran, remaining gaps and any impact on permissions or stored data. Check the base repository carefully because this project is a fork.
+4. Open a pull request against the **main** branch of the [WhisperPace repository](https://github.com/hadhwaryu/heman-whisper). Describe the user-visible change, tests you actually ran, remaining gaps and any impact on permissions or stored data. Check the base repository carefully because this project is a fork.
 
 Contributions are welcome under the [MIT license](LICENSE). Preserve upstream notices and identify the license of any new dependency, model or asset.

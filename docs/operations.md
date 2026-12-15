@@ -34,7 +34,7 @@ For a repeatable live check with speakers and Left Option configured as the push
 
 Use this path only for local builds on the Mac already enrolled with the existing local signing identity. Keep the Developer ID release gate above for distribution. A local signature does not provide notarization. Do not replace a Developer ID app with a local build.
 
-Keep the private key in the login Keychain. The public certificate at `~/Library/Application Support/com.hadhwaryu.hemanwhisper/signing/local.pem` identifies the signer. If either is missing, stop. Generating a replacement changes the identity macOS evaluates.
+Keep the private key in the login Keychain. The public certificate at `~/Library/Application Support/<bundle-id>/signing/local.pem` identifies the signer. Use the `identifier` from [the app configuration](../src-tauri/tauri.conf.json) for `<bundle-id>`. If either is missing, stop. Generating a replacement changes the identity macOS evaluates.
 
 1. Build and test the app. Stage a **fresh** copy of the local build at `src-tauri/target/local/next/WhisperPace.app`. Never sign or merge files into the running installation.
 2. Run `bun scripts/local-signing.ts sign "src-tauri/target/local/next/WhisperPace.app"`. Authenticate codesign locally if prompted. This signs with hardened runtime and the app's entitlements.

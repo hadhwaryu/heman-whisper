@@ -1,6 +1,6 @@
 # Mac dictation handoff
 
-Session c257f3bd9c584d1e9affb28aac518c14 on hadhwaryu/heman-whisper main a04447602f6fbfc5884c7b1fd8878ce125070c71. Owner requested implementation of proposed capture, ordered switches, Control Light and Option Smart everywhere. Build and verify. Microphone and paste require human review. No publication or merge grant.
+Session c257f3bd9c584d1e9affb28aac518c14 on WhisperPace main a04447602f6fbfc5884c7b1fd8878ce125070c71. Owner requested implementation of proposed capture, ordered switches, Control Light and Option Smart everywhere. Build and verify. Microphone and paste require human review. No publication or merge grant.
 
 Use failing regressions first. Keep unrelated settings and other platforms intact.
 
