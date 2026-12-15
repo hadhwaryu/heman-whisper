@@ -1,5 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="26" viewBox="0 0 96 26" role="img" aria-labelledby="title">
-  <title id="title">Source beta</title>
-  <rect x=".5" y=".5" width="95" height="25" rx="6" fill="#123c35" stroke="#4d997f"/>
-  <text x="48" y="17.5" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="600" fill="#d7fff0">Source beta</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="102" height="22" viewBox="0 0 102 22" role="img" aria-labelledby="title">
+  <title id="title">Source · Beta</title>
+  <defs>
+    <clipPath id="edge"><rect width="102" height="22" rx="4"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="102" height="22" fill="#303944"/>
+    <rect x="67" width="35" height="22" fill="#325d9c"/>
+  </g>
+  <path d="M6 4L1 9l5 5m6-10 5 5-5 5M11 2 7 16" transform="translate(5 4) scale(.78)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#fff" font-family="Arial, sans-serif" font-size="11" text-anchor="middle">
+    <text x="43.5" y="15">Source</text>
+    <text x="84.5" y="15">Beta</text>
+  </g>
 </svg>
