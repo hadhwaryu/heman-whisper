@@ -448,3 +448,91 @@ test("late replies cannot freeze a new Live transcript", async ({ page }) => {
   await editor.click();
   await expect(editor).toBeEditable();
 });
+
+for (const position of ["top", "bottom"]) {
+  test(
+    "Live ending survives immediate hide and stale events at " + position,
+    async ({ page }) => {
+      await page.setViewportSize({ width: 400, height: 120 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openOverlay(page);
+      const show = (session: number) =>
+        emit(page, "show-overlay", {
+          session,
+          state: "streaming",
+          position,
+          withAi: false,
+        });
+      await show(1);
+      await emit(page, "stream-phase-event", {
+        phase: "working",
+        kind: "transcribing",
+      });
+      await emit(page, "live-ending", {
+        session: 1,
+        text: "Order forty seven",
+      });
+      await emit(page, "stream-text-event", {
+        session: 1,
+        committed: "Order",
+        tentative: "",
+      });
+      await emit(page, "hide-overlay");
+      expect(await page.locator(".committed").textContent()).toContain(
+        "forty seven",
+      );
+      expect(
+        await page
+          .locator(".scard")
+          .evaluate((el) => getComputedStyle(el).opacity),
+      ).toBe("1");
+      await show(2);
+      await emit(page, "live-ending", { session: 1, text: "stale" });
+      await emit(page, "recording-ready");
+      await emit(page, "stream-text-event", {
+        session: 2,
+        committed: "word ".repeat(80),
+        tentative: "more",
+      });
+      await emit(page, "stream-text-event", {
+        session: 1,
+        committed: "stale",
+        tentative: "",
+      });
+      const cap = page.locator(".stext-cap");
+      await expect(page.locator(".committed")).not.toContainText("stale");
+      await expect(page.locator(".live-listening")).toHaveCount(1);
+      await expect
+        .poll(() =>
+          cap.evaluate(
+            (el) =>
+              parseFloat(getComputedStyle(el).height) /
+              parseFloat(getComputedStyle(el).lineHeight),
+          ),
+        )
+        .toBeCloseTo(2, 1);
+      await cap.evaluate((el) => (el.scrollTop = 0));
+      await emit(page, "stream-phase-event", {
+        phase: "working",
+        kind: "polishing",
+      });
+      await emit(page, "live-ending", {
+        session: 2,
+        text: "word ".repeat(80) + "last",
+      });
+      await expect(page.locator(".committed")).toContainText("last");
+      await expect
+        .poll(() =>
+          cap.evaluate(
+            (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+          ),
+        )
+        .toBeLessThan(2);
+      await expect(page.locator(".live-listening")).toHaveCount(0);
+      await expect(page.locator(".live-working")).toHaveCSS(
+        "animation-name",
+        "none",
+      );
+    },
+  );
+}

@@ -111,7 +111,7 @@ export function LiveEditor({
   return (
     <div className="live-editor">
       {/* Mirror supplies intrinsic height and the position of the native caret. */}
-      <p aria-hidden="true">
+      <p className="committed" aria-hidden="true">
         {draft.text.slice(0, draft.end)}
         <span ref={caret} />
         {draft.text.slice(draft.end)}

@@ -320,6 +320,14 @@ where
     }
 }
 
+pub(crate) fn recording_session() -> u64 {
+    RECORDING_SESSION.load(Ordering::SeqCst)
+}
+
+fn live_ending_allowed(live: bool, session: u64, current: u64, text: &str) -> bool {
+    live && session == current && !text.trim().is_empty()
+}
+
 fn should_use_streaming_overlay(style: OverlayStyle, is_streaming: bool) -> bool {
     style == OverlayStyle::Live && is_streaming
 }
@@ -1375,7 +1383,12 @@ impl ShortcutAction for TranscribeAction {
         let style = settings.overlay_style;
         // Capture this before finalizing the stream so every later working state
         // targets the same overlay that was shown for this transcription.
-        let use_streaming_overlay = should_use_streaming_overlay(style, tm.is_streaming());
+        let preview_session = recording_session();
+        // A very short recording can finish while the decoder is still loading.
+        let use_streaming_overlay = should_use_streaming_overlay(
+            style,
+            tm.is_streaming() || crate::overlay::live_showing(),
+        );
         if use_streaming_overlay {
             tm.emit_stream_working(StreamWorkKind::Transcribing);
         } else {
@@ -1465,6 +1478,23 @@ impl ShortcutAction for TranscribeAction {
                                 utils::redact_text(&transcription)
                             );
 
+                            let show_ending = |text: &str| {
+                                if live_ending_allowed(
+                                    use_streaming_overlay,
+                                    preview_session,
+                                    recording_session(),
+                                    text,
+                                ) && !rm.was_cancelled_since(cancel_generation)
+                                {
+                                    use tauri::Emitter;
+                                    let _ = ah.emit_to("recording_overlay", "live-ending",
+                                        serde_json::json!({"session": preview_session,"text": text}));
+                                }
+                            };
+                            if editor.is_none() {
+                                show_ending(&transcription);
+                            }
+
                             if mode != Cleanup::Original {
                                 if use_streaming_overlay {
                                     tm.emit_stream_working(StreamWorkKind::Polishing);
@@ -1521,6 +1551,10 @@ impl ShortcutAction for TranscribeAction {
                                 );
                                 return;
                             };
+
+                            if editor.is_some() {
+                                show_ending(&processed.final_text);
+                            }
 
                             // Save to history if WAV was saved
                             if let Some(wav) =
@@ -2336,3 +2370,11 @@ fn speech_check_ignores_only_vocal_fillers() {
 
 #[cfg(test)]
 mod dictation_tests;
+
+#[test]
+fn live_ending_requires_current_nonempty_session() {
+    assert!(live_ending_allowed(true, 7, 7, "seven"));
+    assert!(!live_ending_allowed(true, 7, 8, "seven"));
+    assert!(!live_ending_allowed(false, 7, 7, "seven"));
+    assert!(!live_ending_allowed(true, 7, 7, "  "));
+}

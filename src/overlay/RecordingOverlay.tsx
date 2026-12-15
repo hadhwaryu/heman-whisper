@@ -26,6 +26,7 @@ type OverlayState =
   | "live_notice";
 
 type OverlayPresentation = {
+  session?: number;
   state: OverlayState;
   withAi: boolean;
   position: "top" | "bottom";
@@ -97,7 +98,9 @@ const RecordingOverlay: React.FC = () => {
   // it open after the load so it doesn't collapse and reopen when text arrives.
   const [loadNoticeShown, setLoadNoticeShown] = useState(false);
   const [levels, setLevels] = useState<number[]>(Array(WAVE_BARS).fill(0));
-  const [streamText, setStreamText] = useState<StreamTextEvent>({
+  const [streamText, setStreamText] = useState<
+    Omit<StreamTextEvent, "session">
+  >({
     committed: "",
     tentative: "",
   });
@@ -117,6 +120,10 @@ const RecordingOverlay: React.FC = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [noticeWidth, setNoticeWidth] = useState<number>();
   const noticeProbeRef = useRef<HTMLSpanElement>(null);
+  const liveSession = useRef<number>();
+  const ended = useRef(false);
+  const [showEnding, setShowEnding] = useState(false);
+  const exitTimer = useRef<ReturnType<typeof setTimeout>>();
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   const smoothedLevelsRef = useRef<number[]>(Array(16).fill(0));
@@ -137,6 +144,11 @@ const RecordingOverlay: React.FC = () => {
       const unlistenShow = await listen<OverlayPresentation>(
         "show-overlay",
         ({ payload }) => {
+          clearTimeout(exitTimer.current);
+          liveSession.current =
+            payload.state === "streaming" ? payload.session : undefined;
+          ended.current = false;
+          setShowEnding(false);
           setCancellation(null);
           const { state: overlayState, withAi, position } = payload;
           clearTimeout(fadeTimerRef.current);
@@ -172,13 +184,18 @@ const RecordingOverlay: React.FC = () => {
 
       const unlistenHide = await listen("hide-overlay", () => {
         editor.reset();
-        setIsVisible(false);
+        liveSession.current = undefined;
+        // Use the native 300 ms dismissal window. Paste never waits on this timer.
+        if (ended.current)
+          exitTimer.current = setTimeout(() => setIsVisible(false), 160);
+        else setIsVisible(false);
         setStartedAt(null);
         // A notice keeps rendering while it fades. Dropping the transcript here
         // stops a later notice from showing an old session's text.
         clearTimeout(fadeTimerRef.current);
         fadeTimerRef.current = setTimeout(() => {
           setNotice(null);
+          setShowEnding(false);
           setStreamText({ committed: "", tentative: "" });
         }, OVERLAY_FADE_MS);
       });
@@ -201,9 +218,22 @@ const RecordingOverlay: React.FC = () => {
       });
 
       const unlistenStream = await events.streamTextEvent.listen((event) => {
-        editor.stream(event.payload);
-        setStreamText(event.payload);
+        if (!ended.current && event.payload.session === liveSession.current) {
+          editor.stream(event.payload);
+          setStreamText(event.payload);
+        }
       });
+      const unlistenEnding = await listen<{ session: number; text: string }>(
+        "live-ending",
+        ({ payload }) => {
+          if (payload.session !== liveSession.current || !payload.text.trim())
+            return;
+          ended.current = true;
+          setShowEnding(true);
+          pinnedRef.current = true;
+          setStreamText({ committed: payload.text, tentative: "" });
+        },
+      );
 
       const unlistenPhase = await events.streamPhaseEvent.listen((event) => {
         const payload: StreamPhaseEvent = event.payload;
@@ -246,6 +276,8 @@ const RecordingOverlay: React.FC = () => {
         unlistenReady();
         unlistenLevel();
         unlistenStream();
+        unlistenEnding();
+        clearTimeout(exitTimer.current);
         unlistenPhase();
         unlistenModel();
         clearTimeout(modelLoadTimerRef.current);
@@ -296,7 +328,7 @@ const RecordingOverlay: React.FC = () => {
     );
   }, [noticeTitle, isVisible]);
 
-  if (!isVisible && !shownNotice) return null;
+  if (!isVisible && !shownNotice && !showEnding) return null;
 
   // Re-pin when the user is within ~a line of the bottom; unpin otherwise.
   const handleStreamScroll = () => {
@@ -443,7 +475,7 @@ const RecordingOverlay: React.FC = () => {
           key={session}
           className={`scard ${open ? "open" : ""} ${
             isVisible ? "" : "leaving"
-          } ${noticeClass} ${modeClass}`}
+          } ${noticeClass} ${modeClass} ${showEnding ? "live-text live-final" : hasText ? "live-text" : ""} ${working && !cancellation ? "live-working" : captureReady && !cancellation && !liveNotice ? "live-listening" : ""}`}
           style={liveNotice && !open ? { width: noticeWidth } : undefined}
           onClick={dismissNotice}
         >
@@ -454,7 +486,7 @@ const RecordingOverlay: React.FC = () => {
                 ref={capRef}
                 onScroll={handleStreamScroll}
               >
-                {editor.enabled && !liveNotice && hasText ? (
+                {editor.enabled && !liveNotice && !showEnding && hasText ? (
                   <LiveEditor
                     editor={editor}
                     readOnly={working || !!cancellation}

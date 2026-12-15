@@ -67,6 +67,7 @@ pub struct ModelStateEvent {
 /// volatile suffix the model may still rewrite.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct StreamTextEvent {
+    pub session: u64,
     pub committed: String,
     pub tentative: String,
 }
@@ -1490,8 +1491,9 @@ fn agreed_language(transcripts: &[Transcript]) -> Option<String> {
         .filter(|first| detected.all(|language| language.as_ref() == Some(first)))
 }
 
-fn emit_stream_text(app_handle: &AppHandle, committed: &str, tentative: &str) {
+fn emit_stream_text(app_handle: &AppHandle, session: u64, committed: &str, tentative: &str) {
     let _ = StreamTextEvent {
+        session,
         committed: committed.to_string(),
         tentative: tentative.to_string(),
     }
