@@ -138,6 +138,7 @@ export const HistorySettings: React.FC = () => {
   const reads = useFileReadsStore((state) => state.reads);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cleanupPending, setCleanupPending] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -166,6 +167,7 @@ export const HistorySettings: React.FC = () => {
       );
       if (sequence !== loadSequence.current) return;
       if (result.status === "ok") {
+        setCleanupPending(result.data.cleanup_pending === true);
         const { entries: newEntries, has_more } = result.data;
         setEntries((prev) => {
           if (isFirstPage) return newEntries;
@@ -230,19 +232,21 @@ export const HistorySettings: React.FC = () => {
           payload.entry,
           ...prev.filter((entry) => entry.id !== payload.entry.id),
         ]);
+      } else if (payload.action === "deleted") {
+        setEntries((prev) => prev.filter((entry) => entry.id !== payload.id));
+        if (loadingRef.current) void loadPage();
       } else if (payload.action === "updated") {
         setEntries((prev) =>
           prev.map((e) => (e.id === payload.entry.id ? payload.entry : e)),
         );
       }
-      // "deleted" and "toggled" are handled by optimistic updates only,
-      // so we intentionally ignore them here to avoid double-mutation.
+      // Toggle requests already update the UI optimistically.
     });
 
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, []);
+  }, [loadPage]);
 
   const toggleSaved = async (id: number) => {
     // Optimistic update
@@ -267,9 +271,9 @@ export const HistorySettings: React.FC = () => {
   };
 
   const getAudioUrl = useCallback(
-    async (fileName: string) => {
+    async (entryId: number) => {
       try {
-        const result = await commands.getAudioFilePath(fileName);
+        const result = await commands.getAudioFilePath(entryId);
         if (result.status === "ok") {
           if (osType === "linux") {
             const fileData = await readFile(result.data);
@@ -379,6 +383,9 @@ export const HistorySettings: React.FC = () => {
           />
         </div>
       </header>
+      {cleanupPending && (
+        <p role="alert">{t("workspace:historyCleanupPending")}</p>
+      )}
       <HistoryControls onLimitChanged={() => void loadPage()} />
       <section
         className="history-list"
@@ -407,7 +414,7 @@ interface HistoryEntryProps {
   job?: ActiveJobStatus;
   onToggleSaved: () => void;
   onCopyText: () => Promise<boolean>;
-  getAudioUrl: (fileName: string) => Promise<string | null>;
+  getAudioUrl: (entryId: number) => Promise<string | null>;
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
   cancelTranscription: (id: number) => Promise<void>;
@@ -454,8 +461,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   }, [folded, entry.transcription_text]);
 
   const handleLoadAudio = useCallback(
-    () => getAudioUrl(entry.file_name),
-    [getAudioUrl, entry.file_name],
+    () => getAudioUrl(entry.id),
+    [getAudioUrl, entry.id],
   );
 
   const handleCopyText = async () => {

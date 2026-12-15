@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { MicrophoneSelector } from "../MicrophoneSelector";
@@ -37,14 +38,48 @@ export const LanguageSettings: React.FC = () => {
 
 export const GeneralSettings: React.FC = () => {
   const { t } = useTranslation();
-  const { audioFeedbackEnabled, getSetting, updateSetting, isUpdating } =
-    useSettings();
+  const [limitError, setLimitError] = React.useState(false);
+  const {
+    refreshSettings,
+    audioFeedbackEnabled,
+    getSetting,
+    updateSetting,
+    isUpdating,
+  } = useSettings();
   const osType = useOsType();
   return (
     <div className="workspace-page preference-page sound-preferences">
       <h1>{t("workspace:speechSound")}</h1>
       <SettingsGroup>
         <MicrophoneSelector descriptionMode="inline" grouped />
+        {osType === "macos" && (
+          <label className="flex items-center justify-between p-4">
+            {t("workspace:recordingLimit")}
+            <select
+              value={getSetting("recording_limit_minutes") ?? 15}
+              onChange={async (event) => {
+                try {
+                  await invoke("set_recording_limit", {
+                    minutes: Number(event.target.value),
+                  });
+                  await refreshSettings();
+                  setLimitError(false);
+                } catch {
+                  setLimitError(true);
+                }
+              }}
+            >
+              {[2, 5, 10, 15, 30, 45, 60].map((n) => (
+                <option key={n} value={n}>
+                  {t("workspace:limitMinutes", { minutes: n })}
+                </option>
+              ))}
+            </select>
+            {limitError && (
+              <span role="alert">{t("workspace:limitError")}</span>
+            )}
+          </label>
+        )}
         <ChannelSelector descriptionMode="inline" grouped />
         {osType === "macos" && (
           <ToggleSwitch

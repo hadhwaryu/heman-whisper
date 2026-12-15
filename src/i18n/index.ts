@@ -128,7 +128,8 @@ export const syncLanguageFromSettings = async () => {
 };
 
 // Run language sync on init
-syncLanguageFromSettings();
+if (!location.pathname.endsWith("/overlay/index.html"))
+  syncLanguageFromSettings();
 
 // Listen for language changes to update HTML dir and lang attributes
 i18n.on("languageChanged", (lng) => {

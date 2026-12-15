@@ -7,3 +7,10 @@
 {"id":"uncertain_comparison","input":"Um I think we need 15 chairs, not 50.","expected":"I think we need 15 chairs, not 50."}
 {"id":"deliberate_emphasis","input":"It took a very, very long time.","expected":"It took a very, very long time."}
 {"id":"ambiguous_revision","input":"Let's try Tuesday or maybe Wednesday at 10 AM.","expected":"Let's try Tuesday or maybe Wednesday at 10 AM."}
+{"id":"decision","input":"We approved the release.","expected":"We approved the release.","unsafe":"We rejected the release."}
+{"id":"hesitation","input":"Um we might wait.","expected":"We might wait.","unsafe":"We will wait."}
+{"id":"technical","input":"Alice deployed gRPC.","expected":"Alice deployed gRPC.","unsafe":"Bob deployed HTTP."}
+{"id":"mixed","input":"Kal meeting hai at 10.","expected":"Kal meeting hai at 10.","unsafe":"Meeting today at 10."}
+{"id":"silence","input":"","expected":"","unsafe":"Thanks."}
+{"id":"noise","input":"  ","expected":"","unsafe":"Thanks."}
+{"id":"answer","input":"Is Maya running?","expected":"Is Maya running?","unsafe":"Maya is running."}

@@ -17,7 +17,7 @@ use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use crate::actions::process_transcription_output;
-use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
+use crate::audio_toolkit::audio::import_wav;
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::transcription::{
     panic_payload_message, ChunkControl, Transcription, TranscriptionManager,
@@ -118,34 +118,31 @@ impl TranscriptionJobManager {
     /// Decodes `path` into a recording, then adds it to History and queues
     /// it. The recording exists first, so no entry is ever without audio.
     pub fn transcribe_file(&self, path: PathBuf) -> Result<HistoryEntry> {
-        // A malformed file may panic the decoder.
-        let samples = catch_unwind(AssertUnwindSafe(|| decode_audio_file(&path))).unwrap_or_else(
-            |payload| {
+        let hm = self.app.state::<Arc<HistoryManager>>();
+        let file_name = format!(
+            "whisperpace-file-{}.wav",
+            chrono::Utc::now().timestamp_micros()
+        );
+        let recording = hm.get_audio_file_path(&file_name);
+        anyhow::ensure!(!recording.exists(), "Import destination already exists");
+        // Only publish the row after finalize. A crash during streaming leaves
+        // a marked, unindexed recording that startup can safely reconcile.
+        let file = std::fs::File::create_new(&recording)?;
+        if let Err(e) = super::history::track_pending(&recording) {
+            remove_recording(&recording);
+            return Err(e);
+        }
+        let result =
+            catch_unwind(AssertUnwindSafe(|| import_wav(&path, file))).unwrap_or_else(|payload| {
                 Err(anyhow!(
                     "Failed to read the file: {}",
                     panic_payload_message(payload.as_ref())
                 ))
-            },
-        )?;
-        if samples.is_empty() {
-            return Err(anyhow!("The file has no audio"));
-        }
-
-        let hm = self.app.state::<Arc<HistoryManager>>();
-        let file_name = format!(
-            "whisperpace-file-{}.wav",
-            chrono::Utc::now().timestamp_millis()
-        );
-        let recording = hm.get_audio_file_path(&file_name);
-        // Written aside and renamed, so a crash never leaves a partial one.
-        let partial = recording.with_extension("wav.partial");
-        if let Err(e) = save_wav_file(&partial, &samples)
-            .and_then(|()| std::fs::rename(&partial, &recording).map_err(Into::into))
-        {
-            remove_recording(&partial);
+            });
+        if let Err(e) = result {
+            remove_recording(&recording);
             return Err(e);
         }
-        drop(samples);
 
         let source_name = path
             .file_name()
@@ -306,9 +303,9 @@ impl TranscriptionJobManager {
         let tm = Arc::clone(&self.app.state::<Arc<TranscriptionManager>>());
         let entry = tauri::async_runtime::block_on(hm.get_entry_by_id(entry_id))?
             .ok_or_else(|| anyhow!("History entry {} not found", entry_id))?;
-        let samples = read_wav_samples(hm.get_audio_file_path(&entry.file_name))
+        let samples = hound::WavReader::open(hm.playback_path(entry_id)?)
             .map_err(|e| anyhow!("Failed to load audio: {}", e))?;
-        if samples.is_empty() {
+        if samples.len() == 0 {
             return Err(anyhow!("Recording has no audio samples"));
         }
 

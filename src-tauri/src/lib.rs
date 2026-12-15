@@ -9,6 +9,7 @@ mod chinese_script;
 pub mod cli;
 mod clipboard;
 mod commands;
+mod dictation_session;
 pub mod engine_supervisor;
 mod helpers;
 mod input;
@@ -822,6 +823,9 @@ pub fn run(cli_args: CliArgs) {
             commands::history::cancel_history_entry_transcription,
             commands::history::transcribe_file,
             commands::history::set_history_capture,
+            commands::history::set_recording_limit,
+            dictation_session::recover_draft,
+            overlay_preferences,
             commands::history::update_history_limit,
             commands::history::update_recording_retention_period,
             helpers::clamshell::is_laptop,
@@ -1192,7 +1196,15 @@ pub fn run(cli_args: CliArgs) {
             }
             _ => {}
         })
-        .invoke_handler(invoke_handler)
+        .invoke_handler(move |invoke| {
+            if invoke.message.webview().label() == "recording_overlay"
+                && !matches!(invoke.message.command(), "cancel_operation" | "dismiss_overlay_notice" | "overlay_preferences")
+            {
+                invoke.resolver.reject("Unavailable in overlay");
+                return true;
+            }
+            invoke_handler(invoke)
+        })
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
@@ -1226,4 +1238,11 @@ pub fn run(cli_args: CliArgs) {
         // could block quitting behind a hung model load.
         _ => {}
     });
+}
+
+#[tauri::command]
+#[specta::specta]
+fn overlay_preferences(app: AppHandle) -> (String, settings::Theme) {
+    let prefs = settings::get_settings(&app);
+    (prefs.app_language, prefs.theme)
 }

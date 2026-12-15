@@ -136,7 +136,7 @@ pub struct StreamRouter {
 
 /// One streaming worker's command channel.
 struct Route {
-    tx: mpsc::Sender<StreamCmd>,
+    tx: mpsc::SyncSender<StreamCmd>,
     /// Set by `cancel_stream`, so the worker drops audio still queued ahead
     /// of the `Cancel` instead of decoding it.
     cancelled: Arc<AtomicBool>,
@@ -154,7 +154,7 @@ impl StreamRouter {
     /// receiver the worker should drain and its cancel flag. Caller must
     /// ensure no prior channel is still open.
     fn open(&self) -> (mpsc::Receiver<StreamCmd>, Arc<AtomicBool>) {
-        let (tx, rx) = mpsc::channel::<StreamCmd>();
+        let (tx, rx) = mpsc::sync_channel::<StreamCmd>(256);
         let cancelled = Arc::new(AtomicBool::new(false));
         *self.route.lock().unwrap() = Some(Route {
             tx,
@@ -184,8 +184,15 @@ impl StreamRouter {
         if !self.open.load(Ordering::Relaxed) {
             return;
         }
-        if let Some(route) = self.route.lock().unwrap().as_ref() {
-            let _ = route.tx.send(StreamCmd::Feed(frame.to_vec()));
+        // Bound both frames and bytes without blocking the recorder. Losing any
+        // frame invalidates the whole preview. Finalization will use batch ASR.
+        let mut slot = self.route.lock().unwrap();
+        if let Some(route) = slot.as_ref() {
+            if frame.len() > 16000 || route.tx.try_send(StreamCmd::Feed(frame.to_vec())).is_err() {
+                route.cancelled.store(true, Ordering::Release);
+                self.open.store(false, Ordering::Release);
+                *slot = None;
+            }
         }
     }
 
@@ -955,7 +962,7 @@ impl TranscriptionManager {
     pub fn cancel_stream(&self) {
         if let Some(route) = self.router.take() {
             route.cancelled.store(true, Ordering::Release);
-            let _ = route.tx.send(StreamCmd::Cancel);
+            let _ = route.tx.try_send(StreamCmd::Cancel);
         }
         self.stream_active.store(false, Ordering::Release);
     }
@@ -2658,4 +2665,18 @@ fn english_default_accepts_clear_speech_and_rejects_muffled_audio() {
         }
         assert!(!has_dictation_audio(&audio, "en"), "{phrase}");
     }
+}
+
+#[test]
+fn stalled_live_worker_abandons_preview_only() {
+    let router = StreamRouter::new();
+    let (_rx, cancelled) = router.open();
+    for _ in 0..600 {
+        router.feed(&[0.0; 512]);
+    }
+    assert!(cancelled.load(Ordering::Acquire));
+    assert!(router.take().is_none());
+    let (rx, _) = router.open();
+    router.feed(&[0.25]);
+    assert!(matches!(rx.try_recv(), Ok(StreamCmd::Feed(pcm)) if pcm == vec![0.25]));
 }

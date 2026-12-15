@@ -37,11 +37,11 @@ impl TranscriptionManager {
     /// paragraph per chunk. `None` if `control` stopped it.
     pub fn transcribe_in_chunks(
         &self,
-        audio: Vec<f32>,
+        audio: hound::WavReader<std::io::BufReader<std::fs::File>>,
         control: &dyn ChunkControl,
     ) -> Result<Option<Transcription>> {
         let started = Instant::now();
-        let total = audio.len();
+        let total = audio.len() as usize;
         if total == 0 {
             return Ok(Some(Transcription {
                 text: String::new(),
@@ -49,6 +49,20 @@ impl TranscriptionManager {
             }));
         }
 
+        let mut samples = audio
+            .into_samples::<i16>()
+            .map(|s| s.map(|v| v as f32 / i16::MAX as f32));
+        let mut read_piece = || {
+            samples
+                .by_ref()
+                .take(FEED_SAMPLES)
+                .collect::<Result<Vec<_>, _>>()
+        };
+        if !control.proceed() {
+            return Ok(None);
+        }
+        // Language selection uses the first minute. Later reads happen on demand.
+        let mut first = Some(read_piece()?);
         self.touch_activity();
         self.initiate_model_load(false);
         // Read once: the model can't change until the job ends.
@@ -57,12 +71,16 @@ impl TranscriptionManager {
             active_model,
             setup,
             ..
-        } = self.batch_context(&audio)?;
+        } = self.batch_context(first.as_deref().unwrap_or_default())?;
 
         let backend = settings.vad_backend;
         let app_handle = self.app_handle.clone();
-        let mut chunker = Chunker::new(Box::new(move || create_detector(backend, &app_handle)));
-        let mut pieces = audio.chunks(FEED_SAMPLES);
+        let new_chunker = || {
+            let app_handle = app_handle.clone();
+            Chunker::new(Box::new(move || create_detector(backend, &app_handle)))
+        };
+        let mut chunker = new_chunker();
+        let mut buffered = 0usize;
 
         let mut transcripts: Vec<Transcript> = Vec::new();
         let mut done = 0;
@@ -72,10 +90,25 @@ impl TranscriptionManager {
             if !control.proceed() {
                 return Ok(None);
             }
-            let (chunks, last) = match pieces.next() {
-                Some(piece) => (chunker.push(piece), false),
-                None => (chunker.finish(), true),
+            let piece = match first.take() {
+                Some(piece) => piece,
+                None => read_piece()?,
             };
+            let last = piece.is_empty();
+            buffered += piece.len();
+            let mut chunks = if last {
+                chunker.finish()
+            } else {
+                chunker.push(piece)
+            };
+            buffered -= chunks.iter().map(Vec::len).sum::<usize>();
+            // Silence and VAD errors may postpone cuts indefinitely. Flush
+            // only the uncommitted tail, keeping sample order and progress.
+            if buffered >= 2 * FEED_SAMPLES {
+                chunks.extend(chunker.finish());
+                chunker = new_chunker();
+                buffered = 0;
+            }
             for chunk in chunks {
                 let len = chunk.len();
                 let mut attempts = 0;

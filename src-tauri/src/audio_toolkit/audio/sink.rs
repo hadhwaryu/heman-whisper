@@ -93,6 +93,10 @@ pub struct CaptureSink {
     /// counts; readiness is not speech.
     ready: Option<mpsc::Sender<()>>,
     samples: Vec<f32>,
+    remaining: usize,
+    interrupted: bool,
+    warned: bool,
+    on_budget: Option<Box<dyn Fn(bool) + Send + Sync>>,
     heard_sound: bool,
     noise_reduction: bool,
     unfiltered: Option<Vec<f32>>,
@@ -135,6 +139,10 @@ impl CaptureSink {
             on_audio,
             ready: Some(ready),
             samples: Vec::new(),
+            remaining: usize::MAX,
+            interrupted: false,
+            warned: false,
+            on_budget: None,
             heard_sound: false,
             noise_reduction: false,
             unfiltered: None,
@@ -196,6 +204,23 @@ impl CaptureSink {
         }
     }
 
+    pub(crate) fn with_budget(
+        mut self,
+        samples: usize,
+        notify: impl Fn(bool) + Send + Sync + 'static,
+    ) -> Self {
+        self.remaining = samples;
+        self.on_budget = Some(Box::new(notify));
+        self
+    }
+
+    pub(crate) fn interrupted(&self) -> bool {
+        self.interrupted
+    }
+    pub(crate) fn mark_interrupted(&mut self) {
+        self.interrupted = true;
+    }
+
     pub fn with_noise_reduction(mut self, enabled: bool) -> Self {
         self.noise_reduction = enabled;
         self.unfiltered = enabled.then(Vec::new);
@@ -241,6 +266,24 @@ impl CaptureSink {
 
 impl Sink for CaptureSink {
     fn process_chunk(&mut self, chunk: AudioChunk<'_>) {
+        if self.remaining == 0 {
+            return;
+        }
+        let fits = chunk.valid_frames <= self.remaining;
+        self.remaining = self.remaining.saturating_sub(chunk.valid_frames);
+        if let Some(notify) = &self.on_budget {
+            if !self.warned && self.remaining <= 60 * 16000 {
+                self.warned = true;
+                notify(false);
+            }
+            if self.remaining == 0 {
+                self.interrupted = true;
+                notify(true);
+            }
+        }
+        if !fits {
+            return;
+        }
         if let Some(ready) = self.ready.take() {
             let _ = ready.send(());
         }

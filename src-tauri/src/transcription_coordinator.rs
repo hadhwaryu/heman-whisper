@@ -228,6 +228,7 @@ enum Effect {
 enum Command {
     #[cfg(target_os = "macos")]
     FinishEnter(Instant),
+    LimitReached(u64),
     #[cfg(target_os = "macos")]
     Provisional(Option<Instant>, Option<Instant>),
     #[cfg(target_os = "macos")]
@@ -914,6 +915,15 @@ impl TranscriptionCoordinator {
                                 run_effect(&app, &mut state, effect);
                             }
                         }
+                        Command::LimitReached(session) => {
+                            if session == crate::actions::recording_session() {
+                                if let Stage::Recording(id) = &state.stage {
+                                    let effect = state
+                                        .begin_processing(id.clone(), "Recording limit".into());
+                                    run_effect(&app, &mut state, effect);
+                                }
+                            }
+                        }
                         Command::Upgrade => {
                             if state.upgrade() {
                                 crate::overlay::emit_cleanup_mode(&app, true);
@@ -1158,6 +1168,9 @@ impl TranscriptionCoordinator {
         }
     }
 
+    pub fn limit_reached(&self, session: u64) {
+        let _ = self.tx.send(Command::LimitReached(session));
+    }
     pub fn notify_processing_finished(&self) {
         if self.tx.send(Command::ProcessingFinished).is_err() {
             warn!("Transcription coordinator channel closed");

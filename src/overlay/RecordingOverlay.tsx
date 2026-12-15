@@ -103,6 +103,18 @@ const RecordingOverlay: React.FC = () => {
     committed: "",
     tentative: "",
   });
+  const [limitWarning, setLimitWarning] = useState(false);
+  useEffect(() => {
+    const warning = listen("recording-limit-warning", () =>
+      setLimitWarning(true),
+    );
+    return () => {
+      void warning.then((stop) => stop()).catch(console.warn);
+    };
+  }, []);
+  useEffect(() => {
+    if (!isVisible) setLimitWarning(false);
+  }, [isVisible]);
   const [smart, setSmart] = useState(false);
   const [phase, setPhase] = useState<StreamPhase>("listening");
   const [gesture, setGesture] = useState<"holding" | "handsFree" | null>(null);
@@ -413,7 +425,9 @@ const RecordingOverlay: React.FC = () => {
         </span>{" "}
         {captureReady && (
           <span className="sready">
-            {t("workspace:overlayListening")}
+            {limitWarning
+              ? t("workspace:limitWarning")
+              : t("workspace:overlayListening")}
             {gesture && (
               <span className="sgesture">
                 {gesture === "holding"

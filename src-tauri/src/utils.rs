@@ -224,6 +224,7 @@ pub fn cancel_current_operation(app: &AppHandle) {
 /// Called directly by the coordinator when it has already reconciled the
 /// cancellation. Avoid enqueuing a stale second cancel behind the next take.
 pub(crate) fn cancel_operation_resources(app: &AppHandle) -> bool {
+    crate::dictation_session::begin(app, 0);
     info!("Initiating operation cancellation...");
 
     // Unregister the cancel shortcut asynchronously

@@ -36,6 +36,63 @@ fn codecs() -> &'static CodecRegistry {
 /// The whole of `path`'s first audio track, downmixed to mono and resampled
 /// to 16 kHz.
 pub fn decode_audio_file(path: &Path) -> Result<Vec<f32>> {
+    let mut out = Vec::new();
+    decode_into(path, |part| {
+        out.extend_from_slice(part);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+fn check_import(samples: usize, free: u64) -> Result<()> {
+    anyhow::ensure!(samples <= 16000 * 3600 * 8, "Import exceeds eight hours");
+    anyhow::ensure!(
+        free >= samples as u64 * 2 + 64 * 1024 * 1024,
+        "Insufficient free space for audio import"
+    );
+    Ok(())
+}
+
+pub(crate) fn import_wav(path: &Path, file: File) -> Result<()> {
+    #[cfg(unix)]
+    let free = {
+        use std::os::fd::AsRawFd;
+        let mut state = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+        // SAFETY: file stays open and the structure is read only after success.
+        let state = unsafe {
+            if libc::fstatvfs(file.as_raw_fd(), state.as_mut_ptr()) != 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            state.assume_init()
+        };
+        (state.f_bavail as u64).saturating_mul(state.f_frsize as u64)
+    };
+    #[cfg(not(unix))]
+    let free = u64::MAX;
+    let mut writer = hound::WavWriter::new(
+        std::io::BufWriter::new(file),
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 16000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )?;
+    let mut written = 0usize;
+    decode_into(path, |part| {
+        written = written.saturating_add(part.len());
+        check_import(written, free)?;
+        for sample in part {
+            writer.write_sample((sample * i16::MAX as f32) as i16)?;
+        }
+        Ok(())
+    })?;
+    anyhow::ensure!(written > 0, "The file has no audio");
+    writer.finalize()?;
+    Ok(())
+}
+
+fn decode_into(path: &Path, mut output: impl FnMut(&[f32]) -> Result<()>) -> Result<()> {
     let file = File::open(path).with_context(|| format!("Failed to open {}", path.display()))?;
     let source = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
@@ -62,6 +119,7 @@ pub fn decode_audio_file(path: &Path) -> Result<Vec<f32>> {
         .map_err(|e| anyhow!("The file's audio format is not supported: {}", e))?;
 
     // Built on the first packet, which gives the sample rate.
+    let mut emitted = 0;
     let mut resampled: Option<Resampled> = None;
     let mut buffer: Option<SampleBuffer<f32>> = None;
 
@@ -95,6 +153,10 @@ pub fn decode_audio_file(path: &Path) -> Result<Vec<f32>> {
             }
             Some(r) => r,
         };
+        anyhow::ensure!(
+            decoded.capacity().saturating_mul(channels) <= 4 * 1024 * 1024,
+            "Audio packet too large"
+        );
         let packet_frames = decoded.capacity() as u64;
         if buffer
             .as_ref()
@@ -110,6 +172,14 @@ pub fn decode_audio_file(path: &Path) -> Result<Vec<f32>> {
                 .chunks_exact(channels)
                 .map(|frame| frame.iter().sum::<f32>() / channels as f32),
         )?;
+        // Retain only output beyond the current input duration for final trim.
+        let ready = resampled
+            .expected_len(resampled.input_len)
+            .saturating_sub(emitted)
+            .min(resampled.output.len());
+        output(&resampled.output[..ready])?;
+        emitted += ready;
+        resampled.output.drain(..ready);
     }
 
     let resampled = resampled.ok_or_else(|| anyhow!("The file has no audio"))?;
@@ -119,7 +189,7 @@ pub fn decode_audio_file(path: &Path) -> Result<Vec<f32>> {
         resampled.rate,
         path.display()
     );
-    resampled.finish()
+    output(&resampled.finish_after(emitted)?)
 }
 
 /// Mono audio at the file's rate in, 16 kHz out, one resampler step at a
@@ -145,6 +215,10 @@ struct Stage {
 
 impl Resampled {
     fn new(rate: u32) -> Result<Self> {
+        anyhow::ensure!(
+            (1000..=768000).contains(&rate),
+            "Unsupported audio sample rate"
+        );
         let target = WHISPER_SAMPLE_RATE as usize;
         let stage = if rate as usize == target {
             None
@@ -198,8 +272,12 @@ impl Resampled {
         Ok(())
     }
 
-    fn finish(mut self) -> Result<Vec<f32>> {
-        let expected = self.expected_len(self.input_len);
+    #[cfg(test)]
+    fn finish(self) -> Result<Vec<f32>> {
+        self.finish_after(0)
+    }
+    fn finish_after(mut self, emitted: usize) -> Result<Vec<f32>> {
+        let expected = self.expected_len(self.input_len).saturating_sub(emitted);
         let Some(mut stage) = self.stage.take() else {
             return Ok(self.output);
         };
@@ -269,6 +347,16 @@ mod tests {
         let samples = decode_audio_file(&path).unwrap();
 
         assert_eq!(samples.len(), 32_000);
+        let converted = dir.path().join("stream.wav");
+        import_wav(&path, File::create_new(&converted).unwrap()).unwrap();
+        let roundtrip = hound::WavReader::open(converted)
+            .unwrap()
+            .into_samples::<i16>()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert!(roundtrip
+            .into_iter()
+            .eq(samples.iter().map(|s| (s * i16::MAX as f32) as i16)));
         let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         assert!((0.4..0.6).contains(&peak), "peak {}", peak);
     }
@@ -351,4 +439,11 @@ mod tests {
         std::fs::write(&path, "not audio at all").unwrap();
         assert!(decode_audio_file(&path).is_err());
     }
+}
+
+#[test]
+fn disk_reserve_and_import_limit() {
+    assert!(check_import(16000, 100).is_err());
+    assert!(check_import(16000, 1 << 28).is_ok());
+    assert!(check_import(16000 * 3600 * 9, u64::MAX).is_err());
 }

@@ -19,7 +19,12 @@ export function useDictationPhase() {
         else setPhase("listening");
       }),
       events.transcriptionCompleteEvent.listen(({ payload }) => {
-        if (active) setPhase(payload.outcome === "failed" ? "failed" : "idle");
+        if (active)
+          setPhase(
+            ["failed", "blocked", "interrupted"].includes(payload.outcome)
+              ? "failed"
+              : "idle",
+          );
       }),
     ];
     subscriptions.forEach(
