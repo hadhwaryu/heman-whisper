@@ -7,7 +7,7 @@
 #
 # Usage in your flake:
 #
-#   inputs.whisperpace.url = "github:hadhwaryu/heman-whisper";
+#   inputs.whisperpace.url = "github:hadhwaryu/whisperpace";
 #
 #   nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
 #     modules = [

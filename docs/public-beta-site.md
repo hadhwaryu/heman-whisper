@@ -24,4 +24,4 @@ I built WhisperPace because I wanted to dictate a message at normal speed and sp
 
 One detail I care about is the difference between “test” and “tests.” I’d love to hear where your own words get lost. Try two sentences in TextEdit and tell me what changed. Please use made-up examples and leave private recordings out of GitHub.
 
-The source is open today. The Mac installer is still in preparation. [Follow the project on GitHub](https://github.com/hadhwaryu/heman-whisper).
+The source is open today. The Mac installer is still in preparation. [Follow the project on GitHub](https://github.com/hadhwaryu/whisperpace).

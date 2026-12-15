@@ -15,7 +15,7 @@ for (const width of [320, 768, 1024, 1440]) {
       page.getByRole("link", { name: "Check releases" }),
     ).toHaveAttribute(
       "href",
-      "https://github.com/hadhwaryu/heman-whisper/releases",
+      "https://github.com/hadhwaryu/whisperpace/releases",
     );
     await expect(page.getByText("Option", { exact: true })).toBeVisible();
     await expect(page.getByText("Control", { exact: true })).toBeVisible();

@@ -26,10 +26,10 @@ If a command is missing, check the installer's shell setup instructions. Leave r
 
 ## Build and run
 
-On the [WhisperPace repository page](https://github.com/hadhwaryu/heman-whisper), choose **Code → HTTPS** and copy the clone URL. In Terminal, replace `<clone-url>` with that URL.
+In Terminal, run the following commands.
 
 ```sh
-git clone "<clone-url>" whisperpace
+git clone https://github.com/hadhwaryu/whisperpace.git
 cd whisperpace
 bun install --frozen-lockfile
 bun run tauri dev

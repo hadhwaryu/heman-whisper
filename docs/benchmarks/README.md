@@ -1,6 +1,6 @@
 # Transcribing one English correction
 
-WhisperPace [bc98824](https://github.com/hadhwaryu/heman-whisper/commit/bc98824c1f615526287e67383831c7b81a6fa7ed), debug app, macOS 27.2.1, Apple M4 Max, 36 GiB. Each Q8_0 speech model ran once per backend in a separate process. The clip lasted 3.58 seconds.
+WhisperPace [bc98824](https://github.com/hadhwaryu/whisperpace/commit/bc98824c1f615526287e67383831c7b81a6fa7ed), debug app, macOS 27.2.1, Apple M4 Max, 36 GiB. Each Q8_0 speech model ran once per backend in a separate process. The clip lasted 3.58 seconds.
 
 | Model | Backend | Load (ms) | First (ms) | Warm median (ms) | Peak RSS (MiB) |
 | --- | --- | ---: | ---: | ---: | ---: |
