@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="366" viewBox="0 0 460 366" role="img" aria-labelledby="title desc">
+  <title id="title">Which text gets pasted?</title>
+  <desc id="desc">Only unedited speech goes through Light and optionally Smart. Both paths check the original destination.</desc>
+  <style>
+    text {font:18px "Helvetica Neue",Arial,sans-serif;fill:#f4fcf9;text-anchor:middle}
+    .label {font-size:14px;font-weight:bold;letter-spacing:1px;fill:#90edc9}
+    .note {font-size:16px;fill:#d5e6e4}
+  </style>
+  <rect width="460" height="366" rx="22" fill="#102e32"/>
+  <text x="230" y="34" class="label">ON YOUR MAC</text>
+  <text x="230" y="64">Speech model creates a draft</text>
+  <path d="M230 78v12H118v24m112-24h112v24M118 249v24h224v-24m-112 24v16m-6-6 6 6 6-6" stroke="#90edc9" stroke-width="2" fill="none"/>
+  <rect x="16" y="112" width="204" height="140" rx="14" fill="#1d4647"/>
+  <rect x="240" y="112" width="204" height="140" rx="14" fill="#1d4647"/>
+  <text x="118" y="144" class="label">UNEDITED</text>
+  <text x="118" y="183">Light Cleanup</text>
+  <text x="118" y="217" style="fill:#decaff">+ Smart if selected</text>
+  <text x="342" y="144" class="label">EDITED IN LIVE</text>
+  <text x="342" y="183">Keep your edit</text>
+  <text x="342" y="217" class="note">Skip both modes</text>
+  <text x="230" y="316">Check the original field</text>
+  <text x="230" y="343" class="note">Paste only if it’s still focused and safe.</text>
+</svg>
