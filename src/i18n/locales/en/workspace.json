@@ -17,7 +17,7 @@
   "smartHelp": "Use a local model to remove false starts and organize your thoughts.",
   "shortcutConflict": "Two actions share a key combination. Choose different shortcuts.",
   "shortcutRoles": "The first shortcut starts Light Cleanup. The second starts Smart Cleanup.",
-  "upgradeHint": "When tapping to dictate, tap the other shortcut to paste this part and keep speaking in the new mode. Press Shift during Light to apply Smart to the whole current segment.",
+  "upgradeHint": "Tap the other shortcut to switch modes for the whole draft. Tap the active shortcut to finish and paste once. Press Shift during Light to use Smart and still finish with the Light shortcut.",
   "allowAccess": "Allow access",
   "speechSetup": "Set up speech recognition",
   "reviewSetup": "Review setup",

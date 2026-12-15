@@ -688,16 +688,27 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool
 /// first sample chunk. Audio feedback uses the same backend readiness signal,
 /// but this targeted event is skipped when overlays are disabled.
 pub fn emit_recording_ready(app_handle: &AppHandle) {
+    emit_recording_event(app_handle, "recording-ready", ());
+}
+
+pub(crate) fn emit_cleanup_mode(app_handle: &AppHandle, smart: bool) {
+    emit_recording_event(app_handle, "upgrade-cleanup", smart);
+}
+
+fn emit_recording_event(
+    app_handle: &AppHandle,
+    event: &'static str,
+    payload: impl serde::Serialize + Clone + Send + 'static,
+) {
     if !OVERLAY_ENABLED.load(Ordering::Relaxed) {
         return;
     }
 
-    // Showing the overlay is also queued onto the main thread. Queue readiness
-    // there as well so a very fast always-on stream cannot overtake show-overlay
-    // and then get reset back to the arming state by the frontend.
+    // Queue these behind show-overlay so a fast mode switch or first sample
+    // cannot be overwritten by the initial recording presentation.
     let handle = app_handle.clone();
     let _ = app_handle.run_on_main_thread(move || {
-        let _ = handle.emit_to("recording_overlay", "recording-ready", ());
+        let _ = handle.emit_to("recording_overlay", event, payload);
     });
 }
 

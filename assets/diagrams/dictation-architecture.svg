@@ -1273,8 +1273,8 @@ opened. The complete license is preserved in
           <text x="543.4" y="137.3" class="t-muted" font-size="8" text-anchor="middle">Start Smart</text>
         </g>
 
-        <text x="364.8" y="118" class="t-muted" font-size="10" text-anchor="middle">Tap the other key to paste</text>
-        <text x="364.8" y="132" class="t-muted" font-size="10" text-anchor="middle">and continue in the new mode.</text>
+        <text x="364.8" y="118" class="t-muted" font-size="10" text-anchor="middle">Tap the other key to switch.</text>
+        <text x="364.8" y="132" class="t-muted" font-size="10" text-anchor="middle">Tap the active key to paste once.</text>
         <g id="node-listen" data-node-id="listen" data-node-label="Light recording" tabindex="0" role="button" aria-label="Focus Light recording, Speak as you tap, Recording" aria-pressed="false" data-node-kind="backend" data-node-sublabel="Speak as you tap" data-node-context="Recording">
           <title>Light recording · Speak as you tap · Recording</title>
           <rect x="138.20000000000002" y="217" width="96" height="52" rx="8" class="c-mask"/>

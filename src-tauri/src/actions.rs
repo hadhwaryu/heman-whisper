@@ -201,54 +201,6 @@ async fn segment_queue_orders_slow_and_empty_results_and_reserves_final_stop() {
     assert!(!queue.full());
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn handoff(
-    app: &AppHandle,
-    previous: &str,
-    next: &str,
-    pressed: Instant,
-    upgraded: bool,
-) -> bool {
-    let rm = app.state::<Arc<AudioRecordingManager>>();
-    // A full queue leaves the current take intact. Stop always has a slot.
-    let generation = rm.cancel_generation();
-    let full = SEGMENTS.lock().unwrap().full();
-    let Some(audio) = (!full).then(|| rm.split_recording(pressed, next)).flatten() else {
-        notices::raise_without_overlay(
-            app,
-            Notice::new(NoticeCode::RecordingFailed, NoticeSource::Dictation).with_detail(
-                "Could not switch modes. Finish with the current shortcut.".to_string(),
-            ),
-        );
-        return false;
-    };
-    if rm.was_cancelled_since(generation) {
-        return false;
-    }
-    // The live decoder belongs to the whole take. After a split, only
-    // the two independent audio buffers have the correct boundaries.
-    app.state::<Arc<TranscriptionManager>>().cancel_stream();
-    show_recording_overlay(app, next == "transcribe_with_post_process");
-    if rm.has_received_audio() {
-        utils::emit_recording_ready(app);
-    }
-    let mode = cleanup_text::for_binding(previous, upgraded);
-    let target = RECORDING_TARGET
-        .lock()
-        .ok()
-        .and_then(|target| target.as_ref()?.verified_copy().ok());
-    let turn = SEGMENTS.lock().unwrap().enqueue();
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let _turn = turn.await;
-        switched_segment::process(app, generation, mode, audio, target).await;
-    });
-    true
-}
-
-#[cfg(target_os = "macos")]
-mod switched_segment;
-
 #[path = "cleanup_text.rs"]
 mod cleanup_text;
 use cleanup_text::Cleanup;
@@ -1396,7 +1348,7 @@ impl ShortcutAction for TranscribeAction {
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
         let upgraded = crate::transcription_coordinator::upgraded_to_smart(app);
         let cancel_generation = rm.cancel_generation();
-        // Stop capture immediately, then drain earlier checked pastes before recognition.
+        // Only the final stop enters the transcription queue.
         let turn = SEGMENTS.lock().unwrap().enqueue();
 
         tauri::async_runtime::spawn(async move {
