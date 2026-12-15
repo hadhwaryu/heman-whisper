@@ -306,6 +306,12 @@ Follow **Mac shortcuts** down the middle for an unedited recording. The left sid
 
 [Report a problem](https://github.com/hadhwaryu/heman-whisper/issues/new/choose) with your macOS version, chip, model, shortcut and destination app. Use a made-up phrase. Leave private audio, transcripts and clipboard contents out of public reports.
 
-## License and credits
+## License
 
-Heman Whisper builds on work by CJ Pais and contributors. The [MIT license](LICENSE) retains the original 2025 copyright notice. Heman Whisper’s Mac beta includes the dictation workflow, local cleanup and destination checks described above. Downloaded models have their own licenses.
+Heman Whisper is developed and maintained by Himanshu Adhwaryu, with original enhancements to local dictation, intelligent cleanup, and macOS integration.
+
+Licensed under the [MIT License](LICENSE). Downloaded models retain their respective licenses.
+
+## Acknowledgments
+
+Based on original work by CJ Pais and contributors.
