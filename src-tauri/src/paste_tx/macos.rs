@@ -335,7 +335,7 @@ pub(super) fn run(
         auto_submit_key,
         clipboard_handling,
         || Ok(()),
-        |enigo| send_chord(enigo, paste_method),
+        |enigo, _| send_chord(enigo, paste_method),
     )
     .map(|_| ())
     .map_err(|error| error.reason().to_owned())
@@ -394,7 +394,11 @@ pub(crate) fn paste_into_field(
                 AutoSubmitKey::default(),
                 ClipboardHandling::DontModify,
                 || field.check_insertion(&app),
-                |_| field.send_paste_chord(&app).map_err(str::to_owned),
+                |_, published| {
+                    field
+                        .send_paste_chord(&app, published)
+                        .map_err(str::to_owned)
+                },
             );
             finish_attempt(field, result)
         })
@@ -414,7 +418,7 @@ fn run_with_chord(
     auto_submit_key: AutoSubmitKey,
     clipboard_handling: ClipboardHandling,
     before_publish: impl FnOnce() -> Result<(), PreparationError>,
-    send: impl FnOnce(&mut enigo::Enigo) -> Result<(), String>,
+    send: impl FnOnce(&mut enigo::Enigo, NSInteger) -> Result<(), String>,
 ) -> Result<(Result<(), String>, mpsc::Receiver<bool>), PreparationError> {
     // Settle any previous transaction first so the snapshot below captures the
     // user's original clipboard, not the previous transcript.
@@ -460,7 +464,7 @@ fn run_with_chord(
             }
             Ok(change_count)
         },
-        || send(enigo),
+        |published| send(enigo, published),
     )?;
 
     match &injection {

@@ -415,7 +415,11 @@ impl FocusedField {
         )
     }
 
-    pub(super) fn send_paste_chord(&self, app: &tauri::AppHandle) -> Result<(), &'static str> {
+    pub(super) fn send_paste_chord(
+        &self,
+        app: &tauri::AppHandle,
+        published: isize,
+    ) -> Result<(), &'static str> {
         // Prepare both events before dispatching either, so failure cannot leave a key held.
         let event = |pressed| {
             // SAFETY: a null source asks Core Graphics for its default event source.
@@ -433,11 +437,13 @@ impl FocusedField {
         unsafe {
             CGEventSetFlags(down.0, COMMAND_FLAG);
             CGEventSetFlags(up.0, COMMAND_FLAG);
-            self.check_current()?;
+        }
+        self.check_current()?;
+        let current = objc2_app_kit::NSPasteboard::generalPasteboard().changeCount();
+        super::recovery::dispatch_if_owned(published, current, || unsafe {
             CGEventPostToPid(self.pid, down.0);
             CGEventPostToPid(self.pid, up.0);
-        }
-        Ok(())
+        })
     }
 }
 

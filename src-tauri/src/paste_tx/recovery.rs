@@ -36,14 +36,28 @@ pub(super) fn check_boundary(
 
 // Only preparation has a transient error channel. Once publication starts,
 // a failure to send or observe a receipt must never trigger a second chord.
-pub(super) fn publish_and_send<T>(
+pub(super) fn publish_and_send<T: Copy>(
     prepare: impl FnOnce() -> Result<(), PreparationError>,
     publish: impl FnOnce() -> Result<T, &'static str>,
-    send: impl FnOnce() -> Result<(), String>,
+    send: impl FnOnce(T) -> Result<(), String>,
 ) -> Result<(T, Result<(), String>), PreparationError> {
     prepare()?;
     let published = publish().map_err(PreparationError::Stop)?;
-    Ok((published, send()))
+    Ok((published, send(published)))
+}
+
+// A new owner can take the clipboard during a blocking focus check.
+// This error is terminal, even when the chord was never sent.
+pub(super) fn dispatch_if_owned(
+    published: isize,
+    current: isize,
+    dispatch: impl FnOnce(),
+) -> Result<(), &'static str> {
+    if current != published {
+        return Err("Clipboard changed before paste");
+    }
+    dispatch();
+    Ok(())
 }
 
 pub(super) fn finish_attempt<T, F>(
@@ -228,7 +242,7 @@ mod boundary_tests {
                             published.set(true);
                             Ok(())
                         },
-                        || {
+                        |_| {
                             validate().map_err(|error| error.reason().to_owned())?;
                             sends.set(sends.get() + 1);
                             if case == "send-failed" {
@@ -254,6 +268,60 @@ mod boundary_tests {
                 ),
                 "{case}"
             );
+        }
+    }
+
+    #[test]
+    fn clipboard_replaced_during_validation_stops_dispatch_without_retry() {
+        for transient in [false, true] {
+            let generation = Cell::new(0isize);
+            let mut attempts = 0;
+            let mut sends = 0;
+            let mut reads = 0;
+            let result = recover_once(
+                (),
+                "draft".into(),
+                || {
+                    reads += 1;
+                    Some("draft".into())
+                },
+                |field, _, retry| {
+                    attempts += 1;
+                    let outcome = publish_and_send(
+                        || {
+                            if transient && !retry {
+                                Err(PreparationError::Transient("busy"))
+                            } else {
+                                Ok(())
+                            }
+                        },
+                        || {
+                            generation.set(1);
+                            Ok(1isize)
+                        },
+                        |published| {
+                            check_boundary(
+                                || {
+                                    generation.set(2);
+                                    Ok(())
+                                },
+                                || Ok(()),
+                                || true,
+                                || Ok(()),
+                            )
+                            .map_err(|e| e.reason().to_owned())?;
+                            dispatch_if_owned(published, generation.get(), || sends += 1)
+                                .map_err(str::to_owned)
+                        },
+                    );
+                    finish_attempt(field, outcome.map(|(_, sent)| (sent, ())))
+                },
+            );
+            assert_eq!(sends, 0);
+            assert!(result.is_err());
+            assert_eq!(attempts, 1 + usize::from(transient));
+            assert_eq!(reads, usize::from(transient));
+            assert_eq!(generation.get(), 2);
         }
     }
 }
