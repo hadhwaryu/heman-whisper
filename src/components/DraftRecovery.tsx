@@ -27,7 +27,12 @@ export function DraftRecovery() {
       const current = await invoke<Draft | null>("current_draft").catch(
         () => null,
       );
-      if (!current || request !== generation.current) return;
+      if (
+        !current ||
+        request !== generation.current ||
+        current[1] === "dispatched"
+      )
+        return;
       // Deduct IPC time. A remount must never restart the native lifetime.
       const remaining = current[3] - Math.max(0, Date.now() - started);
       if (!(remaining > 0 && remaining <= 60000)) return;
@@ -68,9 +73,7 @@ export function DraftRecovery() {
             ? t("workspace:draftFailed")
             : draft[1] === "interrupted"
               ? t("workspace:interruptedDraft")
-              : draft[1] === "dispatched"
-                ? t("workspace:sentDraft")
-                : t("workspace:uncertainDraft")}
+              : t("workspace:uncertainDraft")}
         </span>
         {draft[2] && <p dir="auto">{draft[2]}</p>}
       </div>

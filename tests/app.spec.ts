@@ -1181,3 +1181,33 @@ test("draft snapshot ignores stale responses and clears on cancellation", async 
   await page.evaluate(() => (window as any).updateTestDraft(null));
   await expect(page.locator(".draft-recovery")).toHaveCount(0);
 });
+
+test("draft snapshot never prompts after successful dispatch, including remount", async ({
+  page,
+}) => {
+  await mockDesktop(page, true, "macos", false, true);
+  await page.addInitScript(() => {
+    sessionStorage.setItem("grant", "yes");
+    const api = (window as any).__TAURI_INTERNALS__;
+    const invoke = api.invoke;
+    api.invoke = (cmd: string, args: unknown) => {
+      if (cmd !== "current_draft") return invoke(cmd, args);
+      document.body.dataset.snapshot = "dispatched";
+      return Promise.resolve([3, "dispatched", null, 60000]);
+    };
+  });
+  await page.goto("/");
+  for (const remount of [false, true]) {
+    if (remount) await page.reload();
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-snapshot",
+      "dispatched",
+    );
+    await expect(
+      page.getByRole("group", { name: "Dictation shortcuts" }),
+    ).toBeVisible();
+    await expect(page.locator(".draft-recovery")).toHaveCount(0, {
+      timeout: 1000,
+    });
+  }
+});
