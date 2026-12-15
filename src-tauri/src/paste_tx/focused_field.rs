@@ -116,10 +116,11 @@ fn equals_string(value: &OwnedCf, text: &str) -> bool {
     })
 }
 
+const CODEX: &str = "com.openai.codex";
 const CHROME: &str = "com.google.Chrome";
 
 fn should_prepare(bundle: &str, trusted: bool) -> bool {
-    trusted && bundle == CHROME
+    trusted && matches!(bundle, CHROME | CODEX)
 }
 
 // Chrome may be registered with NSWorkspace before its AX server is ready.
@@ -177,7 +178,7 @@ fn prepare_chrome(app: &NSRunningApplication) {
                     }
                     if CFEqual(value.0, kCFBooleanFalse.cast()) != 0 {
                         AXUIElementSetAttributeValue(owner.0, key.0.cast(), kCFBooleanTrue.cast());
-                        log::debug!("Requested Chrome accessibility tree");
+                        log::debug!("Requested Chromium accessibility tree");
                     }
                 }
                 false
@@ -222,12 +223,14 @@ pub(crate) fn prepare_chrome_accessibility() {
             }
         }
     });
-    for app in NSRunningApplication::runningApplicationsWithBundleIdentifier(
-        &objc2_foundation::NSString::from_str(CHROME),
-    )
-    .iter()
-    {
-        prepare_chrome(&app);
+    for bundle in [CHROME, CODEX] {
+        for app in NSRunningApplication::runningApplicationsWithBundleIdentifier(
+            &objc2_foundation::NSString::from_str(bundle),
+        )
+        .iter()
+        {
+            prepare_chrome(&app);
+        }
     }
 }
 
@@ -457,6 +460,9 @@ mod chrome_tests {
         assert!(!should_prepare("com.google.Chrome.helper", true));
         assert!(!should_prepare("com.apple.TextEdit", true));
         assert!(should_prepare("com.google.Chrome", true));
+        assert!(should_prepare("com.openai.codex", true));
+        assert!(!should_prepare("com.openai.codex", false));
+        assert!(!should_prepare("com.openai.codex.helper", true));
     }
 
     #[test]

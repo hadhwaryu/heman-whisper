@@ -3,7 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 
-type Draft = [number, "clear" | "dispatched" | "interrupted" | "unconfirmed"];
+type Draft = [
+  number,
+  "clear" | "dispatched" | "interrupted" | "unconfirmed",
+  (string | null)?,
+];
 export function DraftRecovery() {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Draft>();
@@ -29,15 +33,18 @@ export function DraftRecovery() {
   }
   return (
     <aside className="draft-recovery" aria-label="Draft recovery">
-      <span role="status">
-        {failed
-          ? t("workspace:draftFailed")
-          : draft[1] === "interrupted"
-            ? t("workspace:interruptedDraft")
-            : draft[1] === "dispatched"
-              ? t("workspace:sentDraft")
-              : t("workspace:uncertainDraft")}
-      </span>
+      <div className="draft-content">
+        <span role="status">
+          {failed
+            ? t("workspace:draftFailed")
+            : draft[1] === "interrupted"
+              ? t("workspace:interruptedDraft")
+              : draft[1] === "dispatched"
+                ? t("workspace:sentDraft")
+                : t("workspace:uncertainDraft")}
+        </span>
+        {draft[2] && <p dir="auto">{draft[2]}</p>}
+      </div>
       <button onClick={() => void finish(true)}>
         {t("workspace:copyDraft")}
       </button>

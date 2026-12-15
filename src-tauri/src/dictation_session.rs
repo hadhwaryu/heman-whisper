@@ -54,6 +54,12 @@ impl Slot {
         self.draft = Some((now + Duration::from_secs(60), text));
         true
     }
+    fn preview(&self, session: u64, status: &str, now: Instant) -> Option<&str> {
+        match status {
+            "interrupted" | "unconfirmed" => self.read(session, now),
+            _ => None,
+        }
+    }
     fn read(&self, session: u64, now: Instant) -> Option<&str> {
         self.draft
             .as_ref()
@@ -78,7 +84,15 @@ pub fn offer(app: &AppHandle, session: u64, text: String, status: &str) {
     if !slot.offer(session, text, Instant::now()) {
         return;
     }
-    let _ = app.emit_to("main", "draft-state", (session, status));
+    let preview = slot.preview(session, status, Instant::now());
+    let present = preview.is_some();
+    let _ = app.emit_to("main", "draft-state", (session, status, preview));
+    drop(slot);
+    if present {
+        #[cfg(target_os = "macos")]
+        let _ = app.show();
+        crate::show_main_window(app);
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -107,4 +121,22 @@ pub fn recover_draft(window: WebviewWindow, session: u64, copy: bool) -> Result<
     }
     slot.begin(0);
     Ok(())
+}
+
+#[test]
+fn automatically_present_only_failed_current_drafts() {
+    let mut slot = Slot::default();
+    let now = Instant::now();
+    slot.begin(3);
+    assert!(slot.offer(3, "exact final".into(), now));
+    assert_eq!(slot.preview(3, "unconfirmed", now), Some("exact final"));
+    assert_eq!(slot.preview(3, "interrupted", now), Some("exact final"));
+    assert_eq!(slot.preview(3, "dispatched", now), None);
+    assert_eq!(slot.preview(2, "unconfirmed", now), None);
+    assert_eq!(
+        slot.preview(3, "unconfirmed", now + Duration::from_secs(60)),
+        None
+    );
+    slot.begin(0);
+    assert_eq!(slot.preview(3, "unconfirmed", now), None);
 }
