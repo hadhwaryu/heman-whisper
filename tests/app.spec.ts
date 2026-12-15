@@ -78,6 +78,12 @@ async function mockDesktop(
           transformCallback: () => 1,
           invoke: async (command: string, args?: { enabled?: boolean }) => {
             switch (command) {
+              case "update_history_limit":
+              case "update_recording_retention_period":
+                if (localStorage.getItem("fail-privacy")) {
+                  return Promise.reject("save failed");
+                }
+                return null;
               case "change_audio_feedback_setting":
                 localStorage.setItem(
                   "test-audio-feedback",
@@ -1057,3 +1063,31 @@ test("Voice score follows live levels and reports cancellation and failure", asy
   );
   await expect(status).toHaveText("Dictation failed", { timeout: 1200 });
 });
+
+for (const control of ["limit", "retention"]) {
+  test(`failed privacy save restores ${control} and warns about restart`, async ({
+    page,
+  }) => {
+    await mockDesktop(page, true, "macos", false, true);
+    await page.addInitScript(() => sessionStorage.setItem("grant", "yes"));
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("fail-privacy", "1"));
+    await page
+      .getByRole("button", { name: "Preferences", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Privacy", exact: true }).click();
+    const limit = page.getByRole("spinbutton");
+    const retention = page.getByText("Keep latest 50", { exact: true });
+    if (control === "limit") {
+      await limit.fill("75");
+    } else {
+      await retention.click();
+      await page.getByText("After 3 days", { exact: true }).click();
+    }
+    await expect(
+      page.getByRole("status").getByText(/may revert after restart/i),
+    ).toBeVisible();
+    await expect(limit).toHaveValue("50");
+    await expect(retention).toBeVisible();
+  });
+}

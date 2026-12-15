@@ -855,6 +855,8 @@ pub fn run(cli_args: CliArgs) {
         .expect("Failed to export typescript bindings");
 
     let invoke_handler = specta_builder.invoke_handler();
+    let subscribe: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool =
+        tauri::generate_handler![subscribe_overlay];
 
     // The headless path must run as its own instance (see the single-instance
     // note below), not forward to an already-running app.
@@ -960,6 +962,7 @@ pub fn run(cli_args: CliArgs) {
             MacosLauncher::LaunchAgent,
             Some(vec![]),
         ))
+        .manage(OverlayListeners::default())
         .manage(cli_args.clone())
         .manage(notices::NoticeStore::default())
         .setup(move |app| {
@@ -1197,6 +1200,9 @@ pub fn run(cli_args: CliArgs) {
             _ => {}
         })
         .invoke_handler(move |invoke| {
+            if invoke.message.command() == "subscribe_overlay" {
+                return subscribe(invoke);
+            }
             if invoke.message.webview().label() == "recording_overlay"
                 && !matches!(invoke.message.command(), "cancel_operation" | "dismiss_overlay_notice" | "overlay_preferences")
             {
@@ -1245,4 +1251,61 @@ pub fn run(cli_args: CliArgs) {
 fn overlay_preferences(app: AppHandle) -> (String, settings::Theme) {
     let prefs = settings::get_settings(&app);
     (prefs.app_language, prefs.theme)
+}
+
+#[test]
+fn overlay_has_no_generic_event_subscription() {
+    let acl: serde_json::Value =
+        serde_json::from_str(include_str!("../capabilities/overlay.json")).unwrap();
+    assert_eq!(acl["permissions"], serde_json::json!([]));
+}
+
+// Tauri's event permission allows arbitrary subscriptions, including the store.
+// Bind the overlay to a native list instead. Replace listeners on webview reload.
+const OVERLAY_EVENTS: &[&str] = &[
+    "theme-changed",
+    "recording-limit-warning",
+    "overlay-notice",
+    "recording-state-event",
+    "show-overlay",
+    "upgrade-cleanup",
+    "hide-overlay",
+    "recording-ready",
+    "mic-level",
+    "stream-text-event",
+    "live-ending",
+    "stream-phase-event",
+    "model-state-changed",
+];
+
+#[derive(Default)]
+struct OverlayListeners(std::sync::Mutex<Vec<tauri::EventId>>);
+
+#[tauri::command]
+fn subscribe_overlay(
+    window: tauri::WebviewWindow,
+    listeners: tauri::State<'_, OverlayListeners>,
+    channel: tauri::ipc::Channel<(&'static str, String)>,
+) -> Result<(), String> {
+    if window.label() != "recording_overlay" {
+        return Err("Overlay only".into());
+    }
+    let mut ids = listeners.0.lock().map_err(|_| "Overlay unavailable")?;
+    for id in ids.drain(..) {
+        window.unlisten(id);
+    }
+    for &name in OVERLAY_EVENTS {
+        let channel = channel.clone();
+        ids.push(window.listen(name, move |event| {
+            let _ = channel.send((name, event.payload().to_owned()));
+        }));
+    }
+    Ok(())
+}
+
+#[test]
+fn overlay_excludes_private_events() {
+    for name in ["store://change", "history-updated", "draft-state"] {
+        assert!(!OVERLAY_EVENTS.contains(&name));
+    }
 }

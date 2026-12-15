@@ -214,6 +214,13 @@ impl CaptureSink {
         self
     }
 
+    // The recorder reports frame loss only on physical stop. A segment
+    // detached from a continuing stream cannot prove completeness.
+    pub(crate) fn detach_unverified(mut self) -> Self {
+        self.mark_interrupted();
+        self
+    }
+
     pub(crate) fn interrupted(&self) -> bool {
         self.interrupted
     }

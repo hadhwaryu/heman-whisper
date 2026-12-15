@@ -17,6 +17,14 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "errors.accessibilityRequiredTitle",
     explanation: (t) => t("errors.accessibilityRequired"),
   },
+  CaptureInterrupted: {
+    title: "errors.captureInterruptedTitle",
+    explanation: (t) => t("errors.captureInterrupted"),
+  },
+  PasteUnconfirmed: {
+    title: "errors.pasteUnconfirmedTitle",
+    explanation: (t) => t("errors.pasteUnconfirmed"),
+  },
   PasteFailed: {
     title: "errors.pasteFailedTitle",
     explanation: (t) => t("errors.pasteFailed"),

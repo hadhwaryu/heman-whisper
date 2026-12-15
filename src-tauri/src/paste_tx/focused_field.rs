@@ -378,7 +378,7 @@ impl FocusedField {
         text: String,
         app: &tauri::AppHandle,
         recover: impl FnOnce() -> Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<crate::clipboard::PasteOutcome, String> {
         super::macos::paste_into_field(self, text, app, recover)
     }
 

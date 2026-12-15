@@ -167,7 +167,7 @@ export const HistorySettings: React.FC = () => {
       );
       if (sequence !== loadSequence.current) return;
       if (result.status === "ok") {
-        setCleanupPending(result.data.cleanup_pending === true);
+        if (result.data.cleanup_pending) setCleanupPending(true);
         const { entries: newEntries, has_more } = result.data;
         setEntries((prev) => {
           if (isFirstPage) return newEntries;
@@ -233,6 +233,7 @@ export const HistorySettings: React.FC = () => {
           ...prev.filter((entry) => entry.id !== payload.entry.id),
         ]);
       } else if (payload.action === "deleted") {
+        if (payload.cleanup_pending) setCleanupPending(true);
         setEntries((prev) => prev.filter((entry) => entry.id !== payload.id));
         if (loadingRef.current) void loadPage();
       } else if (payload.action === "updated") {

@@ -127,6 +127,11 @@ impl TranscriptionJobManager {
         anyhow::ensure!(!recording.exists(), "Import destination already exists");
         // Only publish the row after finalize. A crash during streaming leaves
         // a marked, unindexed recording that startup can safely reconcile.
+        super::history::verify_recordings_dir(
+            recording
+                .parent()
+                .ok_or_else(|| anyhow!("Invalid destination"))?,
+        )?;
         let file = std::fs::File::create_new(&recording)?;
         if let Err(e) = super::history::track_pending(&recording) {
             remove_recording(&recording);
@@ -358,10 +363,8 @@ enum JobEnd {
 
 /// Best-effort cleanup; the caller is already reporting the failure.
 fn remove_recording(path: &Path) {
-    if let Err(e) = std::fs::remove_file(path) {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            error!("Failed to remove {}: {}", path.display(), e);
-        }
+    if super::history::discard_pending(path).is_err() {
+        error!("Failed to remove pending import");
     }
 }
 

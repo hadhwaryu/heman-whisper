@@ -267,3 +267,10 @@ fn limit_flags_take_and_stops_feeding_at_boundary() {
     assert_eq!(h.fed.lock().unwrap().len(), 8);
     assert_eq!(*events.lock().unwrap(), [false, true]);
 }
+
+#[test]
+fn detached_take_requires_review_without_recorder_completion() {
+    let sink = harness(VadPolicy::Disabled).sink;
+    assert!(!sink.interrupted());
+    assert!(sink.detach_unverified().interrupted());
+}

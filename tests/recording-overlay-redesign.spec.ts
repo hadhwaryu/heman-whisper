@@ -2,31 +2,18 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function openOverlay(page: Page, stallSettings = false) {
   await page.addInitScript((stallSettings) => {
-    type Handler = (event: {
-      id: number;
-      event: string;
-      payload: unknown;
-    }) => void;
-    const callbacks = new Map<number, Handler>();
-    const listeners = new Map<string, Set<number>>();
-    let callbackId = 0;
-
+    let send: ((value: [string, string]) => void) | undefined;
     Object.assign(window, {
       __TAURI_OS_PLUGIN_INTERNALS__: { platform: "macos", os_type: "macos" },
       __TAURI_INTERNALS__: {
-        transformCallback: (callback: Handler) => {
-          callbacks.set(++callbackId, callback);
-          return callbackId;
-        },
+        transformCallback: () => 1,
         invoke: async (
           command: string,
-          args: { event: string; handler: number },
+          args: { channel: { onmessage: (value: [string, string]) => void } },
         ) => {
-          if (command === "plugin:event|listen") {
-            const handlers = listeners.get(args.event) ?? new Set();
-            handlers.add(args.handler);
-            listeners.set(args.event, handlers);
-            return args.handler;
+          if (command === "subscribe_overlay") {
+            send = args.channel.onmessage;
+            return;
           }
           if (command === "get_app_settings") {
             if (stallSettings) return new Promise(() => {});
@@ -38,17 +25,9 @@ async function openOverlay(page: Page, stallSettings = false) {
           return null;
         },
       },
-      __TAURI_EVENT_PLUGIN_INTERNALS__: {
-        unregisterListener: (event: string, id: number) => {
-          listeners.get(event)?.delete(id);
-          callbacks.delete(id);
-        },
-      },
-      overlayListenersReady: () => listeners.has("model-state-changed"),
+      overlayListenersReady: () => Boolean(send),
       emitOverlay: (event: string, payload: unknown) => {
-        for (const id of listeners.get(event) ?? []) {
-          callbacks.get(id)?.({ id, event, payload });
-        }
+        send?.([event, JSON.stringify(payload ?? null)]);
       },
     });
     addEventListener("overlay-test-cancel", () => {

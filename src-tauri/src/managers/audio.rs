@@ -1740,7 +1740,7 @@ impl AudioRecordingManager {
                 }
             }
             if let Some(sink) = previous {
-                Some(sink)
+                Some(sink.detach_unverified())
             } else {
                 if !matches!(*state, RecordingState::Stopping(_)) {
                     return None;

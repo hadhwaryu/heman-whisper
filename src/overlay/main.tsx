@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./events";
 import RecordingOverlay from "./RecordingOverlay";
 import { applyTheme, getStoredTheme } from "@/lib/utils/theme";
 import type { Theme } from "@/bindings";

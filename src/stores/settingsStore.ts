@@ -12,6 +12,7 @@ import type {
   LanguageDetectionMode,
 } from "@/bindings";
 import { commands } from "@/bindings";
+import i18n from "@/i18n";
 import { notify } from "@/stores/noticeStore";
 
 interface SettingsStore {
@@ -134,8 +135,6 @@ const settingUpdaters: {
         ? "default"
         : (value as string),
     ),
-  recording_retention_period: (value) =>
-    commands.updateRecordingRetentionPeriod(value as string),
   translate_to_english: (value) =>
     commands.changeTranslateToEnglishSetting(value as boolean),
   selected_language: (value) =>
@@ -161,7 +160,6 @@ const settingUpdaters: {
   auto_submit: (value) => commands.changeAutoSubmitSetting(value as boolean),
   auto_submit_key: (value) =>
     commands.changeAutoSubmitKeySetting(value as string),
-  history_limit: (value) => commands.updateHistoryLimit(value as number),
   post_process_enabled: (value) =>
     commands.changePostProcessEnabledSetting(value as boolean),
   post_process_selected_prompt_id: (value) =>
@@ -349,6 +347,23 @@ export const useSettingsStore = create<SettingsStore>()(
       const originalValue = settings?.[key];
 
       setUpdating(updateKey, true);
+
+      if (key === "history_limit" || key === "recording_retention_period") {
+        // Runtime state can change even when saving to disk fails.
+        try {
+          const result =
+            key === "history_limit"
+              ? await commands.updateHistoryLimit(value as number)
+              : await commands.updateRecordingRetentionPeriod(value as string);
+          if (result.status === "error") throw new Error("Save failed");
+        } catch {
+          notify({ title: i18n.t("settings.debug.privacySaveFailed") });
+        } finally {
+          await get().refreshSettings();
+          setUpdating(updateKey, false);
+        }
+        return;
+      }
 
       try {
         set((state) => ({

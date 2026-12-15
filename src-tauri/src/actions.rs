@@ -75,8 +75,10 @@ fn emit_transcription_complete(
 }
 
 /// Nothing to type: `Silent` if the microphone sent only zeros, else `Empty`.
-fn empty_outcome(input_silent: bool) -> TranscriptionOutcome {
-    if input_silent {
+fn empty_outcome(input_silent: bool, interrupted: bool) -> TranscriptionOutcome {
+    if interrupted {
+        TranscriptionOutcome::Interrupted
+    } else if input_silent {
         TranscriptionOutcome::Silent
     } else {
         TranscriptionOutcome::Empty
@@ -89,10 +91,16 @@ fn empty_outcome(input_silent: bool) -> TranscriptionOutcome {
 fn finish_without_text(
     app: &AppHandle,
     input_silent: bool,
+    interrupted: bool,
     sample_count: usize,
     stop_time: Instant,
 ) {
-    if input_silent {
+    if interrupted {
+        notices::raise(
+            app,
+            Notice::new(NoticeCode::CaptureInterrupted, NoticeSource::Dictation),
+        );
+    } else if input_silent {
         warn!("The microphone sent only digital silence; nothing was transcribed");
         notices::raise(
             app,
@@ -102,7 +110,12 @@ fn finish_without_text(
         utils::hide_recording_overlay(app);
     }
     set_tray_state(app, TrayIconState::Idle);
-    emit_transcription_complete(app, empty_outcome(input_silent), sample_count, stop_time);
+    emit_transcription_complete(
+        app,
+        empty_outcome(input_silent, interrupted),
+        sample_count,
+        stop_time,
+    );
 }
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
@@ -1052,6 +1065,7 @@ impl PendingWav {
         let path = dir.join(&name);
         let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Self> {
             // Only remove a file this take actually created.
+            crate::managers::history::verify_recordings_dir(path.parent().unwrap())?;
             std::fs::File::create_new(&path)?;
             let pending = Self { path, name };
             crate::managers::history::track_pending(&pending.path)?;
@@ -1086,12 +1100,8 @@ impl PendingWav {
 
 impl Drop for PendingWav {
     fn drop(&mut self) {
-        if !self.name.is_empty() {
-            if std::fs::remove_file(&self.path).is_err() {
-                error!("Could not remove unindexed recording");
-            } else {
-                let _ = std::fs::remove_file(self.path.with_extension("wav.pending"));
-            }
+        if !self.name.is_empty() && crate::managers::history::discard_pending(&self.path).is_err() {
+            error!("Could not remove unindexed recording");
         }
     }
 }
@@ -1444,7 +1454,7 @@ impl ShortcutAction for TranscribeAction {
                     // Tear down any streaming worker so its channel doesn't leak
                     // and block the next start_stream.
                     tm.cancel_stream();
-                    finish_without_text(&ah, input_silent, 0, stop_time);
+                    finish_without_text(&ah, input_silent, interrupted, 0, stop_time);
                 } else {
                     // Persist WAV only when history retention is enabled.
                     let sample_count = samples.len();
@@ -1548,7 +1558,13 @@ impl ShortcutAction for TranscribeAction {
                             let final_text = processed.final_text;
 
                             if final_text.is_empty() {
-                                finish_without_text(&ah, input_silent, sample_count, stop_time);
+                                finish_without_text(
+                                    &ah,
+                                    input_silent,
+                                    interrupted,
+                                    sample_count,
+                                    stop_time,
+                                );
                             } else {
                                 let ah_clone = ah.clone();
 
@@ -2355,15 +2371,14 @@ fn deliver_draft(
     #[cfg(target_os = "macos")]
     let insertion = match decision {
         crate::dictation_session::Decision::SendOnce => verified_recording_target(target)
-            .and_then(|field| field.paste(final_text, &ah_clone, recover))
-            .map(|()| utils::PasteOutcome::Pasted),
+            .and_then(|field| field.paste(final_text, &ah_clone, recover)),
         _ => Err("Recording interrupted or target unavailable".to_string()),
     };
     #[cfg(target_os = "macos")]
     if owns_ui() && !cancelled() {
         let status = if interrupted {
             "interrupted"
-        } else if insertion.is_ok() {
+        } else if matches!(insertion, Ok(utils::PasteOutcome::Pasted)) {
             "dispatched"
         } else {
             "unconfirmed"
@@ -2392,6 +2407,13 @@ fn deliver_draft(
                 notice,
             )
         }
+        Ok(utils::PasteOutcome::Unconfirmed) => (
+            TranscriptionOutcome::Dispatched,
+            Some(Notice::new(
+                NoticeCode::PasteUnconfirmed,
+                NoticeSource::Dictation,
+            )),
+        ),
         Ok(utils::PasteOutcome::Blocked) => (
             TranscriptionOutcome::Failed,
             Some(Notice::new(
@@ -2404,10 +2426,24 @@ fn deliver_draft(
             (
                 failure,
                 Some(Notice::new(
-                    NoticeCode::PasteFailed,
+                    if interrupted {
+                        NoticeCode::CaptureInterrupted
+                    } else {
+                        NoticeCode::PasteFailed
+                    },
                     NoticeSource::Dictation,
                 )),
             )
         }
+    }
+}
+
+#[test]
+fn incomplete_empty_take_is_neither_silence_nor_empty() {
+    for silent in [false, true] {
+        assert_eq!(
+            empty_outcome(silent, true),
+            TranscriptionOutcome::Interrupted
+        );
     }
 }

@@ -1,9 +1,10 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./events";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./RecordingOverlay.css";
-import { commands, events } from "@/bindings";
+import { commands } from "@/bindings";
 import type {
+  RecordingStateEvent,
   Notice,
   StreamPhase,
   StreamPhaseEvent,
@@ -154,7 +155,8 @@ const RecordingOverlay: React.FC = () => {
 
       // Native presentation can arrive after the shortcut events. Only the
       // coordinator knows whether a release locked this take or finished it.
-      const unlistenGesture = await events.recordingStateEvent.listen(
+      const unlistenGesture = await listen<RecordingStateEvent>(
+        "recording-state-event",
         ({ payload: { phase } }) => {
           setGesture(
             phase === "started"
@@ -241,11 +243,14 @@ const RecordingOverlay: React.FC = () => {
         setLevels(smoothed.slice(0, WAVE_BARS));
       });
 
-      const unlistenStream = await events.streamTextEvent.listen((event) => {
-        if (!ended.current && event.payload.session === liveSession.current) {
-          setStreamText(event.payload);
-        }
-      });
+      const unlistenStream = await listen<StreamTextEvent>(
+        "stream-text-event",
+        (event) => {
+          if (!ended.current && event.payload.session === liveSession.current) {
+            setStreamText(event.payload);
+          }
+        },
+      );
       const unlistenEnding = await listen<{ session: number; text: string }>(
         "live-ending",
         ({ payload }) => {
@@ -258,11 +263,14 @@ const RecordingOverlay: React.FC = () => {
         },
       );
 
-      const unlistenPhase = await events.streamPhaseEvent.listen((event) => {
-        const payload: StreamPhaseEvent = event.payload;
-        setPhase(payload.phase);
-        if (payload.kind) setWorkKind(payload.kind);
-      });
+      const unlistenPhase = await listen<StreamPhaseEvent>(
+        "stream-phase-event",
+        (event) => {
+          const payload: StreamPhaseEvent = event.payload;
+          setPhase(payload.phase);
+          if (payload.kind) setWorkKind(payload.kind);
+        },
+      );
 
       // The backend ends every `loading_started` with exactly one of completed
       // or failed, so only those end a load. Other events (e.g. `unloaded` from

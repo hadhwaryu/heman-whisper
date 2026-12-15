@@ -59,7 +59,7 @@ pub enum HistoryUpdatePayload {
     #[serde(rename = "updated")]
     Updated { entry: HistoryEntry },
     #[serde(rename = "deleted")]
-    Deleted { id: i64 },
+    Deleted { id: i64, cleanup_pending: bool },
     #[serde(rename = "toggled")]
     Toggled { id: i64 },
 }
@@ -99,11 +99,61 @@ fn split_language(language: Option<LanguageDecision>) -> (Option<String>, Option
     }
 }
 
+pub(crate) fn verify_recordings_dir(dir: &std::path::Path) -> Result<()> {
+    anyhow::ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        "Invalid recordings directory"
+    );
+    Ok(())
+}
+
+// Bind the intent to the original file even while the encoder is still writing.
+fn recording_identity(path: &std::path::Path) -> Result<String> {
+    verify_recordings_dir(path.parent().ok_or_else(|| anyhow!("Invalid path"))?)?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| local_audio_name(n))
+        .ok_or_else(|| anyhow!("Invalid recording name"))?;
+    let meta = path.symlink_metadata()?;
+    anyhow::ensure!(meta.is_file(), "Unexpected recording type");
+    let birth = meta
+        .created()?
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    #[cfg(unix)]
+    let identity = {
+        use std::os::unix::fs::MetadataExt;
+        format!("{}:{}", meta.dev(), meta.ino())
+    };
+    #[cfg(not(unix))]
+    let identity = "created";
+    Ok(format!(
+        "WhisperPace recording v2:{identity}:{birth}:{name}"
+    ))
+}
+
 pub(crate) fn track_pending(path: &std::path::Path) -> Result<()> {
     use std::io::Write;
+    let identity = recording_identity(path)?;
     let mut marker = fs::File::create_new(path.with_extension("wav.pending"))?;
-    marker.write_all(b"WhisperPace recording v1")?;
+    marker.write_all(identity.as_bytes())?;
     marker.sync_all()?;
+    Ok(())
+}
+
+pub(crate) fn discard_pending(path: &std::path::Path) -> Result<()> {
+    let identity = recording_identity(path)?;
+    let marker = path.with_extension("wav.pending");
+    let meta = marker.symlink_metadata()?;
+    anyhow::ensure!(
+        meta.is_file()
+            && meta.len() == identity.len() as u64
+            && fs::read(&marker)? == identity.as_bytes(),
+        "Recording identity changed"
+    );
+    fs::remove_file(path)?;
+    fs::remove_file(marker)?;
     Ok(())
 }
 
@@ -134,6 +184,7 @@ impl HistoryManager {
             debug!("Created recordings directory: {:?}", recordings_dir);
         }
 
+        verify_recordings_dir(&recordings_dir)?;
         let manager = Self {
             app_handle: app_handle.clone(),
             recordings_dir,
@@ -414,7 +465,7 @@ impl HistoryManager {
         if let Err(e) = (HistoryUpdatePayload::Added {
             entry: entry.clone(),
         })
-        .emit(&self.app_handle)
+        .emit_to(&self.app_handle, "main")
         {
             error!("Failed to emit history-updated event: {}", e);
         }
@@ -466,7 +517,7 @@ impl HistoryManager {
         if let Err(e) = (HistoryUpdatePayload::Updated {
             entry: entry.clone(),
         })
-        .emit(&self.app_handle)
+        .emit_to(&self.app_handle, "main")
         {
             error!("Failed to emit history-updated event: {}", e);
         }
@@ -501,6 +552,7 @@ impl HistoryManager {
     fn reconcile_recordings(&self) -> Result<()> {
         let conn = self.get_connection()?;
         let mut failed = false;
+        verify_recordings_dir(&self.recordings_dir)?;
         for item in fs::read_dir(&self.recordings_dir)? {
             let marker = item?;
             let filename = marker.file_name();
@@ -522,27 +574,28 @@ impl HistoryManager {
         anyhow::ensure!(local_audio_name(name), "Invalid recording name");
         let path = dir.join(name);
         let marker = path.with_extension("wav.pending");
+        verify_recordings_dir(dir)?;
         let meta = marker.symlink_metadata()?;
         anyhow::ensure!(
             meta.is_file()
-                && meta.len() == b"WhisperPace recording v1".len() as u64
-                && fs::read(&marker)? == b"WhisperPace recording v1",
-            "Invalid recording marker"
+                && meta.len() <= 512
+                && fs::read(&marker)?.starts_with(b"WhisperPace recording v2:"),
+            "Invalid marker"
         );
         let indexed: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM transcription_history WHERE file_name=?1)",
             [name],
             |row| row.get(0),
         )?;
+        // Indexed files are retained. A missing WAV needs only marker cleanup.
         if !indexed {
             match path.symlink_metadata() {
-                Ok(meta) if meta.is_file() => fs::remove_file(&path)?,
-                Ok(_) => return Err(anyhow!("Unexpected recording type")),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-                Err(e) => return Err(e.into()),
+                Ok(_) => return discard_pending(&path),
+                Err(error) => return Err(error.into()),
             }
         }
-        fs::remove_file(path.with_extension("wav.pending"))?;
+        fs::remove_file(marker)?;
         Ok(())
     }
 
@@ -554,6 +607,7 @@ impl HistoryManager {
             |row| row.get(0),
         )?;
         anyhow::ensure!(local_audio_name(&name), "Invalid recording name");
+        verify_recordings_dir(&self.recordings_dir)?;
         let path = self.recordings_dir.join(name);
         anyhow::ensure!(path.symlink_metadata()?.is_file(), "Invalid recording");
         Ok(path)
@@ -575,25 +629,42 @@ impl HistoryManager {
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
+        verify_recordings_dir(&self.recordings_dir)?;
         for (id, name) in &entries {
             anyhow::ensure!(local_audio_name(name), "Invalid recording name");
             let path = self.recordings_dir.join(name);
-            if !path.with_extension("wav.pending").try_exists()? {
+            if !path.with_extension("wav.pending").try_exists()? && path.try_exists()? {
                 track_pending(&path)?;
             }
             tx.execute("DELETE FROM transcription_history WHERE id=?1 AND (?2 OR (saved=0 AND source_name IS NULL))",params![id,explicit.is_some()])?;
         }
         tx.commit()?;
         let mut failed = false;
-        for (id, name) in entries {
-            if Self::finish_deletion(&self.recordings_dir, &conn, &name).is_err() {
+        for (_, name) in &entries {
+            if self
+                .recordings_dir
+                .join(name)
+                .with_extension("wav.pending")
+                .try_exists()
+                .unwrap_or(true)
+                && Self::finish_deletion(&self.recordings_dir, &conn, name).is_err()
+            {
                 failed = true;
             }
-            let _ = (HistoryUpdatePayload::Deleted { id }).emit(&self.app_handle);
         }
         if failed {
             self.cleanup_pending
                 .store(true, std::sync::atomic::Ordering::Release);
+        }
+        let cleanup_pending = self
+            .cleanup_pending
+            .load(std::sync::atomic::Ordering::Acquire);
+        for (id, _) in entries {
+            let _ = (HistoryUpdatePayload::Deleted {
+                id,
+                cleanup_pending,
+            })
+            .emit_to(&self.app_handle, "main");
         }
         anyhow::ensure!(!failed, "Recording cleanup pending. Restart to retry.");
         Ok(())
@@ -725,7 +796,7 @@ impl HistoryManager {
         anyhow::ensure!(changed == 1, "History entry no longer exists");
 
         // Emit history updated event
-        if let Err(e) = (HistoryUpdatePayload::Toggled { id }).emit(&self.app_handle) {
+        if let Err(e) = (HistoryUpdatePayload::Toggled { id }).emit_to(&self.app_handle, "main") {
             error!("Failed to emit history-updated event: {}", e);
         }
 
@@ -862,6 +933,26 @@ mod tests {
         super::HistoryManager::finish_deletion(dir.path(), &db, name).unwrap();
         assert!(!path.exists());
         assert!(!path.with_extension("wav.pending").exists());
+    }
+
+    #[test]
+    fn restart_rejects_replaced_wav_and_symlink_root() {
+        let db = setup_conn();
+        let dir = tempfile::tempdir().unwrap();
+        let name = "take.wav";
+        let path = dir.path().join(name);
+        std::fs::write(&path, b"fixture").unwrap();
+        super::track_pending(&path).unwrap();
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+            assert!(super::HistoryManager::finish_deletion(&link, &db, name).is_err());
+        }
+        std::fs::rename(&path, dir.path().join("old")).unwrap();
+        std::fs::write(&path, b"replacement").unwrap();
+        assert!(super::HistoryManager::finish_deletion(dir.path(), &db, name).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"replacement");
     }
 
     #[test]

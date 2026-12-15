@@ -779,6 +779,7 @@
         "title": "Word Correction Threshold",
         "description": "Sensitivity for custom word corrections"
       },
+      "privacySaveFailed": "Could not confirm the History setting. It may revert after restart.",
       "historyLimit": {
         "title": "History Limit",
         "description": "Maximum number of history entries to keep",
@@ -939,6 +940,10 @@
     "modelDownloadFailed": "Download failed",
     "accessibilityRequiredTitle": "Allow Accessibility to paste",
     "accessibilityRequired": "Enable WhisperPace in System Settings → Privacy & Security → Accessibility, then reopen the app.",
+    "captureInterruptedTitle": "Recording may be incomplete",
+    "captureInterrupted": "Automatic paste was skipped. Check any available transcript before using it.",
+    "pasteUnconfirmedTitle": "Paste sent, result unknown",
+    "pasteUnconfirmed": "Check the destination before pasting again to avoid duplicate text.",
     "pasteFailedTitle": "Failed to Paste Text",
     "pasteFailed": "Text was not inserted. Keep the same supported editable field focused throughout dictation.",
     "pasteBlockedElevatedTitle": "Can't Paste into Admin Apps",
