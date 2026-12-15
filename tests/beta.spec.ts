@@ -91,3 +91,50 @@ test("phone users can reach the example and navigation immediately", async ({
     expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
 });
+
+test("compare both modes for each spoken example", async ({ page }) => {
+  await page.goto(pathToFileURL("site/index.html").href);
+  const next = page.getByRole("button", { name: "Next example" });
+  for (const phrase of [
+    "cookies is ready",
+    "can you can you",
+    "I uh I",
+    "cookies is ready",
+  ]) {
+    await expect(page.locator("#light")).toContainText(new RegExp(phrase, "i"));
+    await expect(page.locator("output")).not.toContainText(
+      new RegExp(phrase, "i"),
+    );
+    await next.press("Enter");
+    await expect(next).toBeFocused();
+  }
+});
+
+test("comparison is readable without scripts", async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.goto(pathToFileURL("site/index.html").href);
+  await expect(page.locator("#light")).toBeVisible();
+  await expect(page.locator("output")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next example" })).toBeHidden();
+  await page.close();
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`demo respects reduced motion in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(pathToFileURL("site/index.html").href);
+    const next = page.getByRole("button", { name: "Next example" });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await page.getByRole("link", { name: "Try the demo" }).press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    await next.press("Space");
+    await expect(page.locator("#counter")).toHaveText("Example 2 of 3");
+    expect(
+      await page.locator("output").evaluate((el) => el.getAnimations().length),
+    ).toBe(0);
+  });
+}

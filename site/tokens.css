@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light dark;
+  --font-body: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --navy: #142f3d;
+  --mint: #69e3bb;
+  --on-navy: #f8fffd;
+  --subtle: #bfd3da;
+  --divider: #42616e;
+  --paper: #f5f9fa;
+  --ink: var(--navy);
+  --muted: #425d68;
+  --line: #cbdadc;
+  --accent: #086b58;
+  --focus: #a54116;
+  --gap: clamp(24px, 5vw, 72px);
+  --display: clamp(3rem, 7.6vw, 7rem);
+  --section: clamp(2rem, 4vw, 3.5rem);
+  --radius: 20px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #091c26;
+    --ink: var(--on-navy);
+    --muted: var(--subtle);
+    --accent: var(--mint);
+    --line: var(--divider);
+    --focus: var(--mint);
+  }
+}

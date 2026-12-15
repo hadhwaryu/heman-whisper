@@ -1,0 +1,62 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  overflow-x: clip;
+}
+html {
+  scroll-padding-top: 24px;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.55 var(--font-body);
+  margin: 0 auto;
+  width: min(90%, 1160px);
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+h1,
+h2 {
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+h1 {
+  font-size: var(--display);
+}
+h2 {
+  font-size: var(--section);
+}
+p,
+figure {
+  margin: 0;
+  text-wrap: pretty;
+}
+img,
+svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+button,
+summary {
+  cursor: pointer;
+  font: inherit;
+}
+[hidden] {
+  display: none !important;
+}

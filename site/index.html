@@ -13,32 +13,39 @@
     <script defer src="examples.js"></script>
   </head>
   <body>
+    <a class="skip" href="#main">Skip to content</a>
     <header>
       <a class="brand" href="./index.html"
-        ><img src="assets/icon.png" width="44" height="44" alt="" />WhisperPace</a
+        ><img
+          src="assets/icon.png"
+          width="44"
+          height="44"
+          alt=""
+        />WhisperPace</a
       >
       <nav aria-label="Main">
         <a href="#setup">Setup</a><a href="#privacy">Privacy</a
-        ><a href="https://github.com/hadhwaryu/heman-whisper">GitHub ↗</a>
+        ><a href="#beta">Get beta updates</a
+        ><a href="https://github.com/hadhwaryu/heman-whisper">GitHub</a>
       </nav>
     </header>
-    <main>
+    <main id="main">
       <section class="hero">
-        <div>
-          <h1>Speak freely.<br /><em>Type less.</em></h1>
-          <p>
-            Dictate into your apps on an Apple silicon Mac. Speech recognition
-            runs locally, with optional Smart Cleanup.
-          </p>
+        <div class="intro">
+          <h1>Speak freely. Type less.</h1>
+          <p>Dictate into your apps locally on an Apple silicon Mac.</p>
+          <a class="cta" href="#demo">Try the demo</a>
           <a
-            class="cta"
+            class="source"
             href="https://github.com/hadhwaryu/heman-whisper#build-the-macos-app"
             >Build the app</a
           >
-          <a class="source" href="#beta">Get beta updates</a>
         </div>
-        <div class="demo">
-          <div class="bar">Smart Cleanup <span id="counter"></span></div>
+        <div class="demo" id="demo" tabindex="-1">
+          <div class="bar">
+            <span>Simulation without a mic</span>
+            <span id="counter"></span>
+          </div>
           <svg
             viewBox="0 0 500 94"
             aria-hidden="true"
@@ -51,20 +58,23 @@
             />
           </svg>
           <div class="paper" aria-live="polite" aria-atomic="true">
-            <small>You say</small>
             <p id="raw">um the cookies is ready but don’t eat them yet</p>
-            <hr />
-            <small>Smart writes</small>
-            <output role="none"
-              >The cookies are ready, but don’t eat them yet.</output
-            >
+            <div class="results">
+              <div>
+                <strong>Light Cleanup</strong>
+                <p id="light">
+                  Um the cookies is ready but don’t eat them yet.
+                </p>
+              </div>
+              <div>
+                <strong>Smart Cleanup (optional)</strong>
+                <output role="none"
+                  >The cookies are ready, but don’t eat them yet.</output
+                >
+              </div>
+            </div>
           </div>
-          <div class="bar">
-            <span>Demo · No mic needed</span
-            ><button hidden>
-              Next example <span aria-hidden="true">→</span>
-            </button>
-          </div>
+          <button hidden>Next example</button>
         </div>
       </section>
       <section id="setup">
@@ -78,7 +88,8 @@
               alt="The Dictate screen shows the shortcuts saved on your Mac."
             />
             <figcaption>
-              These shortcuts apply to new Mac profiles. If you’ve used WhisperPace before, check Dictate for your saved shortcuts.
+              These shortcuts apply to new Mac profiles. If you’ve used
+              WhisperPace before, check Dictate for your saved shortcuts.
             </figcaption>
           </figure>
           <ol>
@@ -130,56 +141,67 @@
       </section>
       <section id="privacy">
         <h2>What stays on my Mac?</h2>
-        <details open>
-          <summary>Where does my voice go?</summary>
-          <p>
-            The speech model runs locally. The default setup needs an internet
-            connection to download models. You can use local dictation without
-            an account.
-          </p>
-        </details>
-        <details>
-          <summary>Does it remember what I said?</summary>
-          <p>
-            On a new Mac setup, History saves audio and transcripts for your
-            latest 50 unstarred dictations locally. To stop saving, turn off
-            History → Save new dictation. The app you paste into and any
-            clipboard managers may keep their own copies.
-          </p>
-        </details>
-        <details>
-          <summary>What if cleanup fails?</summary>
-          <p>
-            If Smart fails, times out or can’t reach the model, the app uses the
-            Light Cleanup result. Review the text before sending it. To try
-            Smart again, check that Ollama is running and the
-            <a
-              href="https://github.com/hadhwaryu/heman-whisper#optional-smart-cleanup"
-              >cleanup model is installed</a
-            >.
-          </p>
-        </details>
+        <div>
+          <details open>
+            <summary>Where does my voice go?</summary>
+            <p>
+              The speech model runs locally. The default setup needs an internet
+              connection to download models. You can use local dictation without
+              an account.
+            </p>
+          </details>
+          <details>
+            <summary>Does it remember what I said?</summary>
+            <p>
+              On a new Mac setup, History saves audio and transcripts for your
+              latest 50 unstarred dictations locally. To stop saving, turn off
+              History → Save new dictation. The app you paste into and any
+              clipboard managers may keep their own copies.
+            </p>
+          </details>
+          <details>
+            <summary>What if cleanup fails?</summary>
+            <p>
+              If Smart fails, times out or can’t reach the model, the app uses
+              the Light Cleanup result. Review the text before sending it. To
+              try Smart again, check that Ollama is running and the
+              <a
+                href="https://github.com/hadhwaryu/heman-whisper#optional-smart-cleanup"
+                >cleanup model</a
+              >
+              is installed.
+            </p>
+          </details>
+        </div>
       </section>
       <section id="beta">
-        <small>Free · Open source · MIT</small>
-        <h2>The beta installer is coming.</h2>
-        <p>
-          Source code is available now. To hear when the Mac build is ready,
-          open GitHub and choose <b>Watch → Custom → Releases</b>.
-        </p>
-        <a class="cta" href="https://github.com/hadhwaryu/heman-whisper"
-          >Watch on GitHub ↗</a
-        >
-        <a
-          class="source"
-          href="https://github.com/hadhwaryu/heman-whisper/releases"
-          >Check releases</a
-        >
+        <div>
+          <h2>The beta installer is coming.</h2>
+          <p>
+            The source code is free under the MIT license. To hear when the Mac
+            build is ready, open GitHub and choose
+            <b>Watch → Custom → Releases.</b>
+          </p>
+        </div>
+        <div class="release-links">
+          <a class="cta" href="https://github.com/hadhwaryu/heman-whisper"
+            >Watch on GitHub</a
+          >
+          <a
+            class="source"
+            href="https://github.com/hadhwaryu/heman-whisper/releases"
+            >Check releases</a
+          >
+        </div>
       </section>
     </main>
     <footer>
       WhisperPace
-      <span><a href="https://github.com/hadhwaryu/heman-whisper/blob/main/LICENSE">MIT license</a></span>
+      <span
+        ><a href="https://github.com/hadhwaryu/heman-whisper/blob/main/LICENSE"
+          >MIT license</a
+        ></span
+      >
     </footer>
   </body>
 </html>
