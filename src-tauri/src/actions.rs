@@ -90,11 +90,10 @@ fn empty_outcome(input_silent: bool, interrupted: bool) -> TranscriptionOutcome 
 
 /// Older takes can finish after a new recording has claimed the tray and overlay.
 fn finish_session_ui(app: &AppHandle, session: u64, notice: Option<Notice>) {
-    match (recording_session() == session, notice) {
-        (true, Some(notice)) => notices::raise(app, notice),
-        (true, None) => utils::hide_recording_overlay(app),
-        (false, Some(notice)) => notices::raise_without_overlay(app, notice),
-        (false, None) => {}
+    if let Some(notice) = notice {
+        notices::complete_dictation(app, session, Some(notice));
+    } else if recording_session() == session {
+        utils::hide_recording_overlay(app);
     }
     if recording_session() == session {
         set_tray_state(app, TrayIconState::Idle);
@@ -2433,7 +2432,7 @@ fn deliver_draft(
             debug!("Paste dispatched in {:?}", paste_time.elapsed());
             // Leave a newer session's notice alone.
             if owns_ui() {
-                notices::clear(&ah_clone, NoticeSource::Dictation);
+                notices::complete_dictation(ah_clone, session, None);
             }
             let notice = post_process_failed
                 .then(|| Notice::new(NoticeCode::PostProcessFailed, NoticeSource::Dictation));

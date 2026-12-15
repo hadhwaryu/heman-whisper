@@ -1,10 +1,6 @@
 //! Notices: how WhisperPace reports a failure that happens in the background.
-//! [`raise`] is the one way to do it; see "Error notices" in `AGENTS.md` for
-//! how to add one.
-//!
-//! A dictation notice replaces the overlay, so a failure site calls [`raise`]
-//! instead of hiding it. If another session owns the overlay by then, call
-//! [`raise_without_overlay`].
+//! Use [`complete_dictation`] for session-bound outcomes and [`raise`] for
+//! notices that are independent of the current recording.
 
 use crate::overlay;
 use crate::tray;
@@ -174,6 +170,48 @@ fn publish(app: &AppHandle, active: &[Notice], raised: Option<Notice>) {
     }
 }
 
+fn apply_completion(
+    active: &mut Vec<Notice>,
+    session: u64,
+    current: u64,
+    notice: Option<&Notice>,
+) -> bool {
+    if session != current {
+        return false;
+    }
+    match notice {
+        Some(value) => {
+            insert(active, value.clone());
+            true
+        }
+        None => remove(active, NoticeSource::Dictation, None),
+    }
+}
+
+/// Check ownership under the same lock that publishes changes. A late paste
+/// must neither replace a newer warning nor clear it on success.
+pub fn complete_dictation(app: &AppHandle, session: u64, notice: Option<Notice>) {
+    {
+        let store = app.state::<NoticeStore>();
+        let mut active = store.lock();
+        if !apply_completion(
+            &mut active,
+            session,
+            crate::actions::recording_session(),
+            notice.as_ref(),
+        ) {
+            return;
+        }
+        publish(app, &active, notice.clone());
+    }
+    if let Some(notice) = notice {
+        if session == crate::actions::recording_session() {
+            overlay::show_overlay_notice(app, &notice);
+        }
+    }
+    tray::refresh_tray_icon(app);
+}
+
 /// Replaces the source's previous notice. A dictation notice also replaces the
 /// overlay.
 pub fn raise(app: &AppHandle, notice: Notice) {
@@ -183,8 +221,7 @@ pub fn raise(app: &AppHandle, notice: Notice) {
     raise_without_overlay(app, notice);
 }
 
-/// [`raise`] for a failure that isn't the session on the overlay, such as a
-/// late paste from an earlier one.
+/// Publish a background notice without changing the overlay.
 pub fn raise_without_overlay(app: &AppHandle, notice: Notice) {
     {
         let store = app.state::<NoticeStore>();
@@ -310,4 +347,18 @@ mod tests {
             Some(&file(NoticeCode::FileTranscriptionFailed))
         );
     }
+}
+
+#[test]
+fn late_paste_cannot_replace_or_clear_a_newer_interruption() {
+    let interruption = Notice::new(NoticeCode::CaptureInterrupted, NoticeSource::Dictation);
+    let mut active = Vec::new();
+    assert!(apply_completion(&mut active, 2, 2, Some(&interruption)));
+    let late = Notice::new(NoticeCode::PasteUnconfirmed, NoticeSource::Dictation);
+    for outcome in [Some(&late), None] {
+        assert!(!apply_completion(&mut active, 1, 2, outcome));
+        assert_eq!(headline(&active), Some(&interruption));
+    }
+    assert!(apply_completion(&mut active, 3, 3, None));
+    assert!(active.is_empty());
 }
