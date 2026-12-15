@@ -30,10 +30,29 @@ use gtk_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 tauri_panel! {
     panel!(RecordingOverlayPanel {
         config: {
-            can_become_key_window: false,
+            can_become_key_window: editor_available(),
+            can_become_main_window: false,
             is_floating_panel: true
         }
     })
+}
+
+// AppKit checks this when a click requests keyboard focus. The same panel
+// also presents compact controls and notices, which must never take the keys.
+#[cfg(target_os = "macos")]
+fn editor_available() -> bool {
+    is_session_showing() && OVERLAY_SESSION_LIVE.load(Ordering::SeqCst)
+}
+
+/// Called on the main thread before revalidating the original paste target.
+/// A nonactivating panel can yield the keyboard without activating another app.
+#[cfg(target_os = "macos")]
+pub fn release_editor(app: &AppHandle) {
+    if let Ok(panel) = app.get_webview_panel("recording_overlay") {
+        if panel.as_panel().isKeyWindow() {
+            panel.resign_key_window();
+        }
+    }
 }
 
 // Native overlay window sizes (logical points). One window is reused for every
@@ -507,7 +526,13 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
             .no_activate(true)
             .corner_radius(0.0)
             .style_mask(StyleMask::empty().borderless().nonactivating_panel())
-            .with_window(|w| w.decorations(false).transparent(true).focusable(false))
+            .with_window(|w| {
+                w.decorations(false)
+                    .transparent(true)
+                    .visible(false)
+                    .focused(false)
+                    .accept_first_mouse(true)
+            })
             .collection_behavior(
                 CollectionBehavior::new()
                     .can_join_all_spaces()
@@ -645,8 +670,12 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool
             let pos_calc_elapsed = pos_started.elapsed() - set_pos_elapsed;
 
             let show_started = std::time::Instant::now();
-            // Window::show asks AppKit to make the window key. Keep the editor
-            // key throughout recording, transcription and the final focus check.
+            // Only a deliberate click should take keyboard focus. Window::show
+            // would ask AppKit for it even when simply displaying the panel.
+            #[cfg(target_os = "macos")]
+            if state != "streaming" {
+                release_editor(app_handle);
+            }
             #[cfg(target_os = "macos")]
             match app_handle.get_webview_panel("recording_overlay") {
                 Ok(panel) => panel.order_front_regardless(),
@@ -854,6 +883,15 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
         // after this point invalidates the delayed hide below.
         let scheduled_at = OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst);
         retire_notice(scheduled_at, &OVERLAY_NOTICE_GENERATION);
+        #[cfg(target_os = "macos")]
+        {
+            let handle = app_handle.clone();
+            let _ = app_handle.run_on_main_thread(move || {
+                if OVERLAY_SHOW_GENERATION.load(Ordering::SeqCst) == scheduled_at {
+                    release_editor(&handle);
+                }
+            });
+        }
         // Emit event to trigger fade-out animation
         let _ = overlay_window.emit("hide-overlay", ());
         // Hide the window after a short delay to allow animation to complete,

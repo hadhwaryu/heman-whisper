@@ -210,6 +210,7 @@ async fn segment_queue_orders_slow_and_empty_results_and_reserves_final_stop() {
     assert!(!queue.full());
 }
 
+pub(crate) mod live_edit;
 #[path = "cleanup_text.rs"]
 mod cleanup_text;
 use cleanup_text::Cleanup;
@@ -1181,6 +1182,11 @@ impl ShortcutAction for TranscribeAction {
         // pill instead of an oversized transparent live window.
         let overlay_started = Instant::now();
         let with_ai = cleanup_text::for_binding(&binding_id, false) == Cleanup::Smart;
+        live_edit::open(
+            cfg!(target_os = "macos")
+                && settings.overlay_style == OverlayStyle::Live
+                && model_supports_streaming,
+        );
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => {
                 utils::show_streaming_overlay(app, with_ai)
@@ -1316,6 +1322,7 @@ impl ShortcutAction for TranscribeAction {
         shortcut::unregister_cancel_shortcut(app);
 
         let stop_time = Instant::now();
+        let editor = live_edit::take();
         #[cfg(target_os = "macos")]
         let target = RECORDING_TARGET
             .lock()
@@ -1433,15 +1440,21 @@ impl ShortcutAction for TranscribeAction {
                                 utils::redact_text(&transcription)
                             );
 
-                            if live_ending_allowed(
-                                use_streaming_overlay,
-                                preview_session,
-                                recording_session(),
-                                &transcription,
-                            ) && !rm.was_cancelled_since(cancel_generation)
-                            {
-                                use tauri::Emitter;
-                                let _=ah.emit_to("recording_overlay","live-ending",serde_json::json!({"session":preview_session,"text":&transcription}));
+                            let show_ending = |text: &str| {
+                                if live_ending_allowed(
+                                    use_streaming_overlay,
+                                    preview_session,
+                                    recording_session(),
+                                    text,
+                                ) && !rm.was_cancelled_since(cancel_generation)
+                                {
+                                    use tauri::Emitter;
+                                    let _ = ah.emit_to("recording_overlay", "live-ending",
+                                        serde_json::json!({"session": preview_session,"text": text}));
+                                }
+                            };
+                            if editor.is_none() {
+                                show_ending(&transcription);
                             }
 
                             if mode != Cleanup::Original {
@@ -1452,7 +1465,9 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_live_output(
+                                live_edit::output(
+                                    &ah,
+                                    editor,
                                     &settings,
                                     &transcription,
                                     mode,
@@ -1475,6 +1490,32 @@ impl ShortcutAction for TranscribeAction {
                                 utils::hide_recording_overlay(&ah);
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
+                            }
+
+                            let Ok(processed) = processed else {
+                                notices::raise(
+                                    &ah,
+                                    Notice::new(
+                                        NoticeCode::TranscriptionFailed,
+                                        NoticeSource::Dictation,
+                                    )
+                                    .with_detail(
+                                        "Could not confirm your edits. Nothing was pasted."
+                                            .to_string(),
+                                    ),
+                                );
+                                set_tray_state(&ah, TrayIconState::Idle);
+                                emit_transcription_complete(
+                                    &ah,
+                                    TranscriptionOutcome::Failed,
+                                    sample_count,
+                                    stop_time,
+                                );
+                                return;
+                            };
+
+                            if editor.is_some() {
+                                show_ending(&processed.final_text);
                             }
 
                             // Save to history if WAV was saved
