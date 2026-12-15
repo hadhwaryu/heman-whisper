@@ -26,6 +26,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use super::focused_field::FocusedField;
+use super::recovery::{finish_attempt, publish_and_send, recover_once, PreparationError};
 use super::{evaluate, send_chord, TxState, WaitDecision, RESTORE_TIMEOUT};
 use crate::clipboard::send_return_key;
 use crate::input::EnigoState;
@@ -102,7 +103,7 @@ struct ClipboardSnapshot {
 }
 
 impl ClipboardSnapshot {
-    fn capture(pasteboard: &NSPasteboard) -> Result<Self, String> {
+    fn capture(pasteboard: &NSPasteboard) -> Result<Self, PreparationError> {
         const MAX_BYTES: usize = 32 * 1024 * 1024;
         let before = pasteboard.changeCount();
         let mut length = 0usize;
@@ -111,9 +112,9 @@ impl ClipboardSnapshot {
             for item in contents.iter() {
                 let mut representations = Vec::new();
                 for kind in item.types().iter() {
-                    let data = item
-                        .dataForType(&kind)
-                        .ok_or("Could not preserve the clipboard")?;
+                    let data = item.dataForType(&kind).ok_or(PreparationError::Transient(
+                        "Could not preserve the clipboard",
+                    ))?;
                     length = length.saturating_add(data.len());
                     if length > MAX_BYTES {
                         return Err("Clipboard is too large to preserve during dictation".into());
@@ -126,7 +127,9 @@ impl ClipboardSnapshot {
             }
         }
         if pasteboard.changeCount() != before {
-            return Err("Clipboard changed while preparing dictation".into());
+            return Err(PreparationError::Transient(
+                "Clipboard changed while preparing dictation",
+            ));
         }
         Ok(Self {
             items,
@@ -332,9 +335,10 @@ pub(super) fn run(
         auto_submit_key,
         clipboard_handling,
         || Ok(()),
-        |enigo| send_chord(enigo, paste_method),
+        |enigo, _| send_chord(enigo, paste_method),
     )
     .map(|_| ())
+    .map_err(|error| error.reason().to_owned())
 }
 
 fn field_payload(mut text: String, append_space: bool) -> String {
@@ -368,26 +372,36 @@ pub(crate) fn paste_into_field(
     field: FocusedField,
     text: String,
     app_handle: &AppHandle,
+    recover: impl FnOnce() -> Option<String>,
 ) -> Result<(), String> {
-    let text = field_payload(
-        text,
-        crate::settings::get_settings(app_handle).append_trailing_space,
-    );
-    let app = app_handle.clone();
-    let receipt = crate::clipboard::with_enigo(app_handle, move |enigo| {
-        field.check_same_focus()?;
-        let (injection, receipt) = run_with_chord(
-            &text,
-            &app,
-            enigo,
-            false,
-            AutoSubmitKey::default(),
-            ClipboardHandling::DontModify,
-            || field.check_insertion().map_err(str::to_owned),
-            |_| field.send_paste_chord().map_err(str::to_owned),
-        )?;
-        injection?;
-        Ok(receipt)
+    let receipt = recover_once(field, text, recover, |mut field, text, retry| {
+        let settings = crate::settings::get_settings(app_handle);
+        if retry {
+            if !settings.retains_recordings() {
+                return Err("History disabled during recovery".into());
+            }
+            field.begin_recovery();
+        }
+        let text = field_payload(text, settings.append_trailing_space);
+        let app = app_handle.clone();
+        crate::clipboard::with_enigo(app_handle, move |enigo| {
+            field.check_same_focus()?;
+            let result = run_with_chord(
+                &text,
+                &app,
+                enigo,
+                false,
+                AutoSubmitKey::default(),
+                ClipboardHandling::DontModify,
+                || field.check_insertion(&app),
+                |_, published| {
+                    field
+                        .send_paste_chord(&app, published)
+                        .map_err(str::to_owned)
+                },
+            );
+            finish_attempt(field, result)
+        })
     })?;
     match receipt.recv_timeout(RESTORE_TIMEOUT + Duration::from_secs(1)) {
         Ok(true) => Ok(()),
@@ -403,9 +417,9 @@ fn run_with_chord(
     auto_submit: bool,
     auto_submit_key: AutoSubmitKey,
     clipboard_handling: ClipboardHandling,
-    before_publish: impl FnOnce() -> Result<(), String>,
-    send: impl FnOnce(&mut enigo::Enigo) -> Result<(), String>,
-) -> Result<(Result<(), String>, mpsc::Receiver<bool>), String> {
+    before_publish: impl FnOnce() -> Result<(), PreparationError>,
+    send: impl FnOnce(&mut enigo::Enigo, NSInteger) -> Result<(), String>,
+) -> Result<(Result<(), String>, mpsc::Receiver<bool>), PreparationError> {
     // Settle any previous transaction first so the snapshot below captures the
     // user's original clipboard, not the previous transcript.
     flush_pending(app_handle, enigo);
@@ -423,25 +437,36 @@ fn run_with_chord(
     let types = NSArray::from_retained_slice(&types);
 
     // Snapshotting a lazy clipboard provider may have blocked the main queue.
-    before_publish()?;
-    if pasteboard.changeCount() != saved_clipboard.change_count {
-        return Err("Clipboard changed while preparing dictation".into());
-    }
-    // declareTypes:owner: clears the pasteboard and puts our promise on it;
-    // the return value is the new changeCount.
-    let change_count: NSInteger =
-        unsafe { msg_send![&*pasteboard, declareTypes: &*types, owner: &*provider] };
-    if change_count <= 0 {
-        return Err("declareTypes:owner: failed".to_string());
-    }
-    info!("[reliable-paste] published transcript as lazy promise (changeCount {change_count})");
+    let (change_count, injection) = publish_and_send(
+        || {
+            before_publish()?;
+            if pasteboard.changeCount() != saved_clipboard.change_count {
+                return Err(PreparationError::Transient(
+                    "Clipboard changed while preparing dictation",
+                ));
+            }
+            Ok(())
+        },
+        || {
+            // declareTypes:owner: clears the pasteboard and puts our promise on it;
+            // the return value is the new changeCount.
+            let change_count: NSInteger =
+                unsafe { msg_send![&*pasteboard, declareTypes: &*types, owner: &*provider] };
+            if change_count <= 0 {
+                return Err("declareTypes:owner: failed");
+            }
+            info!("[reliable-paste] published transcript as lazy promise (changeCount {change_count})");
 
-    // Mark injection *before* sending: enigo holds the chord for ~100ms and a
-    // fast target may legitimately read while the chord is still held.
-    if let Ok(mut st) = state.lock() {
-        st.injected_at = Some(Instant::now());
-    }
-    let injection = send(enigo);
+            // Mark injection *before* sending: enigo holds the chord for ~100ms and a
+            // fast target may legitimately read while the chord is still held.
+            if let Ok(mut st) = state.lock() {
+                st.injected_at = Some(Instant::now());
+            }
+            Ok(change_count)
+        },
+        |published| send(enigo, published),
+    )?;
+
     match &injection {
         Ok(()) => {
             info!("[reliable-paste] paste chord sent");

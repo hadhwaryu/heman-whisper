@@ -1030,11 +1030,16 @@ impl PendingWav {
         }
     }
 
-    fn index<T>(mut self, insert: impl FnOnce(String) -> anyhow::Result<T>) {
-        if insert(self.name.clone()).is_ok() {
-            self.name.clear();
-        } else {
-            error!("Failed to save history entry");
+    fn index<T>(mut self, insert: impl FnOnce(String) -> anyhow::Result<T>) -> Option<T> {
+        match insert(self.name.clone()) {
+            Ok(entry) => {
+                self.name.clear();
+                Some(entry)
+            }
+            Err(_) => {
+                error!("Failed to save history entry");
+                None
+            }
         }
     }
 }
@@ -1475,21 +1480,23 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             }
 
-                            // Save to history if WAV was saved
-                            if let Some(wav) =
-                                wav_saved.filter(|_| get_settings(&ah).retains_recordings())
-                            {
-                                wav.index(|file_name| {
-                                    hm.save_entry(
-                                        file_name,
-                                        transcription,
-                                        post_process,
-                                        processed.post_processed_text.clone(),
-                                        processed.post_process_prompt.clone(),
-                                        language,
-                                    )
-                                });
-                            }
+                            let saved_take = wav_saved
+                                .filter(|_| get_settings(&ah).retains_recordings())
+                                .and_then(|wav| {
+                                    wav.index(|file_name| {
+                                        hm.save_entry(
+                                            file_name,
+                                            transcription,
+                                            post_process,
+                                            processed.post_processed_text.clone(),
+                                            processed.post_process_prompt.clone(),
+                                            language,
+                                        )
+                                    })
+                                })
+                                .map(|entry| (entry.id, entry.file_name));
+                            #[cfg(not(target_os = "macos"))]
+                            drop(saved_take);
 
                             let final_text = processed.final_text;
 
@@ -1522,8 +1529,20 @@ impl ShortcutAction for TranscribeAction {
                                         let owns_ui =
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
                                         #[cfg(target_os = "macos")]
+                                        let recover = || {
+                                            let (id, file_name) = saved_take?;
+                                            if recording_session() != preview_session
+                                                || !get_settings(&ah_clone).retains_recordings()
+                                            {
+                                                return None;
+                                            }
+                                            hm.recovery_text(id, &file_name).ok().flatten()
+                                        };
+                                        #[cfg(target_os = "macos")]
                                         let insertion = verified_recording_target(target)
-                                            .and_then(|field| field.paste(final_text, &ah_clone))
+                                            .and_then(|field| {
+                                                field.paste(final_text, &ah_clone, recover)
+                                            })
                                             .map(|()| utils::PasteOutcome::Pasted);
                                         #[cfg(not(target_os = "macos"))]
                                         let insertion = utils::paste(final_text, ah_clone.clone());

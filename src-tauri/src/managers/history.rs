@@ -683,6 +683,33 @@ impl HistoryManager {
         self.recordings_dir.join(file_name)
     }
 
+    // Recovery runs on the paste worker. Never wait for a busy database
+    // or fall back to an unrelated recent recording.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn recovery_text(&self, id: i64, file_name: &str) -> Result<Option<String>> {
+        let conn =
+            Connection::open_with_flags(&self.db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.busy_timeout(std::time::Duration::ZERO)?;
+        Self::recovery_text_with_conn(&conn, id, file_name)
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn recovery_text_with_conn(
+        conn: &Connection,
+        id: i64,
+        file_name: &str,
+    ) -> Result<Option<String>> {
+        Ok(conn
+            .query_row(
+                "SELECT COALESCE(post_processed_text, transcription_text)
+             FROM transcription_history
+             WHERE id = ?1 AND file_name = ?2 AND source_name IS NULL",
+                params![id, file_name],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     pub async fn get_entry_by_id(&self, id: i64) -> Result<Option<HistoryEntry>> {
         let conn = self.get_connection()?;
         let mut stmt = conn.prepare(&format!(
@@ -848,6 +875,31 @@ mod tests {
         assert_eq!(entry.language.as_deref(), Some("de"));
         assert_eq!(entry.language_source, Some(LanguageSource::Detected));
         assert_eq!(latest("from_the_future").language_source, None);
+    }
+
+    #[test]
+    fn recovery_uses_only_the_saved_dictation_even_after_newer_entries() {
+        let conn = setup_conn();
+        insert_entry(&conn, 100, "raw", Some("clean"));
+        let id = conn.last_insert_rowid();
+        insert_entry(&conn, 200, "newer", None);
+        let read =
+            |id, name: &str| HistoryManager::recovery_text_with_conn(&conn, id, name).unwrap();
+        assert_eq!(read(id, "whisperpace-100.wav").as_deref(), Some("clean"));
+        assert_eq!(
+            read(conn.last_insert_rowid(), "whisperpace-200.wav").as_deref(),
+            Some("newer")
+        );
+        assert_eq!(read(id, "whisperpace-200.wav"), None);
+        conn.execute(
+            "UPDATE transcription_history SET source_name = 'import' WHERE id = ?1",
+            [id],
+        )
+        .unwrap();
+        assert_eq!(read(id, "whisperpace-100.wav"), None);
+        conn.execute("DELETE FROM transcription_history WHERE id = ?1", [id])
+            .unwrap();
+        assert_eq!(read(id, "whisperpace-100.wav"), None);
     }
 
     #[test]

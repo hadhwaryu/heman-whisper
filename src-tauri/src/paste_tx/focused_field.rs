@@ -233,6 +233,9 @@ pub(crate) fn prepare_chrome_accessibility() {
 
 pub(crate) struct FocusedField {
     element: OwnedCf,
+    window: Option<OwnedCf>,
+    session: u64,
+    recovering: bool,
     pid: i32,
     guard: PasteGuard,
 }
@@ -329,6 +332,11 @@ impl FocusedField {
                 }
             }
             Some(Self {
+                window: attribute(&element, "AXWindow")
+                    .ok()
+                    .filter(|window| unsafe { CFGetTypeID(window.0) == AXUIElementGetTypeID() }),
+                session: crate::actions::recording_session(),
+                recovering: false,
                 element,
                 pid,
                 guard: guard.clone(),
@@ -344,27 +352,74 @@ impl FocusedField {
         self.guard.check()?;
         let current =
             Self::capture(self.guard.clone()).ok_or("No verified editable field is focused")?;
-        // SAFETY: both objects own live AX elements.
-        if current.pid != self.pid || unsafe { CFEqual(self.element.0, current.element.0) } == 0 {
-            return Err("The focused field changed");
-        }
-        self.guard.check()?;
+        self.verify_destination(&current)?;
+        self.check_current()?;
         Ok(current)
     }
 
-    pub(crate) fn paste(self, text: String, app: &tauri::AppHandle) -> Result<(), String> {
-        super::macos::paste_into_field(self, text, app)
+    fn verify_destination(&self, current: &Self) -> Result<(), &'static str> {
+        // SAFETY: both snapshots retain the elements and optional windows.
+        if current.pid != self.pid || unsafe { CFEqual(self.element.0, current.element.0) } == 0 {
+            return Err("The focused field changed");
+        }
+        match (&self.window, &current.window) {
+            (Some(a), Some(b)) if unsafe { CFEqual(a.0, b.0) } != 0 => {}
+            (None, None) if !self.recovering => {}
+            _ => return Err("Cannot verify the original dictation window"),
+        }
+        if self.recovering && self.session != current.session {
+            return Err("A new dictation started");
+        }
+        Ok(())
     }
 
-    pub(super) fn check_insertion(&self) -> Result<(), &'static str> {
-        self.check_same_focus()?;
-        if !can_insert(selection_range(&self.element)) {
-            return Err("Cannot verify an empty selection at the insertion point");
+    pub(crate) fn paste(
+        self,
+        text: String,
+        app: &tauri::AppHandle,
+        recover: impl FnOnce() -> Option<String>,
+    ) -> Result<(), String> {
+        super::macos::paste_into_field(self, text, app, recover)
+    }
+
+    pub(super) fn begin_recovery(&mut self) {
+        self.recovering = true;
+    }
+
+    fn check_current(&self) -> Result<(), &'static str> {
+        if self.recovering && crate::actions::recording_session() != self.session {
+            return Err("A new dictation started");
         }
         self.guard.check()
     }
 
-    pub(super) fn send_paste_chord(&self) -> Result<(), &'static str> {
+    pub(super) fn check_insertion(
+        &self,
+        app: &tauri::AppHandle,
+    ) -> Result<(), super::recovery::PreparationError> {
+        use super::recovery::PreparationError;
+        self.check_same_focus()?;
+        super::recovery::check_boundary(
+            || {
+                let range = selection_range(&self.element).ok_or(PreparationError::Transient(
+                    "Selection temporarily unavailable",
+                ))?;
+                if !can_insert(Some(range)) {
+                    return Err("Cannot verify an empty selection at the insertion point".into());
+                }
+                Ok(())
+            },
+            || self.check_same_focus(),
+            || !self.recovering || crate::settings::get_settings(app).retains_recordings(),
+            || self.check_current(),
+        )
+    }
+
+    pub(super) fn send_paste_chord(
+        &self,
+        app: &tauri::AppHandle,
+        published: isize,
+    ) -> Result<(), &'static str> {
         // Prepare both events before dispatching either, so failure cannot leave a key held.
         let event = |pressed| {
             // SAFETY: a null source asks Core Graphics for its default event source.
@@ -375,17 +430,20 @@ impl FocusedField {
         };
         let down = event(true)?;
         let up = event(false)?;
-        self.check_insertion()?;
+        self.check_insertion(app)
+            .map_err(super::recovery::PreparationError::reason)?;
         // SAFETY: both keyboard events are live. Posting only to the verified PID
         // prevents app switches from redirecting the chord to a different process.
         unsafe {
             CGEventSetFlags(down.0, COMMAND_FLAG);
             CGEventSetFlags(up.0, COMMAND_FLAG);
-            self.guard.check()?;
+        }
+        self.check_current()?;
+        let current = objc2_app_kit::NSPasteboard::generalPasteboard().changeCount();
+        super::recovery::dispatch_if_owned(published, current, || unsafe {
             CGEventPostToPid(self.pid, down.0);
             CGEventPostToPid(self.pid, up.0);
-        }
-        Ok(())
+        })
     }
 }
 
@@ -431,4 +489,33 @@ mod chrome_tests {
         );
         assert_eq!(warm, 1);
     }
+}
+
+#[test]
+fn recovery_requires_the_original_app_window_field_and_session() {
+    // Synthetic retained CF identities exercise the real comparison without
+    // querying a user's focused app or posting keyboard events.
+    let snapshot = |pid, window: Option<&str>, element, session| FocusedField {
+        pid,
+        window: window.and_then(cf_string),
+        element: cf_string(element).unwrap(),
+        session,
+        recovering: true,
+        guard: PasteGuard::new(Default::default()),
+    };
+    let target = snapshot(11, Some("window"), "field", 1);
+    assert!(target
+        .verify_destination(&snapshot(11, Some("window"), "field", 1))
+        .is_ok());
+    for changed in [
+        snapshot(12, Some("window"), "field", 1),
+        snapshot(11, Some("other"), "field", 1),
+        snapshot(11, None, "field", 1),
+        snapshot(11, Some("window"), "other", 1),
+        snapshot(11, Some("window"), "field", 2),
+    ] {
+        assert!(target.verify_destination(&changed).is_err());
+    }
+    let unknown = snapshot(11, None, "field", 1);
+    assert!(unknown.verify_destination(&unknown).is_err());
 }

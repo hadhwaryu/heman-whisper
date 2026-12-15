@@ -12,9 +12,11 @@ test("macOS dictation sends process-directed paste through the recorded target",
   const paste = readFileSync("src-tauri/src/paste_tx/macos.rs", "utf8");
   expect(actions).not.toContain("crate::transcription_hook::apply");
   expect(actions).toContain("Mutex<Option<FocusedField>>");
-  expect(actions).toContain(
-    ".and_then(|field| field.paste(final_text, &ah_clone))",
+  expect(actions).toMatch(
+    /verified_recording_target\(target\)\s*\.and_then\(\|field\|\s*\{?\s*field\.paste\(final_text, &ah_clone, recover\)/,
   );
+  expect(actions).toContain("hm.recovery_text(id, &file_name)");
+  expect(field).toContain('attribute(&element, "AXWindow")');
   expect(field).toContain("CGEventPostToPid");
   expect(field).toContain("self.check_same_focus()?");
   expect(paste).toContain("ClipboardHandling::DontModify");
@@ -28,6 +30,7 @@ test("paste does not depend on Accessibility's direct text setters", () => {
   expect(selection).toContain('attribute(element, "AXSelectedTextRange")');
   expect(selection).not.toContain("AXUIElementSetAttributeValue");
   expect(selection).not.toContain("AXUIElementIsAttributeSettable");
-  expect(field).toContain("!can_insert(selection_range(&self.element))");
+  expect(field).toContain("let range = selection_range(&self.element).ok_or(");
+  expect(field).toContain("if !can_insert(Some(range))");
   expect(field).toContain("AXSecureTextField");
 });
