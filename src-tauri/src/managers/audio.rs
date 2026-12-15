@@ -454,7 +454,11 @@ impl Delivery {
     fn finish(self) -> Option<CaptureSink> {
         // Only the recorder owns the delivery after stop. All temporary
         // upgrades of the weak reference are under the recorder lock.
-        Arc::into_inner(self.0)?.into_inner().ok()?.finish()
+        let frames = Arc::into_inner(self.0)?.into_inner().ok()?;
+        #[cfg(target_os = "macos")]
+        return frames.finish_stopped();
+        #[cfg(not(target_os = "macos"))]
+        frames.finish()
     }
 }
 
@@ -1693,7 +1697,27 @@ impl AudioRecordingManager {
         // collect or close the stream now owned by a later recording.
         let sink = {
             let mut state = self.state.lock().unwrap();
-            if let Some(sink) = detached.or_else(|| prior.try_recv().ok()) {
+            let mut previous = detached.or_else(|| prior.try_recv().ok());
+            #[cfg(target_os = "macos")]
+            if previous.is_none()
+                && matches!(*state, RecordingState::Stopping(_))
+                && !self.was_cancelled_since(cancel_generation)
+            {
+                // A key can reach the listener before its coordinator command.
+                // Preserve the live stream and let the gesture claim its frames.
+                let marked = self
+                    .recorder
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(|mic| mic.delivery.upgrade())
+                    .and_then(|live| live.lock().ok()?.stop_at_boundary());
+                if let Some((at, sink)) = marked {
+                    self.arm_provisional(&mut state, at);
+                    previous = Some(sink);
+                }
+            }
+            if let Some(sink) = previous {
                 Some(sink)
             } else {
                 if !matches!(*state, RecordingState::Stopping(_)) {

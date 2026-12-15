@@ -845,6 +845,12 @@ impl TranscriptionCoordinator {
                                 && !input.external
                                 && is_mode_modifier(&input.hotkey_string);
                             if let Some(effect) = state.on_input(input, now) {
+                                // Consume the stop key's own mark before the
+                                // worker inspects marks for the following take.
+                                #[cfg(target_os = "macos")]
+                                if matches!(&effect, Effect::Stop { .. }) {
+                                    recorder.discard_provisional(now);
+                                }
                                 run_effect(&app, &mut state, effect);
                             }
                             #[cfg(target_os = "macos")]

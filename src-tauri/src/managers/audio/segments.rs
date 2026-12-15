@@ -128,6 +128,13 @@ impl<T: FrameTarget> Segments<T> {
         self.current.take()
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn stop_at_boundary(&mut self) -> Option<(Instant, T)> {
+        self.receive_marks();
+        let at = self.pending.front()?.at;
+        self.detach_for_start(at).map(|prior| (at, prior))
+    }
+
     pub fn has_received_audio(&self) -> bool {
         self.received
     }
@@ -207,6 +214,13 @@ impl<T: FrameTarget> Segments<T> {
         }
     }
 
+    // Once the stop timeout has claimed the old recording, later marks
+    // received during recorder shutdown must never enter its destination.
+    #[cfg(target_os = "macos")]
+    pub fn finish_stopped(self) -> Option<T> {
+        self.current
+    }
+
     pub fn finish(mut self) -> Option<T> {
         self.flush_all();
         self.current
@@ -221,6 +235,23 @@ mod tests {
         fn receive(&mut self, frame: &[f32], valid: usize) {
             self.extend_from_slice(&frame[..valid]);
         }
+    }
+
+    #[test]
+    fn stop_timeout_respects_listener_before_coordinator() {
+        let stop = Instant::now();
+        let next = stop + std::time::Duration::from_millis(100);
+        let marks = Boundaries::default();
+        let mut frames = Segments::active(vec![1.]).listen(marks.clone(), stop);
+        marks.note(next);
+        frames.push(&[2.], 1);
+        let (at, previous) = frames.stop_at_boundary().unwrap();
+        assert_eq!(previous, [1.]);
+        assert_eq!(at, next);
+        frames.push(&[3.], 1);
+        assert!(frames.confirm_queue(next));
+        frames.replace(next, Vec::new()).unwrap();
+        assert_eq!(frames.finish().unwrap(), [2., 3.]);
     }
 
     #[test]
