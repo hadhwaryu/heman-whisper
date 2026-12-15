@@ -2,7 +2,7 @@ use clap::Parser;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug, Clone, Default)]
-#[command(name = "heman-whisper", about = "Heman Whisper - Speech to Text")]
+#[command(name = "whisperpace", about = "WhisperPace - Speech to Text")]
 pub struct CliArgs {
     /// Start with the main window hidden
     #[arg(long)]
@@ -13,17 +13,17 @@ pub struct CliArgs {
     pub no_tray: bool,
 
     /// Toggle transcription on/off (sent to the running instance, or starts
-    /// recording once Heman Whisper has launched)
+    /// recording once WhisperPace has launched)
     #[arg(long)]
     pub toggle_transcription: bool,
 
     /// Toggle transcription with post-processing on/off (sent to the running
-    /// instance, or starts recording once Heman Whisper has launched)
+    /// instance, or starts recording once WhisperPace has launched)
     #[arg(long)]
     pub toggle_post_process: bool,
 
     /// Cancel the current operation (sent to the running instance; does
-    /// nothing if Heman Whisper isn't running yet)
+    /// nothing if WhisperPace isn't running yet)
     #[arg(long)]
     pub cancel: bool,
 

@@ -1,6 +1,6 @@
 # README onboarding delivery
 
-Approved for documentation and local media on hadhwaryu/heman-whisper main at b414050, including PR and eligible merge. No app or configuration changes.
+Approved for documentation and local media on WhisperPace main at b414050, including PR and eligible merge. No app or configuration changes.
 
 1. README and BUILD guide (R1, R2, R5, R6). Test links, compare commands and labels with source and run setup checks. Readers can reach a first sentence without Ollama.
 2. Capture (R3). Check the poster, clip, stills and captions for privacy and playback. Label fixture previews and report remaining native checks.

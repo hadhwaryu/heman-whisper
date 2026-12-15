@@ -53,7 +53,7 @@ export function verifyImage(file: string, team: string, version: string) {
     );
   const image = resolve(file);
   inspect(image, team, false);
-  const mount = mkdtempSync(join(tmpdir(), "heman-beta-"));
+  const mount = mkdtempSync(join(tmpdir(), "whisperpace-beta-"));
   let mounted = false;
   try {
     run(
@@ -67,7 +67,7 @@ export function verifyImage(file: string, team: string, version: string) {
       image,
     );
     mounted = true;
-    const app = join(realpathSync(mount), "Heman Whisper.app");
+    const app = join(realpathSync(mount), "WhisperPace.app");
     if (realpathSync(app) !== app) throw Error("Unexpected app link");
     inspect(app, team, true);
     const read = (key: string) =>

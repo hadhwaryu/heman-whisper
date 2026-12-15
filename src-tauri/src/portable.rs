@@ -1,4 +1,4 @@
-//! Portable mode support for Heman Whisper.
+//! Portable mode support for WhisperPace.
 //!
 //! When a file named `portable` exists next to the executable, all user data
 //! (settings, models, recordings, database, logs) is stored in a `Data/`
@@ -31,7 +31,7 @@ pub fn init() {
             // empty/invalid marker alongside an existing Data/ dir, this is a
             // real portable install — upgrade the marker in place.
             eprintln!("[portable] upgrading legacy empty marker to magic string");
-            let _ = std::fs::write(&marker_path, "Heman Whisper Portable Mode");
+            let _ = std::fs::write(&marker_path, "WhisperPace Portable Mode");
             true
         } else {
             false
@@ -120,7 +120,8 @@ pub fn store_path(relative: &str) -> PathBuf {
 fn is_valid_portable_marker(path: &std::path::Path) -> bool {
     std::fs::read_to_string(path)
         .map(|s| {
-            s.trim().starts_with("Heman Whisper Portable Mode")
+            s.trim().starts_with("WhisperPace Portable Mode")
+                || s.trim().starts_with("Heman Whisper Portable Mode")
                 || s.trim().starts_with("Handy Portable Mode")
         })
         .unwrap_or(false)
@@ -137,7 +138,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let marker = dir.join("portable");
         let mut f = std::fs::File::create(&marker).unwrap();
-        write!(f, "Heman Whisper Portable Mode").unwrap();
+        write!(f, "WhisperPace Portable Mode").unwrap();
         assert!(is_valid_portable_marker(&marker));
         std::fs::remove_dir_all(dir).unwrap();
     }

@@ -1,6 +1,6 @@
 # Transcribing one English correction
 
-Heman Whisper [bc98824](https://github.com/hadhwaryu/heman-whisper/commit/bc98824c1f615526287e67383831c7b81a6fa7ed), debug app, macOS 27.2.1, Apple M4 Max, 36 GiB. Each Q8_0 speech model ran once per backend in a separate process. The clip lasted 3.58 seconds.
+WhisperPace [bc98824](https://github.com/hadhwaryu/heman-whisper/commit/bc98824c1f615526287e67383831c7b81a6fa7ed), debug app, macOS 27.2.1, Apple M4 Max, 36 GiB. Each Q8_0 speech model ran once per backend in a separate process. The clip lasted 3.58 seconds.
 
 | Model | Backend | Load (ms) | First (ms) | Warm median (ms) | Peak RSS (MiB) |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -18,7 +18,7 @@ Heman Whisper [bc98824](https://github.com/hadhwaryu/heman-whisper/commit/bc9882
 [Build the Mac app](../../README.md#build-the-macos-app) and download the models in Preferences. From the repository root, create a synthetic clip and check your device indices. Voice availability and timing can vary by macOS version.
 
 ```sh
-app="src-tauri/target/debug/bundle/macos/Heman Whisper.app/Contents/MacOS/heman-whisper"
+app="src-tauri/target/debug/bundle/macos/WhisperPace.app/Contents/MacOS/whisperpace"
 say -v Samantha -r 155 -o lunch.aiff 'Lunch on Tuesday, actually no, Wednesday at three.'
 afconvert -f WAVE -d LEI16@16000 -c 1 lunch.aiff lunch.wav
 "$app" --list-devices

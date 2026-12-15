@@ -21,7 +21,7 @@ const Tux = () => (
   </svg>
 );
 
-/** The drawn menu bar (macOS) or taskbar (Windows, Linux) holding Heman Whisper's icon. */
+/** The drawn menu bar (macOS) or taskbar (Windows, Linux) holding WhisperPace's icon. */
 export const DesktopBar: React.FC<{
   os: OSType;
   size: "demo" | "try";

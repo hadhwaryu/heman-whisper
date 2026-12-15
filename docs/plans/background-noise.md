@@ -1,6 +1,6 @@
 # Background noise reduction
 
-Session af3e00017f1c489caf2e734032c8caf2 · revision 1 · hadhwaryu/heman-whisper main d9d9cd89d50d03a2f8e944de1b42b67a41efd9e8
+Session af3e00017f1c489caf2e734032c8caf2 · revision 1 · WhisperPace main d9d9cd89d50d03a2f8e944de1b42b67a41efd9e8
 
 Owner approved the spec and explicitly requested implementation, build and merge. Publish and correct only this feature after verification and independent review. Microphone processing requires strict human review and merge. No changes to permissions, retention, models or dependencies.
 

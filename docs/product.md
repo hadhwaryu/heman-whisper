@@ -1,6 +1,6 @@
 # Product brief
 
-Heman Whisper is a system-wide dictation app for Apple Silicon Macs. Use a global shortcut to speak into a supported app, then review the inserted text. The design processes speech and text locally by default, with no mandatory account or cloud API.
+WhisperPace is a system-wide dictation app for Apple Silicon Macs. Use a global shortcut to speak into a supported app, then review the inserted text. The design processes speech and text locally by default, with no mandatory account or cloud API.
 
 On Mac, tap Control for Light Cleanup or Option for Smart Cleanup. Speak as you press the key. Tap the other key to switch modes for the whole draft. Tap the active key again to finish and paste once. Pressing Shift during Light applies Smart while keeping the Light shortcut to finish. Check Dictate for saved shortcuts on existing profiles.
 

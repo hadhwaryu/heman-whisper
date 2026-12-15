@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 
 test("both menu titles identify the installed product", async () => {
   const tray = await Bun.file("src-tauri/src/tray.rs").text();
-  expect(tray.match(/"Heman Whisper v\{\}(?: \(Dev\))?"/g)?.sort()).toEqual(
-    ['"Heman Whisper v{}"', '"Heman Whisper v{} (Dev)"'].sort(),
+  expect(tray.match(/"WhisperPace v\{\}(?: \(Dev\))?"/g)?.sort()).toEqual(
+    ['"WhisperPace v{}"', '"WhisperPace v{} (Dev)"'].sort(),
   );
 });
 
@@ -54,7 +54,7 @@ test("packaging and onboarding direct users to this project", () => {
   ]) {
     const source = readFileSync(path, "utf8");
     expect(source).not.toMatch(/Handy|handy\.computer/);
-    expect(source).toMatch(/Heman Whisper|hadhwaryu\/heman-whisper/);
+    expect(source).toMatch(/WhisperPace|hadhwaryu\/heman-whisper/);
   }
 });
 
@@ -104,4 +104,28 @@ test("the Windows signing description is a single product-name argument", () => 
   const { cmd, args } = config.bundle.windows.signCommand;
   expect(cmd).toBe("trusted-signing-cli");
   expect(args.slice(-3)).toEqual(["-d", config.productName, "%1"]);
+});
+
+test("documentation and diagrams use the current product name", () => {
+  const files = Bun.spawnSync([
+    "git",
+    "ls-files",
+    "-z",
+    "*.md",
+    "*.svg",
+    "site/index.html",
+  ]);
+  expect(files.exitCode).toBe(0);
+  const outdated = files.stdout
+    .toString()
+    .split("\0")
+    .filter(Boolean)
+    .filter((path) => {
+      // The hosted repository and Pages URLs stay valid during a local rename.
+      const visible = readFileSync(path, "utf8")
+        .replace(/\]\(https:\/\/[^)]+\)/g, "]")
+        .replace(/href="https:\/\/[^"]+"/g, "");
+      return /h[eu]man[ ._-]*whisper/i.test(visible);
+    });
+  expect(outdated).toEqual([]);
 });

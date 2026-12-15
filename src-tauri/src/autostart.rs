@@ -129,17 +129,17 @@ mod macos {
 
         #[test]
         fn launch_agent_path_matches_auto_launch_crate() {
-            let path = plugin_launch_agent_path(Path::new("/Users/someone"), "Heman Whisper");
+            let path = plugin_launch_agent_path(Path::new("/Users/someone"), "WhisperPace");
             assert_eq!(
                 path,
-                Path::new("/Users/someone/Library/LaunchAgents/Heman Whisper.plist")
+                Path::new("/Users/someone/Library/LaunchAgents/WhisperPace.plist")
             );
         }
 
         #[test]
         fn removes_existing_launch_agent() {
             let dir = tempfile::tempdir().unwrap();
-            let plist = dir.path().join("Heman Whisper.plist");
+            let plist = dir.path().join("WhisperPace.plist");
             std::fs::write(&plist, "<plist/>").unwrap();
 
             remove_launch_agent_file(&plist);
@@ -149,7 +149,7 @@ mod macos {
         #[test]
         fn missing_launch_agent_is_a_no_op() {
             let dir = tempfile::tempdir().unwrap();
-            remove_launch_agent_file(&dir.path().join("Heman Whisper.plist"));
+            remove_launch_agent_file(&dir.path().join("WhisperPace.plist"));
         }
     }
 }

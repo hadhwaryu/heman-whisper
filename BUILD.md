@@ -1,4 +1,4 @@
-# Build Heman Whisper on Apple Silicon
+# Build WhisperPace on Apple Silicon
 
 This guide targets local development on an Apple Silicon Mac. Intel Macs, Windows and Linux are outside this beta.
 
@@ -26,9 +26,11 @@ If a command is missing, check the installer's shell setup instructions. Leave r
 
 ## Build and run
 
+On the [WhisperPace repository page](https://github.com/hadhwaryu/heman-whisper), choose **Code → HTTPS** and copy the clone URL. In Terminal, replace `<clone-url>` with that URL.
+
 ```sh
-git clone https://github.com/hadhwaryu/heman-whisper.git
-cd heman-whisper
+git clone "<clone-url>" whisperpace
+cd whisperpace
 bun install --frozen-lockfile
 bun run tauri dev
 ```
@@ -41,7 +43,7 @@ For a standalone local debug app, stop the development process and run this from
 bun run tauri build --debug --bundles app
 ```
 
-With Cargo's default target directory, open `src-tauri/target/debug/bundle/macos/Heman Whisper.app` from Finder. Local builds use ad hoc signing by default. Keep them separate from any installed copy. Do not distribute them as public installers.
+With Cargo's default target directory, open `src-tauri/target/debug/bundle/macos/WhisperPace.app` from Finder. Local builds use ad hoc signing by default. Keep them separate from any installed copy. Do not distribute them as public installers.
 
 ## Check your changes
 
@@ -61,4 +63,4 @@ If shortcuts stop responding, leave the password field or finish the secure prom
 
 ## Linux shortcuts and paste
 
-Linux is outside the supported Mac beta. If you are testing a source build, check that the desktop has not already assigned your shortcut. On Wayland, use your desktop’s global shortcut settings to run `heman-whisper --toggle-transcription`. If automatic paste fails, use **Copy Last Transcript** in the tray menu and paste manually.
+Linux is outside the supported Mac beta. If you are testing a source build, check that the desktop has not already assigned your shortcut. On Wayland, use your desktop’s global shortcut settings to run `whisperpace --toggle-transcription`. If automatic paste fails, use **Copy Last Transcript** in the tray menu and paste manually.

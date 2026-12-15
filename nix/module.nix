@@ -1,4 +1,4 @@
-# NixOS module for Heman Whisper speech-to-text
+# NixOS module for WhisperPace speech-to-text
 #
 # Handles system-level configuration that the package wrapper cannot:
 #   - udev rule for /dev/uinput (rdev grab() needs it for virtual input)
@@ -7,11 +7,11 @@
 #
 # Usage in your flake:
 #
-#   inputs.heman-whisper.url = "github:hadhwaryu/heman-whisper";
+#   inputs.whisperpace.url = "github:hadhwaryu/heman-whisper";
 #
 #   nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
 #     modules = [
-#       heman-whisper.nixosModules.default
+#       whisperpace.nixosModules.default
 #       { programs.handy.enable = true; }
 #     ];
 #   };
@@ -26,12 +26,12 @@ let
 in
 {
   options.programs.handy = {
-    enable = lib.mkEnableOption "Heman Whisper offline speech-to-text";
+    enable = lib.mkEnableOption "WhisperPace offline speech-to-text";
 
     package = lib.mkOption {
       type = lib.types.package;
-      defaultText = lib.literalExpression "heman-whisper.packages.\${system}.default";
-      description = "The Heman Whisper package to use.";
+      defaultText = lib.literalExpression "whisperpace.packages.\${system}.default";
+      description = "The WhisperPace package to use.";
     };
   };
 

@@ -32,12 +32,12 @@ test("reject missing inputs, an app path and a missing disk image before mountin
   expect(() => verifyImage("", team, "1.0.0")).toThrow("Usage");
   expect(() => verifyImage("example.app", team, "1.0.0")).toThrow("Usage");
   expect(() =>
-    verifyImage("__missing_heman_beta_candidate__.dmg", "", "1.0.0"),
+    verifyImage("__missing_whisperpace_beta_candidate__.dmg", "", "1.0.0"),
   ).toThrow("Usage");
   expect(() =>
-    verifyImage("__missing_heman_beta_candidate__.dmg", team, ""),
+    verifyImage("__missing_whisperpace_beta_candidate__.dmg", team, ""),
   ).toThrow("Usage");
   expect(() =>
-    verifyImage("__missing_heman_beta_candidate__.dmg", team, "1.0.0"),
+    verifyImage("__missing_whisperpace_beta_candidate__.dmg", team, "1.0.0"),
   ).toThrow("codesign");
 });

@@ -9,9 +9,9 @@ import { notify } from "@/stores/noticeStore";
 
 const KEYBOARD_IMPLEMENTATION_OPTIONS: DropdownOption[] = [
   { value: "tauri", label: "Tauri Global Shortcut" },
-  { value: "handy_keys", label: "Heman Whisper" },
+  { value: "handy_keys", label: "WhisperPace" },
   // Linux only: for Wayland, where the compositor owns keybindings and
-  // triggers Heman Whisper via `heman-whisper --toggle-transcription`.
+  // triggers WhisperPace via `whisperpace --toggle-transcription`.
   ...(type() === "linux" ? [{ value: "none", label: "None" }] : []),
 ];
 

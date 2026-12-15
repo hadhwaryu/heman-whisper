@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="WhisperPace"></picture>
 
 <p align="center">
   <strong>Dictate on your Mac. Fix a word before it lands in your document.</strong>
@@ -20,7 +20,7 @@
   <a href="#troubleshooting">Help</a>
 </p>
 
-Heman Whisper turns speech into text on Apple silicon Macs. Watch your words appear as you speak, then review the result in the app you’re using. Once you download a speech model, basic dictation works offline without an account or API key.
+WhisperPace turns speech into text on Apple silicon Macs. Watch your words appear as you speak, then review the result in the app you’re using. Once you download a speech model, basic dictation works offline without an account or API key.
 
 **Source beta** · [Build the Mac app](#build-the-macos-app) or [try the browser simulation](https://hadhwaryu.github.io/heman-whisper/) without installing anything.
 
@@ -47,7 +47,7 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 
 </details>
 
-## Why Heman Whisper?
+## Why WhisperPace?
 
 - **Switch mid-sentence.** Start with Light and switch to Smart without recording again.
 - **Follow along as you speak.** [Live preview](#live-preview) shows your draft while your app keeps keyboard focus.
@@ -64,14 +64,16 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 
 ### Build the macOS app
 
-After installing the tools, run these commands in Terminal. The first build can take several minutes.
+The first build can take several minutes. Install the tools above before you start.
+
+On the [WhisperPace repository page](https://github.com/hadhwaryu/heman-whisper), choose **Code → HTTPS** and copy the clone URL. In Terminal, replace `<clone-url>` with that URL.
 
 ```sh
-git clone https://github.com/hadhwaryu/heman-whisper.git
-cd heman-whisper
+git clone "<clone-url>" whisperpace
+cd whisperpace
 bun install --frozen-lockfile
 bun run tauri build --debug --bundles app
-open "src-tauri/target/debug/bundle/macos/Heman Whisper.app"
+open "src-tauri/target/debug/bundle/macos/WhisperPace.app"
 ```
 
 The last command opens the local debug app using Cargo’s default build folder. Keep it separate from any installed version. [Updating an existing installation](docs/operations.md#macos-update-verification) takes additional steps.
@@ -207,7 +209,7 @@ The Live preview is read-only. Keep your cursor in the app where you want the te
 
 </details>
 
-Tap the active shortcut again to finish. Heman Whisper applies the selected cleanup mode and checks the original field before pasting. If a name still looks wrong, edit it in your app. [How Live preview works](docs/features/live-preview.md)
+Tap the active shortcut again to finish. WhisperPace applies the selected cleanup mode and checks the original field before pasting. If a name still looks wrong, edit it in your app. [How Live preview works](docs/features/live-preview.md)
 
 ### Teach the app a recurring name
 
@@ -308,7 +310,7 @@ Follow **Mac shortcuts** down the middle to trace a recording. The left side sho
 
 ## License
 
-Heman Whisper is developed and maintained by Himanshu Adhwaryu, with original enhancements to local dictation, intelligent cleanup, and macOS integration.
+WhisperPace is developed and maintained by Himanshu Adhwaryu, with original enhancements to local dictation, intelligent cleanup, and macOS integration.
 
 Licensed under the [MIT License](LICENSE). Downloaded models retain their respective licenses.
 

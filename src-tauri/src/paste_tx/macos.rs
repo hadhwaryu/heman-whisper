@@ -50,11 +50,11 @@ define_class!(
     // SAFETY: NSObject has no subclassing requirements and the ivars are
     // plain Rust values guarded by a Mutex.
     #[unsafe(super(NSObject))]
-    #[name = "HemanWhisperPasteProvider"]
+    #[name = "WhisperPacePasteProvider"]
     #[ivars = ProviderIvars]
-    pub struct HemanWhisperPasteProvider;
+    pub struct WhisperPacePasteProvider;
 
-    impl HemanWhisperPasteProvider {
+    impl WhisperPacePasteProvider {
         // NSPasteboardOwner informal protocol: the pasteboard is asking for the
         // promised data — our receipt that a consumer read the clipboard.
         #[unsafe(method(pasteboard:provideDataForType:))]
@@ -88,7 +88,7 @@ define_class!(
     }
 );
 
-impl HemanWhisperPasteProvider {
+impl WhisperPacePasteProvider {
     fn new(state: Arc<Mutex<TxState>>, text: String) -> Retained<Self> {
         let this = Self::alloc().set_ivars(ProviderIvars { state, text });
         unsafe { msg_send![super(this), init] }
@@ -160,7 +160,7 @@ struct MacPending {
     state: Arc<Mutex<TxState>>,
     saved_clipboard: ClipboardSnapshot,
     change_count: NSInteger,
-    provider: Option<Retained<HemanWhisperPasteProvider>>,
+    provider: Option<Retained<WhisperPacePasteProvider>>,
     auto_submit: bool,
     auto_submit_key: AutoSubmitKey,
     /// ClipboardHandling::CopyToClipboard — instead of restoring, settle by
@@ -413,7 +413,7 @@ fn run_with_chord(
     let pasteboard = NSPasteboard::generalPasteboard();
     let saved_clipboard = ClipboardSnapshot::capture(&pasteboard)?;
     let state = Arc::new(Mutex::new(TxState::new()));
-    let provider = HemanWhisperPasteProvider::new(state.clone(), text.to_string());
+    let provider = WhisperPacePasteProvider::new(state.clone(), text.to_string());
 
     let mut types: Vec<Retained<NSString>> = Vec::with_capacity(1 + CONCEALMENT_TYPES.len());
     types.push(NSString::from_str("public.utf8-plain-text"));

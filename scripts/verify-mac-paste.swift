@@ -35,7 +35,7 @@ func option(_ pressed: Bool) {
 }
 
 let installed = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent("Applications/Heman Whisper.app")
+    .appendingPathComponent("Applications/WhisperPace.app")
 let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.hadhwaryu.hemanwhisper")
 requireCheck(apps.count == 1 && apps.first?.bundleURL?.path == installed.path,
              "Launch the installed app from Finder first.")

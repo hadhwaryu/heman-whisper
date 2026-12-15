@@ -1,5 +1,5 @@
 {
-  description = "Heman Whisper - A free, open source, and extensible speech-to-text application that works completely offline";
+  description = "WhisperPace - A free, open source, and extensible speech-to-text application that works completely offline";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -83,9 +83,9 @@
           };
         in
         {
-          handy = self.packages.${system}.heman-whisper; # Existing flake consumers
-          heman-whisper = pkgs.rustPlatform.buildRustPackage {
-            pname = "heman-whisper";
+          handy = self.packages.${system}.whisperpace; # Existing flake consumers
+          whisperpace = pkgs.rustPlatform.buildRustPackage {
+            pname = "whisperpace";
             inherit version;
             src = self;
 
@@ -181,12 +181,12 @@
               description = "A free, open source, and extensible speech-to-text application that works completely offline";
               homepage = "https://github.com/hadhwaryu/heman-whisper";
               license = lib.licenses.mit;
-              mainProgram = "heman-whisper";
+              mainProgram = "whisperpace";
               platforms = supportedSystems;
             };
           };
 
-          default = self.packages.${system}.heman-whisper;
+          default = self.packages.${system}.whisperpace;
         }
       );
 
@@ -195,7 +195,7 @@
         { lib, pkgs, ... }:
         {
           imports = [ ./nix/module.nix ];
-          programs.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.heman-whisper;
+          programs.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.whisperpace;
         };
 
       # Home-manager module for per-user service
@@ -203,7 +203,7 @@
         { lib, pkgs, ... }:
         {
           imports = [ ./nix/hm-module.nix ];
-          services.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.heman-whisper;
+          services.handy.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.whisperpace;
         };
 
       # Development shell for building from source
@@ -241,7 +241,7 @@
             XDG_DATA_DIRS = "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.hicolor-icon-theme}/share";
 
             shellHook = ''
-              echo "Heman Whisper development environment"
+              echo "WhisperPace development environment"
               bun install
               echo "Run 'bun run tauri dev' to start"
             '';

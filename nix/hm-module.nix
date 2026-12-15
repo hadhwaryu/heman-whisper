@@ -1,7 +1,7 @@
-# Home-manager module for Heman Whisper speech-to-text
+# Home-manager module for WhisperPace speech-to-text
 #
 # Provides a systemd user service for autostart.
-# Usage: imports = [ heman-whisper.homeManagerModules.default ];
+# Usage: imports = [ whisperpace.homeManagerModules.default ];
 #        services.handy.enable = true;
 {
   config,
@@ -14,19 +14,19 @@ let
 in
 {
   options.services.handy = {
-    enable = lib.mkEnableOption "Heman Whisper speech-to-text user service";
+    enable = lib.mkEnableOption "WhisperPace speech-to-text user service";
 
     package = lib.mkOption {
       type = lib.types.package;
-      defaultText = lib.literalExpression "heman-whisper.packages.\${system}.default";
-      description = "The Heman Whisper package to use.";
+      defaultText = lib.literalExpression "whisperpace.packages.\${system}.default";
+      description = "The WhisperPace package to use.";
     };
   };
 
   config = lib.mkIf cfg.enable {
     systemd.user.services.handy = {
       Unit = {
-        Description = "Heman Whisper speech-to-text";
+        Description = "WhisperPace speech-to-text";
         After = [ "graphical-session.target" ];
         PartOf = [ "graphical-session.target" ];
       };
