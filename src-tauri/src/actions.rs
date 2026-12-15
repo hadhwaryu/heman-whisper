@@ -133,6 +133,14 @@ impl Drop for FinishGuard {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn restore_queued_target(target: Option<FocusedField>) {
+    // Never redirect buffered speech to a field selected during the drain.
+    if let Ok(mut destination) = RECORDING_TARGET.lock() {
+        *destination = target.and_then(|field| field.verified_copy().ok());
+    }
+}
+
 // Shortcut Action Trait
 pub trait ShortcutAction: Send + Sync {
     fn start_at(
@@ -141,6 +149,7 @@ pub trait ShortcutAction: Send + Sync {
         binding_id: &str,
         shortcut: &str,
         _pressed: Option<Instant>,
+        _queued: bool,
     ) {
         self.start(app, binding_id, shortcut);
     }
@@ -1081,7 +1090,7 @@ fn verified_recording_target<T>(target: Option<T>) -> Result<T, String> {
 
 impl ShortcutAction for TranscribeAction {
     fn start(&self, app: &AppHandle, binding_id: &str, shortcut: &str) {
-        self.start_at(app, binding_id, shortcut, None);
+        self.start_at(app, binding_id, shortcut, None, false);
     }
 
     fn start_at(
@@ -1090,6 +1099,7 @@ impl ShortcutAction for TranscribeAction {
         binding_id: &str,
         _shortcut: &str,
         pressed: Option<Instant>,
+        queued: bool,
     ) {
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
@@ -1217,7 +1227,7 @@ impl ShortcutAction for TranscribeAction {
 
         let mut recording_error: Option<anyhow::Error> = None;
         let recording_start_time = Instant::now();
-        match rm.try_start_recording(&binding_id, vad_policy, noise_reduction, pressed) {
+        match rm.try_start_recording(&binding_id, vad_policy, noise_reduction, pressed, queued) {
             Ok(readiness) => {
                 debug!(
                     "Recording request accepted in {:?}; waiting for first microphone samples",
@@ -1348,6 +1358,7 @@ impl ShortcutAction for TranscribeAction {
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
         let upgraded = crate::transcription_coordinator::upgraded_to_smart(app);
         let cancel_generation = rm.cancel_generation();
+        let stopping = rm.begin_stop(&binding_id);
         // Only the final stop enters the transcription queue.
         let turn = SEGMENTS.lock().unwrap().enqueue();
 
@@ -1359,7 +1370,7 @@ impl ShortcutAction for TranscribeAction {
             );
 
             let stop_recording_time = Instant::now();
-            let stopped = rm.stop_recording(&binding_id, cancel_generation);
+            let stopped = stopping.and_then(|prior| rm.stop_recording(prior, cancel_generation));
             let _turn = turn.await;
             if let Some((samples, enhanced)) = stopped {
                 // Read now: by the time transcribing ends, another take may

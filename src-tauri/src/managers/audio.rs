@@ -346,8 +346,32 @@ const WHISPER_SAMPLE_RATE: usize = 16000;
 pub enum RecordingState {
     Idle,
     Provisional(Instant),
+    Queued(Instant),
     Recording { binding_id: String },
-    Stopping,
+    Stopping(mpsc::Sender<CaptureSink>),
+}
+
+impl RecordingState {
+    fn claims(&self, pressed: Option<Instant>) -> bool {
+        matches!(self,Self::Queued(at) if Some(*at)==pressed)
+    }
+    pub(crate) fn can_cancel(&self) -> bool {
+        matches!(
+            self,
+            Self::Queued(_) | Self::Recording { .. } | Self::Stopping(_)
+        )
+    }
+}
+
+#[test]
+fn queued_claim_cannot_reopen_after_cancel_or_timeout() {
+    let at = Instant::now();
+    let queued = RecordingState::Queued(at);
+    assert!(queued.can_cancel());
+    assert!(!RecordingState::Provisional(at).can_cancel());
+    assert!(queued.claims(Some(at)));
+    assert!(!queued.claims(Some(at + Duration::from_millis(1))));
+    assert!(!RecordingState::Idle.claims(Some(at)));
 }
 
 #[derive(Clone, Debug)]
@@ -649,6 +673,7 @@ pub struct AudioRecordingManager {
     /// the main/webview thread when a worker holds `state` across a slow
     /// CoreAudio open/close.
     recording_active: Arc<AtomicBool>,
+    cancel_active: Arc<AtomicBool>,
     /// Invalidates asynchronous first-sample UI/chime work when a recording is
     /// stopped or cancelled. This prevents a slow device from producing a late
     /// "ready" indication for a session the user already ended.
@@ -702,6 +727,7 @@ impl AudioRecordingManager {
             close_generation: Arc::new(AtomicU64::new(0)),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
+            cancel_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
             cached_device: Arc::new(Mutex::new(None)),
             last_input_silent: Arc::new(AtomicBool::new(false)),
@@ -1172,10 +1198,12 @@ impl AudioRecordingManager {
     /// its active-set membership decided here, once.
     fn set_state(&self, guard: &mut RecordingState, new_state: RecordingState) {
         *guard = new_state;
+        self.cancel_active
+            .store(guard.can_cancel(), Ordering::SeqCst);
         self.recording_active.store(
             matches!(
                 *guard,
-                RecordingState::Recording { .. } | RecordingState::Stopping
+                RecordingState::Recording { .. } | RecordingState::Stopping(_)
             ),
             Ordering::SeqCst,
         );
@@ -1192,7 +1220,7 @@ impl AudioRecordingManager {
     pub fn begin_provisional(&self, pressed_at: Instant) {
         let mut state = self.state.lock().unwrap();
         match *state {
-            RecordingState::Recording { .. } => {
+            RecordingState::Recording { .. } | RecordingState::Queued(_) => {
                 let recorder = self.recorder.lock().unwrap();
                 if let Some(delivery) = recorder.as_ref().and_then(|mic| mic.delivery.upgrade()) {
                     if let Ok(mut segments) = delivery.lock() {
@@ -1201,7 +1229,22 @@ impl AudioRecordingManager {
                 }
                 return;
             }
-            RecordingState::Stopping => return,
+            RecordingState::Stopping(ref prior) => {
+                // Transfer only the old sink. The same device keeps collecting
+                // provisional frames until the shortcut is confirmed or rejected.
+                let recorder = self.recorder.lock().unwrap();
+                let Some(live) = recorder.as_ref().and_then(|mic| mic.delivery.upgrade()) else {
+                    return;
+                };
+                let Some(old) = live.lock().unwrap().detach_for_start(pressed_at) else {
+                    return;
+                };
+                if prior.send(old).is_err() {
+                    return;
+                }
+                self.arm_provisional(&mut state, pressed_at);
+                return;
+            }
             RecordingState::Provisional(at) if at == pressed_at => return,
             RecordingState::Provisional(_) => {
                 self.drop_pending(&mut state);
@@ -1235,7 +1278,12 @@ impl AudioRecordingManager {
             return;
         }
         *self.is_recording.lock().unwrap() = true;
-        self.set_state(&mut state, RecordingState::Provisional(pressed_at));
+        self.arm_provisional(&mut state, pressed_at);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn arm_provisional(&self, state: &mut RecordingState, pressed_at: Instant) {
+        self.set_state(state, RecordingState::Provisional(pressed_at));
         // The key-up can disappear when secure input takes over.
         let manager = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -1258,6 +1306,47 @@ impl AudioRecordingManager {
         self.set_state(state, RecordingState::Idle);
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn confirm_queue(&self, at: Instant) -> bool {
+        let mut state = self.state.lock().unwrap();
+        if !matches!(*state, RecordingState::Provisional(start) if start == at) {
+            return false;
+        }
+        let confirmed = self
+            .recorder
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|mic| mic.delivery.upgrade())
+            .is_some_and(|live| live.lock().is_ok_and(|mut frames| frames.confirm_queue(at)));
+        if confirmed {
+            self.set_state(&mut state, RecordingState::Queued(at));
+            let manager = self.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                tauri::async_runtime::spawn_blocking(move || {
+                    manager.abandon_queue(at);
+                    if let Some(c) = manager
+                        .app_handle
+                        .try_state::<crate::TranscriptionCoordinator>()
+                    {
+                        c.queue_timeout(at);
+                    }
+                });
+            });
+        }
+        confirmed
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn abandon_queue(&self, at: Instant) {
+        let mut state = self.state.lock().unwrap();
+        if matches!(*state, RecordingState::Queued(start) if start == at) {
+            self.drop_pending(&mut state);
+            self.close_unconfirmed_stream();
+        }
+    }
+
     pub fn discard_provisional(&self, pressed_at: Instant) {
         let mut state = self.state.lock().unwrap();
         match *state {
@@ -1265,7 +1354,7 @@ impl AudioRecordingManager {
                 self.drop_pending(&mut state);
                 self.close_unconfirmed_stream();
             }
-            RecordingState::Recording { .. } => {
+            RecordingState::Recording { .. } | RecordingState::Queued(_) => {
                 let recorder = self.recorder.lock().unwrap();
                 if let Some(delivery) = recorder.as_ref().and_then(|mic| mic.delivery.upgrade()) {
                     if let Ok(mut segments) = delivery.lock() {
@@ -1300,9 +1389,17 @@ impl AudioRecordingManager {
         vad_policy: VadPolicy,
         noise_reduction: bool,
         pressed_at: Option<Instant>,
+        queued: bool,
     ) -> Result<RecordingReadiness, anyhow::Error> {
         let mut state = self.state.lock().unwrap();
-        if let RecordingState::Provisional(at) = *state {
+        // Claim the exact queued take under the same lock as cancellation.
+        // Never fall through to opening a new microphone after Escape or timeout.
+        if (queued || matches!(*state, RecordingState::Queued(_)))
+            && !(queued && state.claims(pressed_at))
+        {
+            anyhow::bail!("Queued take ended");
+        }
+        if let RecordingState::Provisional(at) | RecordingState::Queued(at) = *state {
             if Some(at) == pressed_at {
                 let mut recorder = self.recorder.lock().unwrap();
                 if let Some(delivery) = recorder
@@ -1339,6 +1436,10 @@ impl AudioRecordingManager {
                 }
             }
             self.drop_pending(&mut state);
+            if queued {
+                self.close_unconfirmed_stream();
+                anyhow::bail!("Queued microphone unavailable");
+            }
         }
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!("Already recording"));
@@ -1554,43 +1655,50 @@ impl AudioRecordingManager {
         self.cancel_generation.load(Ordering::Acquire) != generation
     }
 
-    pub fn stop_recording(
-        &self,
-        binding_id: &str,
-        cancel_generation: u64,
-    ) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
+    // Claim the stop before returning to the coordinator. A following
+    // key-down can arrive even before the async stop task is scheduled.
+    pub fn begin_stop(&self, binding_id: &str) -> Option<mpsc::Receiver<CaptureSink>> {
         self.invalidate_recording_readiness();
         let mut state = self.state.lock().unwrap();
+        if !matches!(&*state, RecordingState::Recording { binding_id: active } if active == binding_id)
+        {
+            return None;
+        }
+        let (sender, receiver) = mpsc::channel();
+        self.set_state(&mut state, RecordingState::Stopping(sender));
+        Some(receiver)
+    }
 
-        match *state {
-            RecordingState::Recording {
-                binding_id: ref active,
-            } if active == binding_id => {
-                self.set_state(&mut state, RecordingState::Stopping);
-                drop(state);
-
-                // Optionally keep recording for a bit longer to capture trailing audio.
-                // This is only the explicit user setting; streaming VAD must not add
-                // hidden post-release capture time.
-                let settings = get_settings(&self.app_handle);
-                let buffer_ms = settings.extra_recording_buffer_ms;
-                if buffer_ms > 0 {
-                    debug!(
-                        "Extra recording buffer: sleeping {}ms before stopping",
-                        buffer_ms
-                    );
-                    let started = Instant::now();
-                    let buffer = Duration::from_millis(buffer_ms);
-                    while started.elapsed() < buffer {
-                        if self.was_cancelled_since(cancel_generation) {
-                            debug!("Recording stop cancelled during extra buffer");
-                            break;
-                        }
-                        let remaining = buffer.saturating_sub(started.elapsed());
-                        std::thread::sleep(remaining.min(Duration::from_millis(25)));
-                    }
+    pub fn stop_recording(
+        &self,
+        prior: mpsc::Receiver<CaptureSink>,
+        cancel_generation: u64,
+    ) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
+        let buffer =
+            Duration::from_millis(get_settings(&self.app_handle).extra_recording_buffer_ms);
+        let started = Instant::now();
+        let mut detached = None;
+        while started.elapsed() < buffer && !self.was_cancelled_since(cancel_generation) {
+            let remaining = buffer.saturating_sub(started.elapsed());
+            match prior.recv_timeout(remaining.min(Duration::from_millis(25))) {
+                Ok(sink) => {
+                    detached = Some(sink);
+                    break;
                 }
-
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        // Serialize timeout with the sender. A detached stop must never
+        // collect or close the stream now owned by a later recording.
+        let sink = {
+            let mut state = self.state.lock().unwrap();
+            if let Some(sink) = detached.or_else(|| prior.try_recv().ok()) {
+                Some(sink)
+            } else {
+                if !matches!(*state, RecordingState::Stopping(_)) {
+                    return None;
+                }
                 let sink = match self.recorder.lock().unwrap().as_ref() {
                     Some(microphone) => self.collect_recording(microphone),
                     None => {
@@ -1601,18 +1709,9 @@ impl AudioRecordingManager {
                 };
 
                 *self.is_recording.lock().unwrap() = false;
-                let (samples, enhanced) = if let Some(sink) = sink {
-                    let captured = sink
-                        .finish_unless_cancelled(|| self.was_cancelled_since(cancel_generation));
-                    self.return_vad(captured.vad);
-                    self.last_input_silent
-                        .store(captured.input_silent, Ordering::Release);
-                    (captured.samples, captured.enhanced)
-                } else {
-                    Default::default()
-                };
+                // Do not admit a queued start between publishing Idle and closing its stream.
 
-                self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
+                self.set_state(&mut state, RecordingState::Idle);
 
                 // In on-demand mode, close the mic (lazily if the setting is enabled)
                 if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
@@ -1623,15 +1722,26 @@ impl AudioRecordingManager {
                     }
                 }
 
-                if self.was_cancelled_since(cancel_generation) {
-                    debug!("Recording stop cancelled; discarding captured samples");
-                    return None;
-                }
-
-                Some(Self::pad_short_take(samples, enhanced))
+                sink
             }
-            _ => None,
+        };
+        let (samples, enhanced) = if let Some(sink) = sink {
+            let captured =
+                sink.finish_unless_cancelled(|| self.was_cancelled_since(cancel_generation));
+            self.return_vad(captured.vad);
+            self.last_input_silent
+                .store(captured.input_silent, Ordering::Release);
+            (captured.samples, captured.enhanced)
+        } else {
+            Default::default()
+        };
+
+        if self.was_cancelled_since(cancel_generation) {
+            debug!("Recording stop cancelled; discarding captured samples");
+            return None;
         }
+
+        Some(Self::pad_short_take(samples, enhanced))
     }
 
     fn pad_short_take(
@@ -1647,6 +1757,9 @@ impl AudioRecordingManager {
         (samples, enhanced)
     }
 
+    pub fn can_cancel(&self) -> bool {
+        self.cancel_active.load(Ordering::SeqCst)
+    }
     pub fn is_recording(&self) -> bool {
         // Lock-free: mirrors the `state` {Recording, Stopping} membership via
         // an atomic maintained by `set_state()`. Polled from the webview/main
@@ -1684,11 +1797,11 @@ impl AudioRecordingManager {
                     }
                 }
             }
-            RecordingState::Provisional(_) => {
+            RecordingState::Provisional(_) | RecordingState::Queued(_) => {
                 self.drop_pending(&mut state);
                 self.close_unconfirmed_stream();
             }
-            RecordingState::Stopping => {
+            RecordingState::Stopping(_) => {
                 debug!("Cancellation requested while recording is stopping");
             }
             RecordingState::Idle => {}
