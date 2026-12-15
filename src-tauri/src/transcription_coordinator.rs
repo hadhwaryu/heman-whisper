@@ -182,6 +182,13 @@ struct InputEvent {
     received_at: Instant,
 }
 
+#[cfg(target_os = "macos")]
+fn is_mode_modifier(shortcut: &str) -> bool {
+    shortcut.parse::<handy_keys::Hotkey>().is_ok_and(|key| {
+        key.key.is_none() && !key.modifiers.intersects(handy_keys::Modifiers::SHIFT)
+    })
+}
+
 impl InputEvent {
     /// The hold duration at or above which a release stops recording.
     fn effective_hold_threshold(&self) -> Duration {
@@ -225,6 +232,8 @@ enum Command {
     Cancel {
         recording_was_active: bool,
     },
+    #[cfg(target_os = "macos")]
+    QueueTimeout(Instant),
     ProcessingFinished,
 }
 
@@ -271,6 +280,7 @@ fn classify_ptt_event(
 /// * hold-or-toggle — a release after a long hold stops; a release after a
 ///   short tap locks the session, and the next press stops
 struct CoordinatorState {
+    promoting_queue: bool,
     stage: Stage,
     hold: Option<Hold>,
     last_press: Option<Instant>,
@@ -281,6 +291,7 @@ struct CoordinatorState {
 impl CoordinatorState {
     fn new() -> Self {
         Self {
+            promoting_queue: false,
             stage: Stage::Idle,
             hold: None,
             last_press: None,
@@ -306,29 +317,51 @@ impl CoordinatorState {
         matches!(self.stage, Stage::Recording(_)) && self.hold.as_ref().is_some_and(|h| h.locked)
     }
 
+    // Re-pressing during grace changes chord ownership, but the queued
+    // buffer is still identified by the first physical press.
+    fn capture_start(&self) -> Option<Instant> {
+        self.hold.as_ref().map(|hold| {
+            if self.promoting_queue {
+                hold.pressed_at
+            } else {
+                hold.owner
+            }
+        })
+    }
+
     fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
         // A confirmed physical modifier tap can change cleanup on a locked take. External
         // controls and Shift aliases retain their original stop semantics.
         #[cfg(target_os = "macos")]
-        if input.is_pressed
-            && !input.external
-            && input
-                .hotkey_string
-                .parse::<handy_keys::Hotkey>()
-                .is_ok_and(|k| {
-                    k.key.is_none() && !k.modifiers.intersects(handy_keys::Modifiers::SHIFT)
-                })
-        {
+        if input.is_pressed && !input.external && is_mode_modifier(&input.hotkey_string) {
             // A different modifier confirms the first key really came up.
             // Resolve only a short tap here. Physical holds keep their release.
-            if let (Some(release), Some(hold)) = (&self.pending_release, &self.hold) {
+            let first = self
+                .hold
+                .as_ref()
+                .map(|h| h.pressed_at)
+                .or_else(|| self.pending_press.as_ref().map(|p| p.pressed_at));
+            if let (Some(release), Some(first)) = (&self.pending_release, first) {
                 if release.binding_id != input.binding_id
-                    && release
-                        .released_at
-                        .saturating_duration_since(hold.pressed_at)
-                        < release.hold_threshold
+                    && release.released_at.saturating_duration_since(first) < release.hold_threshold
                 {
                     self.on_grace_expired();
+                }
+            }
+            if let Some(pending) = &mut self.pending_press {
+                if pending.locked
+                    && is_mode_modifier(&pending.hotkey_string)
+                    && matches!(
+                        (pending.binding_id.as_str(), input.binding_id.as_str()),
+                        ("transcribe", "transcribe_with_post_process")
+                            | ("transcribe_with_post_process", "transcribe")
+                    )
+                {
+                    // One draft uses the final mode but owns the original audio.
+                    pending.binding_id = input.binding_id;
+                    pending.hotkey_string = input.hotkey_string;
+                    self.last_press = Some(now);
+                    return None;
                 }
             }
             if self.is_recording_locked() {
@@ -731,6 +764,17 @@ pub fn is_transcribe_binding(id: &str) -> bool {
     )
 }
 
+#[cfg(target_os = "macos")]
+fn guard_queue_focus<T>(
+    arm: impl FnOnce(),
+    capture: impl FnOnce() -> T,
+    still_active: impl FnOnce() -> bool,
+) -> Option<T> {
+    arm();
+    let target = capture();
+    still_active().then_some(target)
+}
+
 impl TranscriptionCoordinator {
     pub fn new(app: AppHandle) -> Self {
         let (tx, rx) = mpsc::channel();
@@ -738,8 +782,20 @@ impl TranscriptionCoordinator {
         thread::spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let mut state = CoordinatorState::new();
+                #[cfg(target_os = "macos")]
+                let mut queued = None;
+                #[cfg(target_os = "macos")]
+                let recorder = app.state::<Arc<AudioRecordingManager>>();
 
                 loop {
+                    #[cfg(target_os = "macos")]
+                    if state.pending_press.is_none() {
+                        if let Some((at, _)) = queued.take() {
+                            recorder.abandon_queue(at);
+                            crate::shortcut::unregister_cancel_shortcut(&app);
+                            crate::tray::set_tray_state(&app, crate::tray::TrayIconState::Idle);
+                        }
+                    }
                     let cmd = if let Some(deadline) = state.grace_deadline() {
                         match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                             Ok(cmd) => cmd,
@@ -771,9 +827,7 @@ impl TranscriptionCoordinator {
                                 rm.discard_provisional(at);
                             }
                             if let Some(at) = after {
-                                if !matches!(state.stage, Stage::Processing)
-                                    && !crate::secure_input::is_enabled_now()
-                                {
+                                if !crate::secure_input::is_enabled_now() {
                                     rm.begin_provisional(at);
                                 }
                             }
@@ -795,8 +849,54 @@ impl TranscriptionCoordinator {
                             // effect (first-activation mic init) cannot turn a
                             // tap into a hold (#2089).
                             let now = input.received_at;
+                            #[cfg(target_os = "macos")]
+                            let candidate = matches!(state.stage, Stage::Processing)
+                                && state.pending_press.is_none()
+                                && input.is_pressed
+                                && !input.external
+                                && is_mode_modifier(&input.hotkey_string);
                             if let Some(effect) = state.on_input(input, now) {
+                                // Consume the stop key's own mark before the
+                                // worker inspects marks for the following take.
+                                #[cfg(target_os = "macos")]
+                                if matches!(&effect, Effect::Stop { .. }) {
+                                    recorder.discard_provisional(now);
+                                }
                                 run_effect(&app, &mut state, effect);
+                            }
+                            #[cfg(target_os = "macos")]
+                            if candidate && state.pending_press.is_some() {
+                                if !crate::secure_input::is_enabled_now() {
+                                    recorder.begin_provisional(now);
+                                }
+                                if !crate::secure_input::is_enabled_now()
+                                    && recorder.confirm_queue(now)
+                                {
+                                    // AX can block. Arm Escape first and discard the
+                                    // result if cancellation or timeout won the race.
+                                    let target = guard_queue_focus(
+                                        || crate::shortcut::register_cancel_shortcut(&app),
+                                        || {
+                                            crate::paste_tx::focused_field::FocusedField::capture(
+                                                recorder.paste_guard(),
+                                            )
+                                        },
+                                        || recorder.queue_active(now),
+                                    );
+                                    if let Some(target) = target {
+                                        queued = Some((now, target));
+                                        crate::tray::set_tray_state(
+                                            &app,
+                                            crate::tray::TrayIconState::Recording,
+                                        );
+                                    } else {
+                                        state.pending_press = None;
+                                        crate::shortcut::unregister_cancel_shortcut(&app);
+                                    }
+                                } else {
+                                    state.pending_press = None;
+                                    recorder.discard_provisional(now);
+                                }
                             }
                         }
                         Command::Cancel {
@@ -810,9 +910,35 @@ impl TranscriptionCoordinator {
                                 emit_recording_phase(&app, RecordingPhase::Cancelled);
                             }
                         }
+                        #[cfg(target_os = "macos")]
+                        Command::QueueTimeout(at) => {
+                            if queued.as_ref().is_some_and(|(start, _)| *start == at) {
+                                state.pending_press = None;
+                                state.pending_release = None;
+                                warn!("Timed out waiting for prior dictation");
+                            }
+                        }
                         Command::ProcessingFinished => {
                             if let Some(effect) = state.on_processing_finished() {
+                                #[cfg(target_os = "macos")]
+                                {
+                                    state.promoting_queue = queued.is_some();
+                                }
                                 run_effect(&app, &mut state, effect);
+                                state.promoting_queue = false;
+                                #[cfg(target_os = "macos")]
+                                if let Some((at, target)) = queued.take() {
+                                    recorder.abandon_queue(at);
+                                    if matches!(state.stage, Stage::Recording(_)) {
+                                        crate::actions::restore_queued_target(target);
+                                    } else {
+                                        crate::shortcut::unregister_cancel_shortcut(&app);
+                                        crate::tray::set_tray_state(
+                                            &app,
+                                            crate::tray::TrayIconState::Idle,
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
@@ -831,6 +957,11 @@ impl TranscriptionCoordinator {
             tx,
             upgraded: AtomicBool::new(false),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn queue_timeout(&self, at: Instant) {
+        let _ = self.tx.send(Command::QueueTimeout(at));
     }
 
     #[cfg(target_os = "macos")]
@@ -954,7 +1085,8 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
                 app,
                 &binding_id,
                 &hotkey_string,
-                state.hold.as_ref().map(|h| h.owner),
+                state.capture_start(),
+                state.promoting_queue,
             );
             state.on_start_result(&binding_id, started);
             if started {
@@ -977,7 +1109,13 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
 
 /// Execute a start effect; returns whether recording actually began, so the
 /// state machine can roll back its optimistic transition on failure.
-fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str, pressed: Option<Instant>) -> bool {
+fn start(
+    app: &AppHandle,
+    binding_id: &str,
+    hotkey_string: &str,
+    pressed: Option<Instant>,
+    queued: bool,
+) -> bool {
     // A remembered start can execute long after the original key events.
     #[cfg(target_os = "macos")]
     if crate::secure_input::is_enabled_now()
@@ -992,7 +1130,7 @@ fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str, pressed: Option
         warn!("No action in ACTION_MAP for '{binding_id}'");
         return false;
     };
-    action.start_at(app, binding_id, hotkey_string, pressed);
+    action.start_at(app, binding_id, hotkey_string, pressed, queued);
     let recording = app
         .try_state::<Arc<AudioRecordingManager>>()
         .is_some_and(|a| a.is_recording());
@@ -1526,6 +1664,70 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "macos")]
+    fn escape_during_focus_capture_does_not_restore_queued_audio() {
+        let armed = std::cell::Cell::new(false);
+        let active = std::cell::Cell::new(true);
+        let result = guard_queue_focus(
+            || armed.set(true),
+            || {
+                assert!(armed.get());
+                active.set(false);
+                1
+            },
+            || active.get(),
+        );
+        assert!(result.is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn queued_escape_cancels_before_previous_paste_finishes() {
+        use crate::managers::audio::RecordingState;
+        let mut state = CoordinatorState::new();
+        let t = Instant::now();
+        drive_into_processing(&mut state, t);
+        let first = t + ms(500);
+        state.on_input(toggle_input(true), first);
+        assert!(state.pending_press.is_some());
+        assert!(!RecordingState::Provisional(first).can_cancel());
+        let queued = RecordingState::Queued(first);
+        assert!(queued.can_cancel());
+        if queued.can_cancel() {
+            state.on_cancel(false);
+        }
+        assert!(state.pending_press.is_none());
+        assert!(state.on_processing_finished().is_none());
+        assert_eq!(state.stage, Stage::Idle);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn busy_single_draft_keeps_first_timestamp_and_final_mode() {
+        let mut state = CoordinatorState::new();
+        let t = Instant::now();
+        drive_into_processing(&mut state, t);
+        for (i, (id, key)) in [
+            (BINDING, "ctrl"),
+            (OTHER_BINDING, "option"),
+            (BINDING, "ctrl"),
+            (OTHER_BINDING, "option"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut edge = toggle_input_for(id, false);
+            edge.hotkey_string = key.into();
+            state.on_input(edge, t + ms(500 + i as u64 * 100));
+            assert_eq!(state.pending_press.as_ref().unwrap().binding_id, id);
+        }
+        assert!(
+            matches!(state.on_processing_finished(),Some(Effect::Start{binding_id,..}) if binding_id==OTHER_BINDING)
+        );
+        assert_eq!(state.hold.unwrap().owner, t + ms(500));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn confirmed_tap_switches_during_short_release_grace() {
         let mut state = CoordinatorState::new();
         let at = Instant::now();
@@ -1624,6 +1826,9 @@ mod tests {
                 state.on_input(ptt_input(true), again);
                 if busy && drain {
                     state.on_processing_finished();
+                    state.promoting_queue = true;
+                    assert!(crate::managers::audio::RecordingState::Queued(at)
+                        .claims(state.capture_start()));
                 }
                 assert!(!state.cancel_chord(at), "old press cannot own the new hold");
                 if busy && !drain {

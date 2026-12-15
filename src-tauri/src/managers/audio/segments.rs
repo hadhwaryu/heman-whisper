@@ -44,6 +44,7 @@ impl Pending {
 }
 
 pub(super) struct Segments<T> {
+    queued: bool,
     current: Option<T>,
     received: bool,
     pending: VecDeque<Pending>,
@@ -54,6 +55,7 @@ pub(super) struct Segments<T> {
 impl<T: FrameTarget> Segments<T> {
     pub fn active(current: T) -> Self {
         Self {
+            queued: false,
             current: Some(current),
             received: false,
             pending: VecDeque::new(),
@@ -64,6 +66,7 @@ impl<T: FrameTarget> Segments<T> {
 
     pub fn pending(at: Instant) -> Self {
         Self {
+            queued: false,
             current: None,
             received: false,
             pending: VecDeque::from([Pending::new(at)]),
@@ -106,8 +109,40 @@ impl<T: FrameTarget> Segments<T> {
         }
     }
 
+    // The listener may have published several edges before the coordinator
+    // processes the new press. Leave this edge and every later frame pending.
+    #[cfg(target_os = "macos")]
+    pub fn detach_for_start(&mut self, at: Instant) -> Option<T> {
+        self.receive_marks();
+        self.mark(at);
+        while self.pending.front().is_some_and(|p| p.at < at) {
+            self.flush();
+        }
+        if !self.matches(at) {
+            return None;
+        }
+        self.received = self
+            .pending
+            .iter()
+            .any(|p| p.frames.iter().any(|(_, valid)| *valid > 0));
+        self.current.take()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn stop_at_boundary(&mut self) -> Option<(Instant, T)> {
+        self.receive_marks();
+        let at = self.pending.front()?.at;
+        self.detach_for_start(at).map(|prior| (at, prior))
+    }
+
     pub fn has_received_audio(&self) -> bool {
         self.received
+    }
+
+    // Only a confirmed dictation can wait longer than the chord window.
+    pub fn confirm_queue(&mut self, at: Instant) -> bool {
+        self.queued = self.current.is_none() && self.matches(at);
+        self.queued
     }
 
     pub fn push(&mut self, frame: &[f32], valid: usize) {
@@ -115,7 +150,8 @@ impl<T: FrameTarget> Segments<T> {
         self.receive_marks();
         let buffered: usize = self.pending.iter().map(|p| p.samples).sum();
         if let Some(pending) = self.pending.back_mut() {
-            if buffered + frame.len() <= LIMIT {
+            // Leave one second for scheduling after the 60-second timeout.
+            if buffered + frame.len() <= (if self.queued { 61 * 16000 } else { LIMIT }) {
                 pending.frames.push((frame.to_vec(), valid));
                 pending.samples += frame.len();
                 return;
@@ -144,12 +180,20 @@ impl<T: FrameTarget> Segments<T> {
         if let Some(prior) = self.current.as_mut() {
             next.inherit_readiness(prior);
         }
+        let queued = std::mem::take(&mut self.queued);
         let previous = self.current.replace(next);
-        self.flush();
+        if queued {
+            self.flush_all();
+        } else {
+            self.flush();
+        }
         Ok(previous)
     }
 
     pub fn discard(&mut self, at: Instant) {
+        if self.queued {
+            return;
+        }
         self.receive_marks();
         if self.matches(at) {
             self.flush();
@@ -170,6 +214,13 @@ impl<T: FrameTarget> Segments<T> {
         }
     }
 
+    // Once the stop timeout has claimed the old recording, later marks
+    // received during recorder shutdown must never enter its destination.
+    #[cfg(target_os = "macos")]
+    pub fn finish_stopped(self) -> Option<T> {
+        self.current
+    }
+
     pub fn finish(mut self) -> Option<T> {
         self.flush_all();
         self.current
@@ -184,6 +235,54 @@ mod tests {
         fn receive(&mut self, frame: &[f32], valid: usize) {
             self.extend_from_slice(&frame[..valid]);
         }
+    }
+
+    #[test]
+    fn stop_timeout_respects_listener_before_coordinator() {
+        let stop = Instant::now();
+        let next = stop + std::time::Duration::from_millis(100);
+        let marks = Boundaries::default();
+        let mut frames = Segments::active(vec![1.]).listen(marks.clone(), stop);
+        marks.note(next);
+        frames.push(&[2.], 1);
+        let (at, previous) = frames.stop_at_boundary().unwrap();
+        assert_eq!(previous, [1.]);
+        assert_eq!(at, next);
+        frames.push(&[3.], 1);
+        assert!(frames.confirm_queue(next));
+        frames.replace(next, Vec::new()).unwrap();
+        assert_eq!(frames.finish().unwrap(), [2., 3.]);
+    }
+
+    #[test]
+    fn trailing_buffer_handoff_keeps_late_control_and_option_separate() {
+        let stop = Instant::now();
+        let control = stop + std::time::Duration::from_millis(120);
+        let option = control + std::time::Duration::from_millis(80);
+        let marks = Boundaries::default();
+        let mut frames = Segments::active(vec![1.]).listen(marks.clone(), stop);
+        frames.push(&[2.], 1);
+        marks.note(control);
+        frames.push(&[3.], 1);
+        marks.note(option);
+        frames.push(&[4.], 1);
+        let previous = frames.detach_for_start(control).unwrap();
+        assert_eq!(previous, [1., 2.]);
+        assert!(frames.confirm_queue(control));
+        assert!(frames.replace(control, Vec::new()).unwrap().is_none());
+
+        assert_eq!(frames.finish().unwrap(), [3., 4.]);
+    }
+
+    #[test]
+    fn trailing_buffer_rejected_chord_cannot_reach_prior_recording() {
+        let at = Instant::now();
+        let mut frames = Segments::active(vec![1.]);
+        frames.mark(at);
+        frames.push(&[2.], 1);
+        assert_eq!(frames.detach_for_start(at).unwrap(), [1.]);
+        assert!(frames.has_received_audio());
+        assert!(frames.finish().is_none());
     }
 
     #[test]
