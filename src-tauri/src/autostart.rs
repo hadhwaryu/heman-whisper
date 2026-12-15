@@ -20,15 +20,20 @@ use tauri_plugin_autostart::ManagerExt;
 /// enable()/disable() results.
 pub fn apply_autostart(app: &AppHandle, enabled: bool) {
     #[cfg(target_os = "macos")]
-    {
+    let enabled = {
         let modern = macos::login_item_api_available();
         // Reconcile the old name even when the user is turning startup off.
-        macos::prepare_login_items(app, modern);
+        let action = macos::prepare_login_items(app, modern, enabled);
         if modern {
             macos::set_login_item(enabled);
             return;
         }
-    }
+        let Some(preference) = action else {
+            log::warn!("Skipping startup change for an unrecognized login item");
+            return;
+        };
+        preference
+    };
 
     let manager = app.autolaunch();
     let result = if enabled {
@@ -91,10 +96,14 @@ mod macos {
         }
     }
 
-    pub fn prepare_login_items(app: &AppHandle, modern: bool) {
-        if let Ok(home) = app.path().home_dir() {
-            prepare_launch_agents(&home, &app.package_info().name, modern);
+    pub fn prepare_login_items(app: &AppHandle, modern: bool, enabled: bool) -> Option<bool> {
+        let home = app.path().home_dir().ok()?;
+        let name = &app.package_info().name;
+        prepare_launch_agents(&home, name, modern);
+        if modern {
+            return None;
         }
+        legacy_plugin_action(&home, name, enabled)
     }
 
     fn prepare_launch_agents(home: &Path, name: &str, modern: bool) {
@@ -105,46 +114,83 @@ mod macos {
         }
     }
 
+    // The plugin creates or truncates on enable and unlinks on disable.
+    // Only pass it an absent path or a recognized entry, never a symlink.
+    fn legacy_plugin_action(home: &Path, name: &str, enabled: bool) -> Option<bool> {
+        let path = plugin_launch_agent_path(home, name);
+        match inspect_agent(&path, name, "whisperpace") {
+            Agent::Missing | Agent::Owned => Some(enabled),
+            Agent::Unknown => None,
+        }
+    }
+
     fn retire_plugin_agent(home: &Path, label: &str, binary: &str) {
+        let path = plugin_launch_agent_path(home, label);
+        if matches!(inspect_agent(&path, label, binary), Agent::Owned) {
+            remove_launch_agent_file(&path);
+        }
+    }
+
+    enum Agent {
+        Missing,
+        Owned,
+        Unknown,
+    }
+
+    fn inspect_agent(path: &Path, label: &str, binary: &str) -> Agent {
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
         use std::process::Command;
 
-        let path = plugin_launch_agent_path(home, label);
         let open = || {
             std::fs::OpenOptions::new()
                 .read(true)
                 .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
-                .open(&path)
+                .open(path)
         };
-        let Ok(file) = open() else { return };
-        let Ok(meta) = file.metadata() else { return };
+        let file = match open() {
+            Ok(file) => file,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && path
+                        .symlink_metadata()
+                        .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                return Agent::Missing
+            }
+            Err(_) => return Agent::Unknown,
+        };
+        let Ok(meta) = file.metadata() else {
+            return Agent::Unknown;
+        };
         // SAFETY: geteuid has no preconditions.
         if !meta.is_file()
             || meta.len() > 16384
             || meta.nlink() != 1
             || meta.uid() != unsafe { libc::geteuid() }
         {
-            return;
+            return Agent::Unknown;
         }
 
         // Parse the opened file, never execute the command stored in it. The
         // auto-launch plugin writes exactly these three keys with no extra args.
-        let Ok(input) = file.try_clone() else { return };
+        let Ok(input) = file.try_clone() else {
+            return Agent::Unknown;
+        };
         let Ok(output) = Command::new("/usr/bin/plutil")
             .args(["-convert", "json", "-o", "-", "--", "-"])
             .stdin(input)
             .output()
         else {
-            return;
+            return Agent::Unknown;
         };
         if !output.status.success() {
-            return;
+            return Agent::Unknown;
         }
         let Ok(agent) = serde_json::from_slice::<serde_json::Value>(&output.stdout) else {
-            return;
+            return Agent::Unknown;
         };
         let Some(program) = agent["ProgramArguments"][0].as_str() else {
-            return;
+            return Agent::Unknown;
         };
         let executable = Path::new(program);
         let bundle = format!("{label}.app/Contents/MacOS/{binary}");
@@ -157,16 +203,18 @@ mod macos {
             || agent
                 != serde_json::json!({"Label":label, "ProgramArguments":[program], "RunAtLoad":true})
         {
-            return;
+            return Agent::Unknown;
         }
         // Skip a file replaced while the plist was being inspected.
         let Ok(now) = open().and_then(|f| f.metadata()) else {
-            return;
+            return Agent::Unknown;
         };
         if (now.dev(), now.ino(), now.ctime(), now.ctime_nsec())
             == (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec())
         {
-            remove_launch_agent_file(&path);
+            Agent::Owned
+        } else {
+            Agent::Unknown
         }
     }
 
@@ -293,6 +341,38 @@ mod macos {
             std::os::unix::fs::symlink(&target, &previous).unwrap();
             prepare_launch_agents(&home, "WhisperPace", false);
             assert!(previous.is_symlink() && target.exists());
+        }
+
+        #[test]
+        fn legacy_plugin_only_manages_its_own_current_entry() {
+            use std::os::unix::fs::symlink;
+            for enabled in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let home = dir.path().canonicalize().unwrap();
+                let current = plugin_launch_agent_path(&home, "WhisperPace");
+                std::fs::create_dir_all(current.parent().unwrap()).unwrap();
+                let decision = || legacy_plugin_action(&home, "WhisperPace", enabled);
+                assert_eq!(decision(), Some(enabled));
+                std::fs::write(
+                    &current,
+                    agent(
+                        "WhisperPace",
+                        "/Applications/WhisperPace.app/Contents/MacOS/whisperpace",
+                    ),
+                )
+                .unwrap();
+                assert_eq!(decision(), Some(enabled));
+                std::fs::write(&current, "unrelated").unwrap();
+                assert_eq!(decision(), None);
+                assert_eq!(std::fs::read_to_string(&current).unwrap(), "unrelated");
+                let target = home.join("target");
+                std::fs::rename(&current, &target).unwrap();
+                symlink(&target, &current).unwrap();
+                assert_eq!(decision(), None);
+                std::fs::remove_file(&target).unwrap();
+                assert_eq!(decision(), None);
+                assert!(current.is_symlink());
+            }
         }
 
         #[test]
