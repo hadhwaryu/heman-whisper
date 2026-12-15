@@ -41,6 +41,8 @@ use std::time::{Duration, Instant};
 pub(crate) mod focused_field;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
+#[cfg(target_os = "macos")]
+mod recovery;
 #[cfg(target_os = "windows")]
 mod windows;
 
