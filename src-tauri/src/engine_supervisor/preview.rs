@@ -30,6 +30,11 @@ impl Drop for Lease {
     }
 }
 
+// The preview waits for one 160 ms chunk plus 80 ms of right context.
+// Keep the primary decoder on its model defaults.
+pub(super) const RIGHT_MS: i32 = 80;
+const CHUNK_MS: i32 = 160;
+
 impl Preview {
     pub(super) fn start(path: std::path::PathBuf, run: RunOptions, right_ms: i32) -> Option<Self> {
         if BUSY.swap(true, Ordering::AcqRel) {
@@ -56,7 +61,7 @@ impl Preview {
                     family: Some(StreamExtension::ParakeetBuffered(
                         ParakeetBufferedStreamOptions {
                             left_ms: Some(5600),
-                            chunk_ms: Some(160),
+                            chunk_ms: Some(CHUNK_MS),
                             right_ms: Some(right_ms),
                         },
                     )),
@@ -115,6 +120,35 @@ impl Preview {
 }
 
 #[test]
+fn live_window_keeps_compute_cadence() {
+    assert_eq!(CHUNK_MS, 160);
+    assert_eq!(CHUNK_MS + RIGHT_MS, 240);
+}
+
+#[test]
+fn disconnected_preview_returns_primary_text() {
+    let (frames, _rx) = sync_channel(1);
+    let (_, updates) = sync_channel(1);
+    let mut slot = Some(Preview {
+        frames,
+        updates,
+        showing: true,
+        cancelled: Arc::default(),
+    });
+    let primary = StreamText {
+        full: "order number 47".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        Preview::feed(&mut slot, &[0.0], Some(primary))
+            .unwrap()
+            .full,
+        "order number 47"
+    );
+    assert!(slot.is_none());
+}
+
+#[test]
 fn full_queue_restores_primary() {
     let (frames, _rx) = sync_channel(0);
     let (_, updates) = sync_channel(1);
@@ -145,7 +179,8 @@ fn preview_replay() {
         .map(|x| x.unwrap() as f32 / 32768.)
         .collect::<Vec<_>>();
     let mut reference = None;
-    let windows = std::env::var("PREVIEW_WINDOWS").unwrap_or_else(|_| "0,160,320,320,160,0".into());
+    let windows = std::env::var("PREVIEW_WINDOWS")
+        .unwrap_or_else(|_| format!("0,160,{RIGHT_MS},{RIGHT_MS},160,0"));
     let markers = std::env::var("PREVIEW_MARKERS")
         .unwrap_or_default()
         .split_whitespace()

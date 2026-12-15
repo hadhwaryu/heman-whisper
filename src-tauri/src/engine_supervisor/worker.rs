@@ -172,7 +172,7 @@ pub fn run() -> i32 {
                         let preview = preview_path
                             .as_ref()
                             .filter(|_| fast_preview)
-                            .and_then(|path| Preview::start(path.clone(), run, 160));
+                            .and_then(|path| Preview::start(path.clone(), run, preview::RIGHT_MS));
                         if let Err(e) =
                             serve_stream(stream, preview, &requests, &mut output, on_gpu)
                         {
