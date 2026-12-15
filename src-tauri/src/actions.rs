@@ -225,6 +225,7 @@ pub(crate) fn handoff(
     if rm.was_cancelled_since(generation) {
         return false;
     }
+    let editor = live_edit::take();
     // The live decoder belongs to the whole take. After a split, only
     // the two independent audio buffers have the correct boundaries.
     app.state::<Arc<TranscriptionManager>>().cancel_stream();
@@ -241,11 +242,12 @@ pub(crate) fn handoff(
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _turn = turn.await;
-        switched_segment::process(app, generation, mode, audio, target).await;
+        switched_segment::process(app, generation, mode, audio, target, editor).await;
     });
     true
 }
 
+pub(crate) mod live_edit;
 #[cfg(target_os = "macos")]
 mod switched_segment;
 
@@ -1211,6 +1213,11 @@ impl ShortcutAction for TranscribeAction {
         // pill instead of an oversized transparent live window.
         let overlay_started = Instant::now();
         let with_ai = cleanup_text::for_binding(&binding_id, false) == Cleanup::Smart;
+        live_edit::open(
+            cfg!(target_os = "macos")
+                && settings.overlay_style == OverlayStyle::Live
+                && model_supports_streaming,
+        );
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => {
                 utils::show_streaming_overlay(app, with_ai)
@@ -1346,6 +1353,7 @@ impl ShortcutAction for TranscribeAction {
         shortcut::unregister_cancel_shortcut(app);
 
         let stop_time = Instant::now();
+        let editor = live_edit::take();
         #[cfg(target_os = "macos")]
         let target = RECORDING_TARGET
             .lock()
@@ -1465,7 +1473,9 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_live_output(
+                                live_edit::output(
+                                    &ah,
+                                    editor,
                                     &settings,
                                     &transcription,
                                     mode,
@@ -1489,6 +1499,28 @@ impl ShortcutAction for TranscribeAction {
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
                             }
+
+                            let Ok(processed) = processed else {
+                                notices::raise(
+                                    &ah,
+                                    Notice::new(
+                                        NoticeCode::TranscriptionFailed,
+                                        NoticeSource::Dictation,
+                                    )
+                                    .with_detail(
+                                        "Could not confirm your edits. Nothing was pasted."
+                                            .to_string(),
+                                    ),
+                                );
+                                set_tray_state(&ah, TrayIconState::Idle);
+                                emit_transcription_complete(
+                                    &ah,
+                                    TranscriptionOutcome::Failed,
+                                    sample_count,
+                                    stop_time,
+                                );
+                                return;
+                            };
 
                             // Save to history if WAV was saved
                             if let Some(wav) =

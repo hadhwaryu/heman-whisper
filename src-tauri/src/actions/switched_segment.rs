@@ -22,6 +22,7 @@ pub(super) async fn process(
     mode: Cleanup,
     audio: (Vec<f32>, Option<Vec<f32>>),
     target: Option<FocusedField>,
+    editor: Option<u64>,
 ) {
     let rm = app.state::<Arc<AudioRecordingManager>>();
     let cancelled = || rm.was_cancelled_since(generation);
@@ -59,7 +60,9 @@ pub(super) async fn process(
         return;
     };
     let Some(output) = complete_unless_cancelled(
-        process_live_output(
+        live_edit::output(
+            &app,
+            editor,
             &settings,
             &text,
             mode,
@@ -74,6 +77,10 @@ pub(super) async fn process(
     if cancelled() {
         return;
     }
+    let Ok(output) = output else {
+        report(NoticeCode::TranscriptionFailed);
+        return;
+    };
     if let Some(wav) = saved.filter(|_| get_settings(&app).retains_recordings()) {
         wav.index(|file| {
             hm.save_entry(

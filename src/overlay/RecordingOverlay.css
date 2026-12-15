@@ -432,3 +432,49 @@ body {
     transition: none !important;
   }
 }
+
+.live-editor {
+  position: relative;
+  flex: none;
+  white-space: pre-wrap;
+  min-height: 1.35em;
+}
+
+.live-editor textarea {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+  color: transparent;
+  caret-color: var(--s-accent);
+  cursor: text;
+}
+
+.live-editor:focus-within p {
+  visibility: hidden;
+}
+
+.live-editor textarea:focus {
+  color: inherit;
+}
+
+.ov-stage .stext-cap:focus-within {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.live-editor textarea[data-locked="true"] {
+  pointer-events: none;
+}
