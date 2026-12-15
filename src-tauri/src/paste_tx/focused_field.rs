@@ -393,19 +393,29 @@ impl FocusedField {
         self.guard.check()
     }
 
-    pub(super) fn check_insertion(&self) -> Result<(), super::recovery::PreparationError> {
+    pub(super) fn check_insertion(
+        &self,
+        app: &tauri::AppHandle,
+    ) -> Result<(), super::recovery::PreparationError> {
         use super::recovery::PreparationError;
         self.check_same_focus()?;
-        let range = selection_range(&self.element).ok_or(PreparationError::Transient(
-            "Selection temporarily unavailable",
-        ))?;
-        if !can_insert(Some(range)) {
-            return Err("Cannot verify an empty selection at the insertion point".into());
-        }
-        self.check_current().map_err(Into::into)
+        super::recovery::check_boundary(
+            || {
+                let range = selection_range(&self.element).ok_or(PreparationError::Transient(
+                    "Selection temporarily unavailable",
+                ))?;
+                if !can_insert(Some(range)) {
+                    return Err("Cannot verify an empty selection at the insertion point".into());
+                }
+                Ok(())
+            },
+            || self.check_same_focus(),
+            || !self.recovering || crate::settings::get_settings(app).retains_recordings(),
+            || self.check_current(),
+        )
     }
 
-    pub(super) fn send_paste_chord(&self) -> Result<(), &'static str> {
+    pub(super) fn send_paste_chord(&self, app: &tauri::AppHandle) -> Result<(), &'static str> {
         // Prepare both events before dispatching either, so failure cannot leave a key held.
         let event = |pressed| {
             // SAFETY: a null source asks Core Graphics for its default event source.
@@ -416,7 +426,7 @@ impl FocusedField {
         };
         let down = event(true)?;
         let up = event(false)?;
-        self.check_insertion()
+        self.check_insertion(app)
             .map_err(super::recovery::PreparationError::reason)?;
         // SAFETY: both keyboard events are live. Posting only to the verified PID
         // prevents app switches from redirecting the chord to a different process.

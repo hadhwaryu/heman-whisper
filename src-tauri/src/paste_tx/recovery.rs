@@ -17,6 +17,49 @@ impl PreparationError {
     }
 }
 
+// AX calls can block. Re-read the destination after the selection query.
+// A process-directed key event cannot atomically bind to an AX element.
+pub(super) fn check_boundary(
+    selection: impl FnOnce() -> Result<(), PreparationError>,
+    focus: impl FnOnce() -> Result<(), &'static str>,
+    allowed: impl FnOnce() -> bool,
+    current: impl FnOnce() -> Result<(), &'static str>,
+) -> Result<(), PreparationError> {
+    selection()?;
+    focus()?;
+    if !allowed() {
+        return Err("History disabled during recovery".into());
+    }
+    current()?;
+    Ok(())
+}
+
+// Only preparation has a transient error channel. Once publication starts,
+// a failure to send or observe a receipt must never trigger a second chord.
+pub(super) fn publish_and_send<T>(
+    prepare: impl FnOnce() -> Result<(), PreparationError>,
+    publish: impl FnOnce() -> Result<T, &'static str>,
+    send: impl FnOnce() -> Result<(), String>,
+) -> Result<(T, Result<(), String>), PreparationError> {
+    prepare()?;
+    let published = publish().map_err(PreparationError::Stop)?;
+    Ok((published, send()))
+}
+
+pub(super) fn finish_attempt<T, F>(
+    field: F,
+    result: Result<(Result<(), String>, T), PreparationError>,
+) -> Result<Attempt<T, F>, String> {
+    match result {
+        Err(PreparationError::Transient(reason)) => Ok(Attempt::Retry(field, reason)),
+        Err(PreparationError::Stop(reason)) => Err(reason.into()),
+        Ok((injection, receipt)) => {
+            injection?;
+            Ok(Attempt::Sent(receipt))
+        }
+    }
+}
+
 // Only preparation can return the original target for a second attempt.
 // Once publication starts, even an unconfirmed result is terminal.
 pub(super) enum Attempt<T, F> {
@@ -109,6 +152,108 @@ mod tests {
             );
             assert!(result.is_err());
             assert_eq!(calls, if saved == Some("draft") { 2 } else { 1 });
+        }
+    }
+}
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn dispatch_count_at_the_publication_boundary() {
+        for (case, expected_sends, expected_reads, ok) in [
+            ("normal", 1, 0, true),
+            ("busy", 1, 1, true),
+            ("persistent", 0, 1, false),
+            ("focus", 0, 1, false),
+            ("cancel", 0, 1, false),
+            ("paused-before-publish", 0, 1, false),
+            ("paused-before-send", 0, 1, false),
+            ("publish-failed", 0, 1, false),
+            ("lost-receipt", 1, 1, false),
+            ("send-failed", 1, 1, false),
+        ] {
+            let sends = Cell::new(0);
+            let reads = Cell::new(0);
+            let focused = Cell::new(true);
+            let published = Cell::new(false);
+            let receipt = recover_once(
+                (),
+                "draft".into(),
+                || {
+                    reads.set(reads.get() + 1);
+                    Some("draft".into())
+                },
+                |field, _, retry| {
+                    let validate = || {
+                        check_boundary(
+                            || {
+                                if case == "focus" && published.get() {
+                                    focused.set(false);
+                                }
+                                Ok(())
+                            },
+                            || {
+                                if focused.get() {
+                                    Ok(())
+                                } else {
+                                    Err("focus changed")
+                                }
+                            },
+                            || {
+                                case != "paused-before-publish"
+                                    && !(case == "paused-before-send" && published.get())
+                            },
+                            || {
+                                if case == "cancel" && published.get() {
+                                    Err("cancelled")
+                                } else {
+                                    Ok(())
+                                }
+                            },
+                        )
+                    };
+                    let result = publish_and_send(
+                        || {
+                            if (!retry && case != "normal") || case == "persistent" {
+                                return Err(PreparationError::Transient("clipboard busy"));
+                            }
+                            validate()
+                        },
+                        || {
+                            if case == "publish-failed" {
+                                return Err("failed publication");
+                            }
+                            published.set(true);
+                            Ok(())
+                        },
+                        || {
+                            validate().map_err(|error| error.reason().to_owned())?;
+                            sends.set(sends.get() + 1);
+                            if case == "send-failed" {
+                                return Err("uncertain delivery".into());
+                            }
+                            Ok(())
+                        },
+                    );
+                    finish_attempt(
+                        field,
+                        result.map(|(_, injection)| (injection, case != "lost-receipt")),
+                    )
+                },
+            );
+            assert_eq!(receipt == Ok(true), ok, "{case}");
+            assert_eq!(sends.get(), expected_sends, "{case}");
+            assert_eq!(reads.get(), expected_reads, "{case}");
+            assert_eq!(
+                published.get(),
+                !matches!(
+                    case,
+                    "persistent" | "paused-before-publish" | "publish-failed"
+                ),
+                "{case}"
+            );
         }
     }
 }

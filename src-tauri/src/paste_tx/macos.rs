@@ -26,7 +26,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use super::focused_field::FocusedField;
-use super::recovery::{recover_once, Attempt, PreparationError};
+use super::recovery::{finish_attempt, publish_and_send, recover_once, PreparationError};
 use super::{evaluate, send_chord, TxState, WaitDecision, RESTORE_TIMEOUT};
 use crate::clipboard::send_return_key;
 use crate::input::EnigoState;
@@ -393,17 +393,10 @@ pub(crate) fn paste_into_field(
                 false,
                 AutoSubmitKey::default(),
                 ClipboardHandling::DontModify,
-                || field.check_insertion(),
-                |_| field.send_paste_chord().map_err(str::to_owned),
+                || field.check_insertion(&app),
+                |_| field.send_paste_chord(&app).map_err(str::to_owned),
             );
-            match result {
-                Err(PreparationError::Transient(reason)) => Ok(Attempt::Retry(field, reason)),
-                Err(PreparationError::Stop(reason)) => Err(reason.into()),
-                Ok((injection, receipt)) => {
-                    injection?;
-                    Ok(Attempt::Sent(receipt))
-                }
-            }
+            finish_attempt(field, result)
         })
     })?;
     match receipt.recv_timeout(RESTORE_TIMEOUT + Duration::from_secs(1)) {
@@ -440,27 +433,36 @@ fn run_with_chord(
     let types = NSArray::from_retained_slice(&types);
 
     // Snapshotting a lazy clipboard provider may have blocked the main queue.
-    before_publish()?;
-    if pasteboard.changeCount() != saved_clipboard.change_count {
-        return Err(PreparationError::Transient(
-            "Clipboard changed while preparing dictation",
-        ));
-    }
-    // declareTypes:owner: clears the pasteboard and puts our promise on it;
-    // the return value is the new changeCount.
-    let change_count: NSInteger =
-        unsafe { msg_send![&*pasteboard, declareTypes: &*types, owner: &*provider] };
-    if change_count <= 0 {
-        return Err(PreparationError::Stop("declareTypes:owner: failed"));
-    }
-    info!("[reliable-paste] published transcript as lazy promise (changeCount {change_count})");
+    let (change_count, injection) = publish_and_send(
+        || {
+            before_publish()?;
+            if pasteboard.changeCount() != saved_clipboard.change_count {
+                return Err(PreparationError::Transient(
+                    "Clipboard changed while preparing dictation",
+                ));
+            }
+            Ok(())
+        },
+        || {
+            // declareTypes:owner: clears the pasteboard and puts our promise on it;
+            // the return value is the new changeCount.
+            let change_count: NSInteger =
+                unsafe { msg_send![&*pasteboard, declareTypes: &*types, owner: &*provider] };
+            if change_count <= 0 {
+                return Err("declareTypes:owner: failed");
+            }
+            info!("[reliable-paste] published transcript as lazy promise (changeCount {change_count})");
 
-    // Mark injection *before* sending: enigo holds the chord for ~100ms and a
-    // fast target may legitimately read while the chord is still held.
-    if let Ok(mut st) = state.lock() {
-        st.injected_at = Some(Instant::now());
-    }
-    let injection = send(enigo);
+            // Mark injection *before* sending: enigo holds the chord for ~100ms and a
+            // fast target may legitimately read while the chord is still held.
+            if let Ok(mut st) = state.lock() {
+                st.injected_at = Some(Instant::now());
+            }
+            Ok(change_count)
+        },
+        || send(enigo),
+    )?;
+
     match &injection {
         Ok(()) => {
             info!("[reliable-paste] paste chord sent");
