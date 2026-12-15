@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./RecordingOverlay.css";
+import { LiveEditor, useLiveEditor } from "./LiveEditor";
 import { commands, events } from "@/bindings";
 import type {
   Notice,
@@ -103,6 +104,7 @@ const RecordingOverlay: React.FC = () => {
     committed: "",
     tentative: "",
   });
+  const editor = useLiveEditor();
   const [smart, setSmart] = useState(false);
   const [phase, setPhase] = useState<StreamPhase>("listening");
   const [workKind, setWorkKind] = useState<StreamWorkKind>("transcribing");
@@ -163,6 +165,7 @@ const RecordingOverlay: React.FC = () => {
           setPosition(position);
           setState(overlayState);
           if (overlayState === "streaming") {
+            editor.reset();
             setPhase("listening");
             setWorkKind("transcribing");
             setLoadNoticeShown(false);
@@ -181,6 +184,7 @@ const RecordingOverlay: React.FC = () => {
       );
 
       const unlistenHide = await listen("hide-overlay", () => {
+        editor.reset();
         liveSession.current = undefined;
         // Use the native 300 ms dismissal window. Paste never waits on this timer.
         if (ended.current)
@@ -215,8 +219,10 @@ const RecordingOverlay: React.FC = () => {
       });
 
       const unlistenStream = await events.streamTextEvent.listen((event) => {
-        if (!ended.current && event.payload.session === liveSession.current)
+        if (!ended.current && event.payload.session === liveSession.current) {
+          editor.stream(event.payload);
           setStreamText(event.payload);
+        }
       });
       const unlistenEnding = await listen<{ session: number; text: string }>(
         "live-ending",
@@ -293,7 +299,8 @@ const RecordingOverlay: React.FC = () => {
     if (!el) return;
     // Fade the top edge only once text actually overflows the cap.
     setOverflowing(el.scrollHeight > el.clientHeight + 1);
-    if (pinnedRef.current) el.scrollTop = el.scrollHeight;
+    if (pinnedRef.current && !el.matches(":focus-within"))
+      el.scrollTop = el.scrollHeight;
   }, [streamText]);
 
   // `session` re-runs this when a new Live session starts mid-load (e.g. a
@@ -392,7 +399,9 @@ const RecordingOverlay: React.FC = () => {
     <div className="sbase slistening">
       <span className="swork-label" role="status">
         <span className="smode">
-          {t(smart ? "workspace:overlaySmart" : "workspace:overlayLight")}
+          {state === "streaming" && editor.segment.draft.edited
+            ? t("overlay.edited", "Edited")
+            : t(smart ? "workspace:overlaySmart" : "workspace:overlayLight")}
         </span>{" "}
         {captureReady && (
           <span className="sready">{t("workspace:overlayListening")}</span>
@@ -440,7 +449,9 @@ const RecordingOverlay: React.FC = () => {
   const liveNotice = state === "live_notice" ? shownNotice : null;
   if (state === "streaming" || liveNotice) {
     const hasText =
-      streamText.committed.length > 0 || streamText.tentative.length > 0;
+      editor.segment.draft.edited ||
+      streamText.committed.length > 0 ||
+      streamText.tentative.length > 0;
     const working = !liveNotice && phase === "working";
     // A notice keeps the transcript; with none, the panel explains the notice.
     const noticeText =
@@ -476,24 +487,43 @@ const RecordingOverlay: React.FC = () => {
                 ref={capRef}
                 onScroll={handleStreamScroll}
               >
-                <p>
-                  {loadingNotice && (
-                    <span className="sloading">
-                      {t("overlay.loadingModel")}
-                    </span>
-                  )}
-                  {noticeText && <span className="ndetail">{noticeText}</span>}
-                  <span className="committed">
-                    {streamText.committed ? streamText.committed + " " : ""}
-                  </span>
-                  <span className="tentative">{streamText.tentative}</span>
-                  {/* Drop the blinking caret once finalizing — it's no longer
+                {editor.enabled && !liveNotice && !showEnding && hasText ? (
+                  <LiveEditor
+                    editor={editor}
+                    readOnly={working || !!cancellation}
+                  />
+                ) : (
+                  <p>
+                    {loadingNotice && (
+                      <span className="sloading">
+                        {t("overlay.loadingModel")}
+                      </span>
+                    )}
+                    {noticeText && (
+                      <span className="ndetail">{noticeText}</span>
+                    )}
+                    {editor.segment.draft.edited ? (
+                      editor.segment.draft.text
+                    ) : (
+                      <>
+                        <span className="committed">
+                          {streamText.committed
+                            ? streamText.committed + " "
+                            : ""}
+                        </span>
+                        <span className="tentative">
+                          {streamText.tentative}
+                        </span>
+                      </>
+                    )}
+                    {/* Drop the blinking caret once finalizing — it's no longer
                       capturing, and a static spinner conveys the work. */}
-                  {!working &&
-                    !loadingNotice &&
-                    !liveNotice &&
-                    !cancellation && <span className="scaret" />}
-                </p>
+                    {!working &&
+                      !loadingNotice &&
+                      !liveNotice &&
+                      !cancellation && <span className="scaret" />}
+                  </p>
+                )}
               </div>
             </div>
           </div>

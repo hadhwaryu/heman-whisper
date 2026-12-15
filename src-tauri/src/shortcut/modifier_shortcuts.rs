@@ -303,7 +303,9 @@ impl ModifierShortcuts {
         };
         let id = match action {
             Action::Upgrade => {
-                coordinator.upgrade();
+                if !crate::actions::live_edit::focused() {
+                    coordinator.upgrade();
+                }
                 return;
             }
             Action::CancelChord(at) => {
