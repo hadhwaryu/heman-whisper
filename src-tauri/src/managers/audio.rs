@@ -1277,64 +1277,21 @@ impl AudioRecordingManager {
         }
     }
 
-    pub fn has_received_audio(&self) -> bool {
-        let recorder = self.recorder.lock().unwrap();
-        recorder
-            .as_ref()
-            .and_then(|mic| mic.delivery.upgrade())
-            .is_some_and(|live| {
-                live.lock()
-                    .is_ok_and(|segments| segments.has_received_audio())
-            })
-    }
-
-    pub fn split_recording(
-        &self,
-        pressed_at: Instant,
-        next_binding: &str,
-    ) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
+    /// Transfer the stop shortcut without changing the capture sink, decoder,
+    /// or readiness signal. The normal key-up path flushes provisional frames.
+    #[cfg(target_os = "macos")]
+    pub fn select_cleanup(&self, previous: &str, next: &str) -> bool {
         let mut state = self.state.lock().unwrap();
-        if !matches!(*state, RecordingState::Recording { .. }) {
-            return None;
+        if !matches!(&*state, RecordingState::Recording { binding_id } if binding_id == previous) {
+            return false;
         }
-        let cancel = self.cancel_generation();
-        let settings = get_settings(&self.app_handle);
-        let policy = if settings.vad_enabled {
-            VadPolicy::Offline
-        } else {
-            VadPolicy::Disabled
-        };
-        let next = CaptureSink::new(
-            create_capture_vad(settings.vad_backend, &self.app_handle).ok()?,
-            policy,
-            self.on_levels.clone(),
-            self.on_audio.clone(),
-            mpsc::channel().0,
-        )
-        .with_noise_reduction(settings.noise_reduction);
-        let prior = {
-            let recorder = self.recorder.lock().unwrap();
-            let mic = recorder.as_ref()?;
-            if mic.needs_reopen() {
-                return None;
-            }
-            let delivery = mic.delivery.upgrade()?;
-            let mut segments = delivery.lock().ok()?;
-            segments.replace(pressed_at, next).ok()??
-        };
         self.set_state(
             &mut state,
             RecordingState::Recording {
-                binding_id: next_binding.to_owned(),
+                binding_id: next.to_owned(),
             },
         );
-        drop(state);
-        // The new sink is already receiving frames while the previous one
-        // finishes noise reduction. Leave the current VAD loan in place.
-        let captured = prior.finish_unless_cancelled(|| self.was_cancelled_since(cancel));
-        self.last_input_silent
-            .store(captured.input_silent, Ordering::Release);
-        Some(Self::pad_short_take(captured.samples, captured.enhanced))
+        true
     }
 
     pub fn try_start_recording(

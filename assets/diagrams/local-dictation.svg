@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="1150" viewBox="0 0 480 1150" role="img" aria-labelledby="title desc">
   <title id="title">Local dictation on your Mac</title>
-  <desc id="desc">Tap Control for Light or Option for Smart. Tap the other key to paste and continue in the other mode. Tap the same key to finish. Shift upgrades Light to Smart without splitting. With microphone access, a local speech model turns audio into text. Supported models use vocabulary hints. Local rules produce a Light draft for both modes. Smart checks edits from Ollama or Apple Intelligence and keeps the Light draft on failure, timeout or rejection. Retry failed recognition from a saved History entry. Both paths check that the original field is still focused and safe before pasting. Otherwise the app stops. After pasting, it tries to restore the clipboard if it still owns it.</desc>
+  <desc id="desc">Tap Control for Light or Option for Smart. Tap the other key to switch modes for the whole draft. Tap the active key to finish and paste once. Shift upgrades Light to Smart without splitting. With microphone access, a local speech model turns audio into text. Supported models use vocabulary hints. Local rules produce a Light draft for both modes. Smart checks edits from Ollama or Apple Intelligence and keeps the Light draft on failure, timeout or rejection. Retry failed recognition from a saved History entry. Both paths check that the original field is still focused and safe before pasting. Otherwise the app stops. After pasting, it tries to restore the clipboard if it still owns it.</desc>
   <style>
     text { text-anchor: middle; fill: #deebf0; font: 22px 'Helvetica Neue', Arial, sans-serif }
     .head { fill: #fff; font-weight: 700; font-size: 25px }
@@ -15,8 +15,8 @@
   <text x="116" y="74">Light Cleanup</text>
   <text x="364" y="74">Smart Cleanup</text>
   <path d="M109 94l7 -7 7 7M116 87v11h248V87m-7 7 7-7 7 7" fill="none" stroke="#decaff" stroke-width="3" stroke-linejoin="round"/>
-  <text x="240" y="130" style="fill:#decaff">Tap the other key to paste</text>
-  <text x="240" y="157" style="fill:#decaff">and keep speaking in the new mode.</text>
+  <text x="240" y="130" style="fill:#decaff">Tap the other key to switch.</text>
+  <text x="240" y="157" style="fill:#decaff">Tap the active key to paste once.</text>
   <g transform="translate(0 176)">
   <g class="line">
     <path id="wave" stroke-width="5" d="M50 30v6m10-13v20m10-27v34m10-28v22m10-16v10"/>

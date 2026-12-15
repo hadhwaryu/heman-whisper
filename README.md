@@ -12,7 +12,7 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Choose whether 
 | **Light Cleanup** · <kbd>⌃ Control</kbd> | Lunch on Tuesday, actually no, Wednesday at three. |
 | **Smart Cleanup** · <kbd>⌥ Option</kbd> | Lunch on Wednesday at three. |
 
-Speak as you tap either key. Tap the same key again to finish, or tap the other key to paste what you’ve said and keep speaking in the new mode. The tour simulates both recordings on a new Mac profile.
+Speak as you tap either key. Tap the other key to switch modes and keep speaking. The final mode applies to the whole draft. Tap the active key again to finish and paste once. The tour simulates both recordings on a new Mac profile.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/tour/comparison.png">
@@ -79,7 +79,7 @@ Look for the green **LIGHT** or purple **SMART** badge. The app requests audio a
 
 **Hold to talk.** Hold either shortcut, speak and release to finish.
 
-**Upgrade without splitting.** Press **Shift** during Light to apply Smart to the whole current segment. Releasing Shift keeps Smart active. Tap the Light shortcut to finish.
+**Use Shift.** Press **Shift** during Light to apply Smart to the whole draft. Releasing Shift keeps Smart active. Tap the Light shortcut to finish.
 
 </details>
 
@@ -136,13 +136,13 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 Use **Control** for Light and **Option** for Smart on either side of the keyboard. The previous default pair updates together. Check **Dictate** for custom shortcuts.
 
-For example, tap **Control** and dictate a name. Tap **Option** and keep speaking. The app finishes the name in Light while it records the next part in Smart. Tap **Option** again to finish, or **Control** to return to Light. The app checks the original field before pasting each part in order.
+For example, tap **Control** and say “Lunch on Tuesday.” Tap **Option** and say “Actually, Wednesday at three.” Tap **Option** again to let Smart resolve the correction across the whole recording. If you want to keep both days, tap **Control** to return to Light, then **Control** again to finish. The app checks the original field before pasting once.
 
 Both modes use the same on-device speech model. Supported models use names and terms from **Vocabulary** as hints. Local rules then produce a **Light draft**, correcting punctuation and common English grammar while leaving explicitly detected non-English text unchanged.
 
 <p align="center"><picture>
   <source media="(max-width: 640px)" srcset="assets/diagrams/local-dictation.svg">
-  <img src="assets/diagrams/dictation-architecture.svg" width="800" alt="Control starts Light. Option starts Smart. Tap the other key to paste and continue. Shift upgrades Light during recording. Smart checks its proposed edit and falls back to Light if needed. Both paths check the original field before paste. Failed recognition can be retried from saved audio.">
+  <img src="assets/diagrams/dictation-architecture.svg" width="800" alt="Control starts Light. Option starts Smart. Tap the other key to change cleanup for the whole recording. Tap the active key to finish and paste once. Shift upgrades Light during recording. Smart checks its proposed edit and falls back to Light if needed. Both paths check the original field before paste. Failed recognition can be retried from saved audio.">
 </picture></p>
 
 <p align="center"><a href="assets/diagrams/dictation-architecture.svg">Open the full workflow</a> · <a href="assets/diagrams/local-dictation.svg">Phone-friendly view</a></p>

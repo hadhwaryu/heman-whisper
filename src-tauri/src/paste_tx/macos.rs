@@ -347,6 +347,14 @@ fn field_payload(mut text: String, append_space: bool) -> String {
 }
 
 #[test]
+fn separates_segments_without_altering_empty_or_line_endings() {
+    let separated = |text| field_payload(text, true);
+    assert_eq!(separated("One.".into()) + "Two.", "One. Two.");
+    assert_eq!(separated("One.\n".into()), "One.\n");
+    assert_eq!(separated(String::new()), "");
+}
+
+#[test]
 fn dictation_fix_consecutive_field_pastes() {
     let payload = |s: &str| field_payload(s.into(), true);
     assert_eq!(payload("First.") + &payload("Second."), "First. Second. ");

@@ -1,5 +1,5 @@
 # Architecture — proposed
-Global shortcut → audio capture/VAD → local ASR → Light Cleanup (local text rules) → optional Smart Cleanup (local model) → safe text insertion. Keep mode per segment, allow a Shift upgrade to Smart and keep the original transcript separate from the Light fallback. Validate the target field before insertion.
+Global shortcut → audio capture/VAD → local ASR → Light Cleanup (local text rules) → optional Smart Cleanup (local model) → safe text insertion. Apply the final mode to the entire recording, allow a Shift upgrade to Smart and keep the original transcript separate from the Light fallback. Validate the target field before insertion.
 
 Candidate ASR: Parakeet TDT 0.6B v3, Whisper Large v3 Turbo, Whisper Small. Candidate refinement: Qwen3 4B/8B quantized or better supported lightweight models. Candidate refinement runtimes: llama.cpp, MLX, Ollama. These are hypotheses, not validated selections. Compare licenses, accuracy, memory, cold/warm latency and compatibility. Benchmark short dictation against aspirational <2 seconds after recording stops; measure ASR, refinement and insertion separately. Prioritize meaning preservation.
 
@@ -7,7 +7,7 @@ Validate component choices against macOS permissions, offline operation, and pac
 
 ## Local dictation in the Mac beta
 
-Tap **Control** for Light or **Option** for Smart. The app requests microphone input on key-down, discarding provisional samples if the key is part of a typing shortcut. Tap again to finish. Tapping the other shortcut keeps the stream open and starts a new segment. Completed segments go through recognition and destination checks in order. Existing profiles can have different shortcuts. Check **Dictate** for the saved keys.
+Tap **Control** for Light or **Option** for Smart. The app requests microphone input on key-down, discarding provisional samples if the key is part of a typing shortcut. Tapping the other shortcut changes the cleanup mode while capture and live preview continue. Tap the active shortcut again to finish. The final mode applies to all speech in this recording. The app checks the original destination before a single paste. Existing profiles can have different shortcuts. Check **Dictate** for the saved keys.
 
 ![Tap Control for Light or Option for Smart. Local recognition and cleanup feed a shared destination check before paste.](../assets/diagrams/local-dictation.svg)
 
