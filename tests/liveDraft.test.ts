@@ -115,3 +115,17 @@ test("a revised prefix cannot revive a single deleted word", () => {
   d.stream("Use Angular React", true);
   expect(d.text).toBe("React");
 });
+
+test("a word inserted before the deleted ending does not restore it", () => {
+  const d = draft("use Angular");
+  d.edit("use ", 4, 4);
+  d.stream("use the Angular React", true);
+  expect(d.text).toBe("use React");
+});
+
+test("continue unspaced speech after a deletion", () => {
+  const d = draft("你好世界");
+  d.edit("你好", 2, 2);
+  d.stream("你好世界明天", true);
+  expect(d.text).toBe("你好明天");
+});

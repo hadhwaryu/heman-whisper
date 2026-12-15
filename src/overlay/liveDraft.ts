@@ -9,6 +9,9 @@ type Anchor = {
   edited: boolean;
 };
 
+const unspaced =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
 function words(raw: string) {
   return Array.from(raw.matchAll(/[\p{L}\p{N}\p{M}]+/gu));
 }
@@ -16,6 +19,9 @@ function words(raw: string) {
 function afterBoundary(before: string, raw: string): string {
   if (!before.trim()) return raw.trim();
   if (!raw.trim() || before === raw) return "";
+  if (raw.startsWith(before) && unspaced.test(before.slice(-2))) {
+    return raw.slice(before.length).trim();
+  }
   const previous = words(before);
   const current = words(raw);
   if (!previous.length)
@@ -36,19 +42,23 @@ function afterBoundary(before: string, raw: string): string {
   } else if (prefix.startsWith(updated)) {
     return "";
   } else {
-    const width = Math.min(2, previous.length);
-    const ending = previous.slice(-width).map(key).join(" ");
-    for (const delta of [0, -1, 1, -2, 2]) {
-      const i = previous.length + delta;
-      if (
-        i > 0 &&
-        i <= current.length &&
-        current
-          .slice(Math.max(0, i - width), i)
-          .map(key)
-          .join(" ") === ending
-      ) {
-        boundary = i;
+    // Prefer a matching pair, then the final word alone if the decoder
+    // inserted a word immediately before it. Prefer the nearest occurrence.
+    const candidates = [0, -1, 1, -2, 2]
+      .map((delta) => previous.length + delta)
+      .filter((i) => i > 0 && i <= current.length);
+    for (let width = Math.min(2, previous.length); width > 0; width--) {
+      const ending = previous.slice(-width).map(key).join(" ");
+      const match = candidates.find(
+        (i) =>
+          i >= width &&
+          current
+            .slice(i - width, i)
+            .map(key)
+            .join(" ") === ending,
+      );
+      if (match !== undefined) {
+        boundary = match;
         break;
       }
     }
@@ -64,6 +74,7 @@ function afterBoundary(before: string, raw: string): string {
 function space(left: string, right: string) {
   return left &&
     right &&
+    !(unspaced.test(left.slice(-2)) && unspaced.test(right.slice(0, 2))) &&
     !/[\s([{“‘/]$/u.test(left) &&
     !/^[\s.,!?;:)}\]”’/]/u.test(right)
     ? " "
