@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="#getting-started"><strong>Get started</strong></a> ·
-  <a href="https://hadhwaryu.github.io/heman-whisper/">Try the simulation</a> ·
+  <a href="https://hadhwaryu.github.io/whisperpace/">Try the simulation</a> ·
   <a href="#recording-controls">Shortcuts</a> ·
   <a href="#live-preview">Live preview</a> ·
   <a href="#speech-models">Models</a> ·
@@ -22,7 +22,7 @@
 
 WhisperPace turns speech into text on Apple silicon Macs. Watch your words appear as you speak, then review the result in the app you’re using. Once you download a speech model, basic dictation works offline without an account or API key.
 
-**Source beta** · [Build the Mac app](#build-the-macos-app) or [try the browser simulation](https://hadhwaryu.github.io/heman-whisper/) without installing anything.
+**Source beta** · [Build the Mac app](#build-the-macos-app) or [try the browser simulation](https://hadhwaryu.github.io/whisperpace/) without installing anything.
 
 ## One sentence, two ways to write it
 
@@ -58,7 +58,7 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 | Before you start | What you need |
 | --- | --- |
 | Mac | Apple silicon. Intel Macs, Windows and Linux are outside this beta. |
-| Installation | Build from source using the [required tools](BUILD.md#prerequisites). For an installer, [watch for releases](https://github.com/hadhwaryu/heman-whisper/releases). |
+| Installation | Build from source using the [required tools](BUILD.md#prerequisites). For an installer, [watch for releases](https://github.com/hadhwaryu/whisperpace/releases). |
 | First download | The recommended English speech model is 731 MB. Allow additional space for the build and tools. Ollama is optional. |
 | Permissions | Microphone for recording and Accessibility for native shortcuts and paste. |
 
@@ -66,10 +66,10 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 
 The first build can take several minutes. Install the tools above before you start.
 
-On the [WhisperPace repository page](https://github.com/hadhwaryu/heman-whisper), choose **Code → HTTPS** and copy the clone URL. In Terminal, replace `<clone-url>` with that URL.
+In Terminal, run the following commands.
 
 ```sh
-git clone "<clone-url>" whisperpace
+git clone https://github.com/hadhwaryu/whisperpace.git
 cd whisperpace
 bun install --frozen-lockfile
 bun run tauri build --debug --bundles app
@@ -306,7 +306,7 @@ Follow **Mac shortcuts** down the middle to trace a recording. The left side sho
 
 [Development backlog](docs/backlog.md) · [Run the app and tests](BUILD.md#build-and-run) · [Contribution guide](CONTRIBUTING.md) · [Project overview](START_HERE.md)
 
-[Report a problem](https://github.com/hadhwaryu/heman-whisper/issues/new/choose) with your macOS version, chip, model, shortcut and destination app. Use a made-up phrase. Leave private audio, transcripts and clipboard contents out of public reports.
+[Report a problem](https://github.com/hadhwaryu/whisperpace/issues/new/choose) with your macOS version, chip, model, shortcut and destination app. Use a made-up phrase. Leave private audio, transcripts and clipboard contents out of public reports.
 
 ## License
 

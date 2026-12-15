@@ -179,7 +179,7 @@
 
             meta = {
               description = "A free, open source, and extensible speech-to-text application that works completely offline";
-              homepage = "https://github.com/hadhwaryu/heman-whisper";
+              homepage = "https://github.com/hadhwaryu/whisperpace";
               license = lib.licenses.mit;
               mainProgram = "whisperpace";
               platforms = supportedSystems;

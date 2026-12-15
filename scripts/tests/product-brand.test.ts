@@ -54,7 +54,7 @@ test("packaging and onboarding direct users to this project", () => {
   ]) {
     const source = readFileSync(path, "utf8");
     expect(source).not.toMatch(/Handy|handy\.computer/);
-    expect(source).toMatch(/WhisperPace|hadhwaryu\/heman-whisper/);
+    expect(source).toMatch(/WhisperPace|hadhwaryu\/whisperpace/);
   }
 });
 
@@ -93,7 +93,8 @@ test("project-owned paths and code use current names", () => {
             "",
           )
         : compatible;
-      if (/handy/i.test(rest)) violations.push(path + ":" + (index + 1));
+      if (/handy|hadhwaryu(?:\.github\.io)?\/h[eu]man-whisper/i.test(rest))
+        violations.push(path + ":" + (index + 1));
     });
   }
   expect(violations).toEqual([]);
@@ -121,11 +122,15 @@ test("documentation and diagrams use the current product name", () => {
     .split("\0")
     .filter(Boolean)
     .filter((path) => {
-      // The hosted repository and Pages URLs stay valid during a local rename.
-      const visible = readFileSync(path, "utf8")
-        .replace(/\]\(https:\/\/[^)]+\)/g, "]")
-        .replace(/href="https:\/\/[^"]+"/g, "");
-      return /h[eu]man[ ._-]*whisper/i.test(visible);
+      return /h[eu]man[ ._-]*whisper/i.test(readFileSync(path, "utf8"));
     });
   expect(outdated).toEqual([]);
+});
+
+test("both build guides provide a working clone command", () => {
+  for (const path of ["README.md", "BUILD.md"]) {
+    expect(readFileSync(path, "utf8")).toContain(
+      "git clone https://github.com/hadhwaryu/whisperpace.git",
+    );
+  }
 });
