@@ -1,5 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="90" height="26" viewBox="0 0 90 26" role="img" aria-labelledby="title">
-  <title id="title">MIT license</title>
-  <rect x=".5" y=".5" width="89" height="25" rx="6" fill="#123c35" stroke="#4d997f"/>
-  <text x="45" y="17.5" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="600" fill="#d7fff0">MIT license</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="102" height="22" viewBox="0 0 102 22" role="img" aria-labelledby="title">
+  <title id="title">License · MIT</title>
+  <defs>
+    <clipPath id="edge"><rect width="102" height="22" rx="4"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="102" height="22" fill="#303944"/>
+    <rect x="69" width="33" height="22" fill="#694b92"/>
+  </g>
+  <path d="M9 2v14m-4 0h8M2 5h14M4 5l-3 7h6L4 5m10 0-3 7h6l-3-7" transform="translate(5 4) scale(.78)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#fff" font-family="Arial, sans-serif" font-size="11" text-anchor="middle">
+    <text x="44.5" y="15">License</text>
+    <text x="85.5" y="15">MIT</text>
+  </g>
 </svg>

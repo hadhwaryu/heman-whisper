@@ -75,3 +75,29 @@ test("all Mac diagrams match the guide, including accessible labels", () => {
     );
   }
 });
+
+test("the Mac guide shows native keys and expanded illustrations", () => {
+  const page = readFileSync("README.md", "utf8");
+  expect(page).not.toMatch(
+    /(?:option|command)\s*\+\s*(?:shift\s*\+\s*)?space/i,
+  );
+  for (const file of [
+    "dictation.gif",
+    "native-models.png",
+    "first-dictation.svg",
+    "live-correction.svg",
+    "cleanup-paths.svg",
+    "developer-architecture.svg",
+  ]) {
+    const panel = page
+      .split("<details open>")
+      .slice(1)
+      .find((part) => part.split("</details>")[0].includes(file));
+    expect(panel).toBeDefined();
+  }
+  for (const name of ["beta", "license", "mac"]) {
+    const svg = readFileSync(`assets/diagrams/badge-${name}.svg`, "utf8");
+    expect(svg).toContain("<path");
+    expect(svg).toContain("<title");
+  }
+});

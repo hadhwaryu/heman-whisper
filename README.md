@@ -1,11 +1,25 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" width="100%" alt="Heman Whisper"></picture>
 
-<p align="center"><strong>Dictate straight into the Mac app you’re using.</strong><br>
-<a href="#build-the-macos-app"><img src="assets/diagrams/badge-mac.svg" alt="Apple silicon"></a> <a href="#getting-started"><img src="assets/diagrams/badge-beta.svg" alt="Source beta"></a> <a href="LICENSE"><img src="assets/diagrams/badge-license.svg" alt="MIT license"></a></p>
+<p align="center">
+  <strong>Dictate into the Mac app you’re using.</strong>
+</p>
 
-<p align="center"><a href="#getting-started"><strong>Get started</strong></a> · <a href="https://hadhwaryu.github.io/heman-whisper/">Try the simulation</a> · <a href="#correct-a-word-while-you-speak">Edit in Live</a> · <a href="#speech-models">Models</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="#troubleshooting">Help</a></p>
+<p align="center">
+  <a href="#build-the-macos-app"><img src="assets/diagrams/badge-mac.svg" width="132" alt="macOS on Apple silicon"></a>
+  <a href="#getting-started"><img src="assets/diagrams/badge-beta.svg" width="96" alt="Source beta"></a>
+  <a href="LICENSE"><img src="assets/diagrams/badge-license.svg" width="96" alt="MIT license"></a>
+</p>
 
-Click in a document, tap **Control** and speak. Tap **Control** again to put the sentence at your cursor. Once you’ve downloaded a speech model, you can do this offline without an account or API key.
+<p align="center">
+  <a href="#getting-started"><strong>Get started</strong></a> ·
+  <a href="https://hadhwaryu.github.io/heman-whisper/">Try the simulation</a> ·
+  <a href="#correct-a-word-while-you-speak">Edit in Live</a> ·
+  <a href="#speech-models">Models</a> ·
+  <a href="#privacy-and-permissions">Privacy</a> ·
+  <a href="#troubleshooting">Help</a>
+</p>
+
+After setup, place your cursor in a text field. Tap **Control** to speak and tap it again to paste. With a speech model downloaded, Light works offline without an account or API key.
 
 ## One sentence, two ways to write it
 
@@ -13,13 +27,13 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Light keeps the
 
 | Mode and default key | Example text at your cursor |
 | --- | --- |
-| **Light Cleanup** · <kbd>⌃ Control</kbd> | Lunch on Tuesday, actually no, Wednesday at three. |
-| **Smart Cleanup** · <kbd>⌥ Option</kbd> | Lunch on Wednesday at three. |
+| **Light Cleanup**<br><kbd>⌃&nbsp;Control</kbd> | Lunch on Tuesday, actually no, Wednesday at three. |
+| **Smart Cleanup**<br><kbd>⌥&nbsp;Option</kbd> | Lunch on Wednesday at three. |
 
 Use Light when the correction itself matters. For just the final plan, [set up Smart](#optional-smart-cleanup). These are illustrative results. Check names, dates and numbers before sending.
 
-<details>
-<summary>Watch the simulated comparison or read the captions</summary>
+<details open>
+<summary>Compare Light and Smart · simulated dictation</summary>
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/tour/comparison.png">
@@ -65,7 +79,16 @@ The last command opens the local debug app using Cargo’s default build folder.
 4. Click in a blank TextEdit document. Tap **Control** and say “Lunch on Tuesday, actually no, Wednesday at three.”
 5. Tap **Control** again. Keep TextEdit focused. Look for both days at your cursor. The exact punctuation and spelling of numbers may vary.
 
-[Illustrated steps](assets/diagrams/first-dictation.svg) · [If the sentence doesn’t appear](#troubleshooting)
+<details open>
+<summary>Try another sentence in TextEdit</summary>
+
+<p align="center">
+  <img src="assets/diagrams/first-dictation.svg" width="340" alt="Place the cursor in TextEdit, tap Control or Option, speak, then tap the same key again to finish.">
+</p>
+
+</details>
+
+[If the sentence doesn’t appear](#troubleshooting)
 
 ### Optional Smart cleanup
 
@@ -77,13 +100,22 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M
 
 **Qwen3-ASR 1.7B** in the speech picker transcribes audio. Selecting it won’t install the Smart editor.
 
-The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Option**, repeat the same sentence without editing it, then tap **Option** again. Check that Wednesday is the only day left. Model output varies.
+The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Option**, repeat the same sentence without editing it, then tap **Option** again. Smart may keep only Wednesday. If the model is unavailable or the edit fails validation, you’ll see the Light result.
 
 ## Speech models
 
 Open the selector at the bottom left of **Dictate**. The model marked **Active** transcribes your speech. The recording shows three installed models. You choose your first model during setup.
 
-<p align="center"><a href="docs/images/tour/native-models.mp4"><img src="docs/images/tour/native-models.png" width="520" alt="Dictate in version 0.10.3. Control starts Light, Option starts Smart, and Parakeet Unified English 0.6B is active and supports streaming."></a></p>
+<details open>
+<summary>Find the active model in Dictate</summary>
+
+<p align="center">
+  <a href="docs/images/tour/native-models.mp4">
+    <img src="docs/images/tour/native-models.png" width="520" alt="Dictate in version 0.10.3. Control starts Light, Option starts Smart, and Parakeet Unified English 0.6B is active and supports streaming.">
+  </a>
+</p>
+
+</details>
 
 [Watch the native Mac recording](docs/images/tour/native-models.mp4) · 8 seconds, silent. The picker opens and closes without changing the active model.
 
@@ -111,7 +143,14 @@ Open **Preferences** and check three settings before you start.
 
 Imagine you’re inviting Maya to lunch and the preview says “Mia.” Select **Mia** in the Live preview and say **“Maya.”** You can also type the replacement. Look for **Edited**. New speech goes at the cursor in the preview. Tap the active shortcut to finish.
 
-<p align="center"><img src="assets/diagrams/live-correction.svg" width="460" alt="Illustrated edit. In Lunch with Mia at three, select Mia and say Maya. The edited draft reads Lunch with Maya at three."></p>
+<details open>
+<summary>Replace a name in the Live preview</summary>
+
+<p align="center">
+  <img src="assets/diagrams/live-correction.svg" width="460" alt="Illustrated edit. In Lunch with Mia at three, select Mia and say Maya. The edited draft reads Lunch with Maya at three.">
+</p>
+
+</details>
 
 When you finish, the app keeps the entire edited segment as written, including words you added after the correction. Neither Light nor Smart cleans it up again. This changes only the pending text, never words already pasted. [How Live protects edits](docs/features/editable-live.md)
 
@@ -119,7 +158,7 @@ When you finish, the app keeps the entire edited segment as written, including w
 
 The default **Auto** setting follows your gesture. A quick tap starts **Hands-free** dictation. Hold for 300 ms or longer and release to finish. The overlay shows **Holding** while you hold. You can also choose **Hold** or **Toggle** in Preferences.
 
-For hands-free dictation, check **Dictate** for your shortcuts. Either side of the keyboard works.
+On a new Mac profile, use <kbd>⌃ Control</kbd> for Light or <kbd>⌥ Option</kbd> for Smart. Either side works with the native shortcuts. If your keys differ, follow the bindings shown in **Dictate**. Switching mid-recording requires the native Mac handler.
 
 | While dictating | What to do |
 | --- | --- |
@@ -130,7 +169,7 @@ For hands-free dictation, check **Dictate** for your shortcuts. Either side of t
 
 The green **LIGHT** and purple **SMART** badges show the selected mode. **Cleaning up…** means Light is applying local rules. **Refining…** means Smart is reviewing the Light draft.
 
-<details>
+<details open>
 <summary>Other ways to dictate</summary>
 
 **Hold to talk.** Hold either shortcut, speak and release to finish. With the default Mac shortcuts, keep **Control** down and tap **Option** to switch to Smart. Tap **Option** again to return to Light. You can also start with **Option** and tap **Control**. To change hands, press the other shortcut before releasing the first. The badge shows the cleanup mode for unedited speech. Release the last key to paste once.
@@ -139,22 +178,15 @@ The green **LIGHT** and purple **SMART** badges show the selected mode. **Cleani
 
 </details>
 
-<details>
+<details open>
 <summary>Upgrading from a version with Raw mode</summary>
 
 A saved Smart shortcut takes priority over a former Raw shortcut. If only the Raw shortcut was customized, it now starts Smart Cleanup.
 
 </details>
 
-<details>
-<summary>Using the fallback shortcut handler</summary>
-
-The default macOS handler watches modifier changes locally. With the fallback handler, choose the mode before speaking. Use **Option + Space** for Light or **Option + Shift + Space** for Smart. Mid-recording switching requires the default handler.
-
-</details>
-
-<details>
-<summary>See the setup and recording indicators</summary>
+<details open>
+<summary>Recording indicators · simulated examples</summary>
 
 [First launch](docs/images/tour/setup.png) · [Light](docs/images/tour/listening.png) · [Smart](docs/images/tour/smart-listening.png) · [Refining](docs/images/tour/processing.png) · [Result](docs/images/tour/result.png)
 
@@ -173,7 +205,14 @@ The default macOS handler watches modifier changes locally. With the fallback ha
 
 For an **unedited recording**, the speech model runs on your Mac. Light adds punctuation and corrects common English grammar. It leaves explicitly detected non-English text alone. Smart can refine that draft with a second model. If the edit fails validation or takes too long, the Light draft survives.
 
-<p align="center"><img src="assets/diagrams/cleanup-paths.svg" width="460" alt="Local speech recognition produces a draft. Automatic cleanup applies Light, then optionally Smart. Confirmed Live edits bypass both. Each path checks the original field before paste."></p>
+<details open>
+<summary>Follow the draft from speech to paste</summary>
+
+<p align="center">
+  <img src="assets/diagrams/cleanup-paths.svg" width="460" alt="Local speech recognition produces a draft. Automatic cleanup applies Light, then optionally Smart. Confirmed Live edits bypass both. Each path checks the original field before paste.">
+</p>
+
+</details>
 
 A [confirmed Live edit](#correct-a-word-while-you-speak) takes a shorter path straight to the destination check. In either case, the original field must still be focused and safe for insertion.
 
@@ -181,7 +220,16 @@ A [confirmed Live edit](#correct-a-word-while-you-speak) takes a shorter path st
 
 Follow **Mac shortcuts** down the middle for an unedited recording. The left side shows how the React interface sends Vocabulary changes and History retries to Rust through Tauri. The right side shows the optional Smart provider.
 
-<p align="center"><a href="assets/diagrams/developer-architecture.svg"><img src="assets/diagrams/developer-architecture.svg" width="850" alt="React invokes Tauri commands for saved words and retry jobs. The Rust coordinator controls microphone capture. Local recognition feeds cleanup, which validates optional Smart edits. Rust handles History and checks the macOS field before pasting."></a></p>
+<details open>
+<summary>Explore the Mac app architecture</summary>
+
+<p align="center">
+  <a href="assets/diagrams/developer-architecture.svg">
+    <img src="assets/diagrams/developer-architecture.svg" width="850" alt="React invokes Tauri commands for saved words and retry jobs. The Rust coordinator controls microphone capture. Local recognition feeds cleanup, which validates optional Smart edits. Rust handles History and checks the macOS field before pasting.">
+  </a>
+</p>
+
+</details>
 
 [Open the developer diagram](assets/diagrams/developer-architecture.svg) · [Architecture notes](docs/architecture.md) · [Build and test](BUILD.md#build-and-run)
 
@@ -204,7 +252,7 @@ Follow **Mac shortcuts** down the middle for an unedited recording. The left sid
 | Speech recognition failed | If History saved the audio, choose **History → Re-transcribe**. Copy the new text from the updated entry. A retry does not paste. |
 | Smart changed a detail | Review names, numbers and negation. If the app rejects a proposed edit, it keeps the Light draft. The default Ollama setup allows 400 ms to check the model and two seconds for live refinement. |
 | Smart leaves my words unchanged | Check for a manual Live edit first. Try the [lunch correction](#optional-smart-cleanup). Clean sentences may stay the same. Check that Ollama is running and `ollama list` shows the [cleanup model](#optional-smart-cleanup). If cleanup fails or times out, the app uses the Light Cleanup result. |
-| Dictation fails offline | Reconnect and finish downloading the speech model. Only Smart needs the extra cleanup model. |
+| Dictation fails offline | Reconnect and finish downloading the speech model. Light needs no extra cleanup model. |
 
 ## Contributing
 
