@@ -191,6 +191,7 @@ enum Command {
         active: ActiveStream,
         run: RunOptions,
         stream: StreamOptions,
+        fast_preview: bool,
         reply: Reply<Result<(), EngineError>>,
     },
     Feed {
@@ -440,6 +441,7 @@ impl EngineSupervisor {
         &self,
         run: RunOptions,
         stream: StreamOptions,
+        fast_preview: bool,
         on_progress: impl FnMut(StreamProgress) + Send + 'static,
     ) -> Result<StreamHandle, EngineError> {
         let id = self.shared.next_id();
@@ -457,6 +459,7 @@ impl EngineSupervisor {
             },
             run,
             stream,
+            fast_preview,
             reply,
         })
         .unwrap_or_else(|| Err(engine_stopped()))?;
@@ -676,9 +679,10 @@ impl Owner {
                     active,
                     run,
                     stream,
+                    fast_preview,
                     reply,
                 } => {
-                    let _ = reply.send(self.stream_begin(active, &run, &stream));
+                    let _ = reply.send(self.stream_begin(active, &run, &stream, fast_preview));
                 }
                 Command::Feed { id, pcm } => self.feed(id, &pcm),
                 Command::Finalize {
@@ -963,6 +967,7 @@ impl Owner {
         active: ActiveStream,
         run: &RunOptions,
         stream: &StreamOptions,
+        fast_preview: bool,
     ) -> Result<(), EngineError> {
         self.end_stream();
         if self.shared.cancelled_since(active.epoch) {
@@ -973,6 +978,7 @@ impl Owner {
         let request = Request::StreamBegin {
             run: run.clone(),
             stream: stream.clone(),
+            fast_preview,
         };
         match worker.call(&request, None, CALL_FLOOR) {
             Ok(Response::Ok) => {
@@ -1604,8 +1610,12 @@ mod tests {
         engine: &EngineSupervisor,
         pcm: &[f32],
     ) -> Result<Option<Finalized>, EngineError> {
-        let stream =
-            engine.start_stream(RunOptions::default(), StreamOptions::default(), |_| {})?;
+        let stream = engine.start_stream(
+            RunOptions::default(),
+            StreamOptions::default(),
+            false,
+            |_| {},
+        )?;
         feed_paced(&stream, pcm);
         stream.finalize(false)
     }
@@ -1729,7 +1739,12 @@ mod tests {
         let engine = EngineSupervisor::new(true);
         engine.load(spec()).unwrap();
         let stream = engine
-            .start_stream(RunOptions::default(), StreamOptions::default(), |_| {})
+            .start_stream(
+                RunOptions::default(),
+                StreamOptions::default(),
+                false,
+                |_| {},
+            )
             .unwrap();
         feed_paced(&stream, &pcm);
         let finalize = thread::spawn(move || stream.finalize(false));
@@ -1756,7 +1771,12 @@ mod tests {
         let engine = EngineSupervisor::new(true);
         engine.load(spec()).unwrap();
         let stream = engine
-            .start_stream(RunOptions::default(), StreamOptions::default(), |_| {})
+            .start_stream(
+                RunOptions::default(),
+                StreamOptions::default(),
+                false,
+                |_| {},
+            )
             .unwrap();
         feed_paced(&stream, &pcm);
         wait_in_flight(&engine, "stream feed");

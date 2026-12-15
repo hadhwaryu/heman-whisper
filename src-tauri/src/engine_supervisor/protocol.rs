@@ -41,6 +41,7 @@ pub enum Request {
     StreamBegin {
         run: RunOptions,
         stream: StreamOptions,
+        fast_preview: bool,
     },
     /// Followed by the PCM frame to feed.
     Feed,
