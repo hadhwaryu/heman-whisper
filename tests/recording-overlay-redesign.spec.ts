@@ -32,6 +32,11 @@ async function openOverlay(page: Page, stallSettings = false) {
             if (stallSettings) return new Promise(() => {});
             return { app_language: "en" };
           }
+          if (command === "begin_live_edit")
+            return document.body.dataset.finished ? 43 : 42;
+          if (command === "finish_live_edit") {
+            document.body.dataset.finished = JSON.stringify(args);
+          }
           if (command === "cancel_operation") {
             dispatchEvent(new Event("overlay-test-cancel"));
           }
@@ -374,6 +379,91 @@ for (const smart of [false, true]) {
     });
   }
 }
+
+async function openEditor(page: Page) {
+  await page.setViewportSize({ width: 400, height: 120 });
+  await openOverlay(page);
+  await showOverlay(page, "streaming", true);
+  await emit(page, "recording-ready");
+  await emit(page, "stream-text-event", {
+    committed: "use Angular",
+    tentative: "today",
+  });
+  const editor = page.getByRole("textbox");
+  await expect(editor).toHaveValue("use Angular today", { timeout: 1500 });
+  await expect(editor).not.toBeFocused();
+  return editor;
+}
+
+test("Live editor keeps mid-sentence changes through speech and finalization", async ({
+  page,
+}) => {
+  const editor = await openEditor(page);
+  await editor.click();
+  await editor.evaluate((el: HTMLTextAreaElement) =>
+    el.setSelectionRange(4, 11),
+  );
+  await editor.press("Backspace");
+  await expect(editor).toHaveValue("use  today");
+  await editor.press("Meta+z");
+  await expect(editor).toHaveValue("use Angular today");
+  await editor.press("Meta+Shift+z");
+  await expect(editor).toHaveValue("use  today");
+  await emit(page, "stream-text-event", {
+    committed: "use Angular today",
+    tentative: "React",
+  });
+  await expect(editor).toHaveValue("use React today");
+  await expect(editor).toBeFocused();
+  await expect(page.getByRole("status")).toContainText("Edited");
+  await emit(page, "live-edit-finish", {
+    id: 42,
+    raw: "use Angular today React",
+  });
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-finished",
+    JSON.stringify({ id: 42, text: "use React today" }),
+  );
+  await expect(editor).not.toBeFocused();
+});
+
+test("Live editor protects delete-all on split and resets for the next recording", async ({
+  page,
+}) => {
+  const editor = await openEditor(page);
+  await editor.selectText();
+  await editor.press("Backspace");
+  await expect(editor).toHaveValue("");
+  await expect(editor).toBeFocused();
+  await showOverlay(page, "recording");
+  await emit(page, "live-edit-finish", { id: 42, raw: "use Angular today" });
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-finished",
+    JSON.stringify({ id: 42, text: "" }),
+  );
+  await emit(page, "hide-overlay");
+  await showOverlay(page, "streaming");
+  await emit(page, "stream-text-event", { committed: "fresh", tentative: "" });
+  await expect(editor).toHaveValue("fresh");
+  await editor.click();
+  await emit(page, "live-edit-finish", { id: 43, raw: "Fresh." });
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-finished",
+    JSON.stringify({ id: 43, text: null }),
+  );
+});
+
+test("late replies cannot freeze a new Live transcript", async ({ page }) => {
+  const editor = await openEditor(page);
+  await emit(page, "live-edit-finish", { id: 41, raw: "stale" });
+  await emit(page, "stream-text-event", {
+    committed: "current",
+    tentative: "",
+  });
+  await expect(editor).toHaveValue("current", { timeout: 1000 });
+  await editor.click();
+  await expect(editor).toBeEditable();
+});
 
 for (const position of ["top", "bottom"]) {
   test(
