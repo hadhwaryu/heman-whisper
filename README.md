@@ -14,13 +14,13 @@
   <a href="#getting-started"><strong>Get started</strong></a> ·
   <a href="https://hadhwaryu.github.io/heman-whisper/">Try the simulation</a> ·
   <a href="#recording-controls">Shortcuts</a> ·
-  <a href="#correct-a-word-while-you-speak">Edit in Live</a> ·
+  <a href="#live-preview">Live preview</a> ·
   <a href="#speech-models">Models</a> ·
   <a href="#privacy-and-permissions">Privacy</a> ·
   <a href="#troubleshooting">Help</a>
 </p>
 
-Heman Whisper turns speech into text on Apple silicon Macs. Speak into the app you’re using, correct names in the live preview, or let an optional editor remove a false start. Once you download a speech model, basic dictation works offline without an account or API key.
+Heman Whisper turns speech into text on Apple silicon Macs. Watch your words appear as you speak, then review the result in the app you’re using. Once you download a speech model, basic dictation works offline without an account or API key.
 
 **Source beta** · [Build the Mac app](#build-the-macos-app) or [try the browser simulation](https://hadhwaryu.github.io/heman-whisper/) without installing anything.
 
@@ -50,7 +50,7 @@ Say **“Lunch on Tuesday, actually no, Wednesday at three.”** Both modes use 
 ## Why Heman Whisper?
 
 - **Switch mid-sentence.** Start with Light and switch to Smart without recording again.
-- **Correct a name by voice.** Select a word in [Live](#correct-a-word-while-you-speak) and say its replacement.
+- **Follow along as you speak.** [Live preview](#live-preview) shows your draft while your app keeps keyboard focus.
 - **Keep control of the destination.** If you switch fields, the app skips the paste. With saving enabled, recover the transcript from History.
 
 ## Getting started
@@ -107,7 +107,7 @@ These are the defaults for a new Mac profile. Either side of the keyboard works.
 | While dictating | What to do |
 | --- | --- |
 | Start | Tap **Control** for Light or **Option** for Smart and speak. **Listening** means audio is arriving. A sleeping microphone may take a moment to wake. |
-| Switch | Tap the other key to switch modes. For unedited speech the last mode applies to the whole draft. |
+| Switch | Tap the other key to switch modes. The last mode applies to the whole draft. |
 | Finish | Tap the active key again to paste once. With native Mac shortcuts you can also press **Return** or **keypad Enter** in hands-free mode. By default the text stays in the field for review. |
 | Cancel | Press <kbd>Escape</kbd> while recording to discard the take instead of pasting it. |
 | Start again | If the last recording is still processing, let the new recording become active before using Return. |
@@ -117,7 +117,7 @@ The green **LIGHT** and purple **SMART** badges show the selected mode. **Cleani
 <details>
 <summary>Switch modes while holding a key or using Shift</summary>
 
-**Hold to talk.** Hold either shortcut, speak and release to finish. With the default Mac shortcuts, keep **Control** down and tap **Option** to switch to Smart. Tap **Option** again to return to Light. You can also start with **Option** and tap **Control**. To change hands, press the other shortcut before releasing the first. The badge shows the cleanup mode for unedited speech. Release the last key to paste once.
+**Hold to talk.** Hold either shortcut, speak and release to finish. With the default Mac shortcuts, keep **Control** down and tap **Option** to switch to Smart. Tap **Option** again to return to Light. You can also start with **Option** and tap **Control**. To change hands, press the other shortcut before releasing the first. The badge shows the active cleanup mode. Release the last key to paste once.
 
 **Use Shift.** If you tapped **Control** to start Light, pressing **Shift** changes only the cleanup mode to Smart. It leaves **Control** as the finish key, even after you release Shift.
 
@@ -147,13 +147,13 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M
 
 **Qwen3-ASR 1.7B** in the speech picker transcribes audio. Selecting it won’t install the Smart editor.
 
-The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Option**, repeat the same sentence without editing it, then tap **Option** again. Smart may keep only Wednesday. If the model is unavailable or the edit fails validation, you’ll see the Light result.
+The default endpoint is `http://127.0.0.1:11434/v1`. In TextEdit, tap **Option**, repeat the same sentence, then tap **Option** again. Smart may keep only Wednesday. If the model is unavailable or the edit fails validation, you’ll see the Light result.
 
 ## Speech models
 
 | If you want to… | Choose |
 | --- | --- |
-| Dictate in English and edit the live preview | **Parakeet Unified English 0.6B**. Start here. |
+| Dictate in English with Live preview | **Parakeet Unified English 0.6B**. Start here. |
 | Transcribe speech in multiple languages | **Qwen3-ASR 1.7B**. Check support for your languages in Models. |
 | Try another English recognizer | **Whisper Medium English**. Compare it with Parakeet using the same sentence. |
 
@@ -188,7 +188,7 @@ To reproduce the warm runs, choose a model unload delay other than **Immediately
 
 [Compare memory, first runs and transcripts](docs/benchmarks/README.md) · [Raw measurements](docs/benchmarks/runs.json)
 
-## Correct a word while you speak
+## Live preview
 
 Open **Preferences** and check three settings before you start.
 
@@ -196,18 +196,18 @@ Open **Preferences** and check three settings before you start.
 - In **Advanced → Overlay**, choose **Live**.
 - In **Speech & sound**, turn off **Noise reduction**.
 
-Imagine you’re inviting Maya to lunch and the preview says “Mia.” Select **Mia** in the Live preview and say **“Maya.”** You can also type the replacement. Look for **Edited**. New speech goes at the cursor in the preview. Tap the active shortcut to finish.
+The Live preview is read-only. Keep your cursor in the app where you want the text. As you speak, the model may revise earlier words. You can scroll back to review them.
 
 <details open>
-<summary>Replace a name in the Live preview</summary>
+<summary>Watch the preview and finish in TextEdit</summary>
 
 <p align="center">
-  <img src="assets/diagrams/live-correction.svg" width="460" alt="Illustrated edit. In Lunch with Mia at three, select Mia and say Maya. The edited draft reads Lunch with Maya at three.">
+  <img src="assets/diagrams/live-preview.svg" width="460" alt="Live shows a draft as you speak. Tap your active shortcut to finish. Review and edit the pasted sentence in TextEdit.">
 </p>
 
 </details>
 
-When you finish, the app keeps the entire edited segment as written, including words you added after the correction. Neither Light nor Smart cleans it up again. This changes only the pending text, never words already pasted. [How Live protects edits](docs/features/editable-live.md)
+Tap the active shortcut again to finish. Heman Whisper applies the selected cleanup mode and checks the original field before pasting. If a name still looks wrong, edit it in your app. [How Live preview works](docs/features/live-preview.md)
 
 ### Teach the app a recurring name
 
@@ -224,18 +224,18 @@ Open **Vocabulary**, enter `Project Aurora` in **Word or phrase** and press **En
 
 ## How dictation works
 
-For an **unedited recording**, the speech model runs on your Mac. Light adds punctuation and corrects common English grammar. It leaves explicitly detected non-English text alone. Smart can refine that draft with a second model. If the edit fails validation or takes too long, the Light draft survives.
+The speech model runs on your Mac. Light adds punctuation and corrects common English grammar. It leaves explicitly detected non-English text alone. Smart can refine that draft with a second model. If the edit fails validation or takes too long, the Light draft survives.
 
 <details open>
 <summary>Follow the draft from speech to paste</summary>
 
 <p align="center">
-  <img src="assets/diagrams/cleanup-paths.svg" width="460" alt="Local speech recognition produces a draft. Automatic cleanup applies Light, then optionally Smart. Confirmed Live edits bypass both. Each path checks the original field before paste.">
+  <img src="assets/diagrams/cleanup-paths.svg" width="460" alt="Local speech recognition produces a draft. Light cleans the draft. Smart can refine it. Both modes check the original field before pasting.">
 </p>
 
 </details>
 
-A [confirmed Live edit](#correct-a-word-while-you-speak) takes a shorter path straight to the destination check. In either case, the original field must still be focused and safe for insertion.
+The original field must still be focused and safe for insertion.
 
 ## Developer architecture
 
@@ -246,7 +246,7 @@ A [confirmed Live edit](#correct-a-word-while-you-speak) takes a shorter path st
 | Rust | Coordinates capture, recognition, cleanup and the final destination check. |
 | SQLite | Indexes local History entries. Audio lives in separate WAV files. |
 
-Follow **Mac shortcuts** down the middle for an unedited recording. The left side shows how the React interface sends Vocabulary changes and History retries to Rust through Tauri. The right side shows the optional Smart provider.
+Follow **Mac shortcuts** down the middle to trace a recording. The left side shows how the React interface sends Vocabulary changes and History retries to Rust through Tauri. The right side shows the optional Smart provider.
 
 <details open>
 <summary>Explore the Mac app architecture</summary>
@@ -262,7 +262,7 @@ Follow **Mac shortcuts** down the middle for an unedited recording. The left sid
 [Open the developer diagram](assets/diagrams/developer-architecture.svg) · [Architecture notes](docs/architecture.md) · [Build and test](BUILD.md#build-and-run)
 
 - **Recognition.** The [transcription manager](src-tauri/src/managers/transcription.rs) uses a live result when available or processes the recorded samples in a batch.
-- **Manual edits.** [Live finalization](src-tauri/src/actions/live_edit.rs) uses the edited segment directly when the overlay confirms it. If confirmation fails, it does not substitute the unedited transcript.
+- **Preview.** The [Live overlay](src/overlay/RecordingOverlay.tsx) displays provisional words. The final transcript supplies the text for cleanup.
 - **Refinement.** The [Rust cleanup code](src-tauri/src/actions.rs) sends text to the configured provider. The [default setup](#optional-smart-cleanup) uses Ollama on this Mac. The backend also supports Apple Intelligence when configured and available on Apple silicon.
 - **Storage.** When saving is enabled, the app writes WAV files separately from the SQLite [History index](src-tauri/src/managers/history.rs). A [retry job](src-tauri/src/managers/transcription_jobs.rs) reads the saved file and updates the entry without pasting.
 - **Insertion.** The [macOS paste code](src-tauri/src/paste_tx/macos.rs) checks focus and attempts to restore the clipboard if it still owns it.
@@ -272,7 +272,7 @@ Follow **Mac shortcuts** down the middle for an unedited recording. The left sid
 ## Known limitations
 
 - Secure fields, terminals and a change of focus can prevent insertion. Test in a blank TextEdit document first.
-- Live editing requires streaming support and noise reduction turned off. Confirmed manual edits skip both cleanup modes.
+- Live preview requires a streaming model and Noise reduction turned off.
 - Smart can change a detail or leave the draft unchanged. Review the result before sending.
 
 ## Troubleshooting
@@ -298,7 +298,7 @@ Follow **Mac shortcuts** down the middle for an unedited recording. The left sid
 | What happened | What to try |
 | --- | --- |
 | Smart changed a detail | Review names, numbers and negation. If the app rejects a proposed edit, it keeps the Light draft. The default Ollama setup allows 400 ms to check the model and two seconds for live refinement. |
-| Smart leaves my words unchanged | Check for a manual Live edit first. Try the [lunch correction](#optional-smart-cleanup). Clean sentences may stay the same. Check that Ollama is running and `ollama list` shows the [cleanup model](#optional-smart-cleanup). If cleanup fails or times out, the app uses the Light Cleanup result. |
+| Smart leaves my words unchanged | Try the [lunch correction](#optional-smart-cleanup). Clean sentences may stay the same. Check that Ollama is running and `ollama list` shows the [cleanup model](#optional-smart-cleanup). If cleanup fails or times out, the app uses the Light Cleanup result. |
 
 ## Contributing
 

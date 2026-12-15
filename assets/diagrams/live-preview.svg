@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 284" width="460" height="284" role="img" aria-labelledby="title desc">
+  <title id="title">Live preview is read-only</title>
+  <desc id="desc">Watch the draft as you speak, finish with the active shortcut and edit the result in TextEdit.</desc>
+  <style>
+    text {font-family: "Helvetica Neue", Arial, sans-serif; fill:#f4fcf9; font-size:23px}
+    .label {font-size:14px; font-weight:600; fill:#90edc9; letter-spacing:1px}
+    .note {font-size:16px; fill:#d5e6e4}
+  </style>
+  <rect width="460" height="284" rx="22" fill="#102e32"/>
+  <path d="M30 32v5m6-10v15m6-19v23m6-19v15m6-10v5" stroke="#72ebbb" stroke-width="3.5" stroke-linecap="round"/>
+  <text x="70" y="40" class="label">LIVE PREVIEW  /  READ-ONLY</text>
+  <text x="28" y="87">lunch with Maya at three</text>
+  <path d="M44 111v41m-7-7 7 7 7-7" stroke="#72ebbb" stroke-width="2" fill="none" stroke-linejoin="round"/>
+  <text class="note" x="69" y="137">Tap the active shortcut to finish.</text>
+  <rect x="18" y="169" width="424" height="58" rx="12" fill="#1d4647"/>
+  <text x="30" y="206">Lunch with Maya at three.</text>
+  <text x="28" y="259" class="note">Review and edit the result in TextEdit.</text>
+</svg>

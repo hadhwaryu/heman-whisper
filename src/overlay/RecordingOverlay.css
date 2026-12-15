@@ -210,6 +210,9 @@ body {
   min-height: 0;
 }
 .stext-cap {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
   /* Vertical counterpart of the .scard clamp: show fewer lines rather than clip.
      20px = cap padding (12) + card borders (2) + 6px slack for zoom rounding. */
   max-height: min(var(--ov-cap-max-h), calc(100vh - var(--ov-base-h) - 20px));
@@ -247,22 +250,6 @@ body {
 .stext-cap .sloading {
   color: var(--s-muted);
 }
-.scaret {
-  display: inline-block;
-  width: 2px;
-  height: 1.02em;
-  translate: 0 3px;
-  margin-left: 1px;
-  background: var(--s-accent);
-  border-radius: 2px;
-  animation: scaret-blink 1.05s steps(1) infinite;
-}
-@keyframes scaret-blink {
-  50% {
-    opacity: 0;
-  }
-}
-
 .sbase {
   height: var(--ov-base-h);
   flex: none;
@@ -446,52 +433,6 @@ body {
     animation: none !important;
     transition: none !important;
   }
-}
-
-.live-editor {
-  position: relative;
-  flex: none;
-  white-space: pre-wrap;
-  min-height: 1.35em;
-}
-
-.live-editor textarea {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  width: 100%;
-  height: 100%;
-  resize: none;
-  overflow: hidden;
-  font: inherit;
-  letter-spacing: inherit;
-  white-space: inherit;
-  overflow-wrap: inherit;
-  color: transparent;
-  caret-color: var(--s-accent);
-  cursor: text;
-}
-
-.live-editor:focus-within p {
-  visibility: hidden;
-}
-
-.live-editor textarea:focus {
-  color: inherit;
-}
-
-.ov-stage .stext-cap:focus-within {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
-.live-editor textarea[data-locked="true"] {
-  pointer-events: none;
 }
 
 .live-final .stext {

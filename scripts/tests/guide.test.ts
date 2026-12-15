@@ -85,7 +85,7 @@ test("the Mac guide shows native keys and expanded illustrations", () => {
     "dictation.gif",
     "native-models.png",
     "first-dictation.svg",
-    "live-correction.svg",
+    "live-preview.svg",
     "cleanup-paths.svg",
     "developer-architecture.svg",
   ]) {
@@ -100,4 +100,23 @@ test("the Mac guide shows native keys and expanded illustrations", () => {
     expect(svg).toContain("<path");
     expect(svg).toContain("<title");
   }
+});
+
+test("Live guides keep editing in the destination and show both cleanup modes", () => {
+  for (const file of [
+    "README.md",
+    "site/index.html",
+    "assets/diagrams/live-preview.svg",
+  ]) {
+    const text = readFileSync(file, "utf8").replace(/\s+/g, " ");
+    expect(text).toMatch(/Live.{0,50}read-only/i);
+    expect(text).toMatch(/edit.{0,40}(your app|TextEdit)/i);
+    expect(text).not.toMatch(
+      /edited in live|live-correction|live_edit|editable-live|correct-a-word-while-you-speak/i,
+    );
+  }
+  const cleanup = readFileSync("assets/diagrams/cleanup-paths.svg", "utf8");
+  expect(cleanup).toMatch(/Light.*Smart/i);
+  expect(cleanup).toContain("Check the original field");
+  expect(cleanup).not.toMatch(/skip both|unedited|edited in live/i);
 });

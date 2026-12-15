@@ -1192,17 +1192,7 @@ pub fn run(cli_args: CliArgs) {
             }
             _ => {}
         })
-        .invoke_handler({
-            let editor: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
-                actions::live_edit::begin_live_edit,
-                actions::live_edit::end_live_focus,
-                actions::live_edit::finish_live_edit
-            ];
-            move |invoke| match invoke.message.command() {
-                "begin_live_edit" | "end_live_focus" | "finish_live_edit" => editor(invoke),
-                _ => invoke_handler(invoke),
-            }
-        })
+        .invoke_handler(invoke_handler)
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
