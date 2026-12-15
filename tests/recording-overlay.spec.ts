@@ -16,7 +16,11 @@ async function openOverlay(page: Page) {
             return;
           }
           if (command === "get_app_settings") {
-            return new Promise(() => {});
+            document.documentElement.dataset.settingsDenied = "true";
+            throw new Error("Unavailable in overlay");
+          }
+          if (command === "overlay_preferences") {
+            return [localStorage.getItem("test-language") ?? "en", "light"];
           }
           if (command === "cancel_operation") {
             dispatchEvent(new Event("overlay-test-cancel"));
@@ -250,3 +254,25 @@ for (const state of ["recording", "streaming"]) {
     await expect(status).not.toContainText("Hands-free");
   });
 }
+
+test("show refreshes language with full settings denied", async ({ page }) => {
+  await openOverlay(page);
+  const show = () =>
+    emit(page, "show-overlay", {
+      state: "recording",
+      withAi: false,
+      position: "top",
+    });
+  await show();
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await emit(page, "hide-overlay");
+  await page.evaluate(() => localStorage.setItem("test-language", "fr"));
+  await show();
+  await expect(page.getByRole("button", { name: "Annuler" })).toBeVisible({
+    timeout: 2000,
+  });
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-settings-denied",
+    "true",
+  );
+});

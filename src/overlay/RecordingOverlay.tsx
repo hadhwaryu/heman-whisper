@@ -12,7 +12,8 @@ import type {
   StreamWorkKind,
 } from "@/bindings";
 import { NoticeBadgeIcon } from "@/components/icons/NoticeBadgeIcon";
-import i18n, { syncLanguageFromSettings } from "@/i18n";
+import i18n from "@/i18n";
+import { refreshOverlayPreferences } from "./preferences";
 import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
@@ -198,7 +199,7 @@ const RecordingOverlay: React.FC = () => {
             setSession((s) => s + 1); // remount the card fresh for this session
           }
           setIsVisible(true);
-          void syncLanguageFromSettings();
+          void refreshOverlayPreferences();
         },
       );
 

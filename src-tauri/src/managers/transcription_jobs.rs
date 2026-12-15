@@ -134,7 +134,7 @@ impl TranscriptionJobManager {
         )?;
         let file = std::fs::File::create_new(&recording)?;
         if let Err(e) = super::history::track_pending(&recording) {
-            remove_recording(&recording);
+            remove_recording(&hm, &recording);
             return Err(e);
         }
         let result =
@@ -145,7 +145,7 @@ impl TranscriptionJobManager {
                 ))
             });
         if let Err(e) = result {
-            remove_recording(&recording);
+            remove_recording(&hm, &recording);
             return Err(e);
         }
 
@@ -156,7 +156,7 @@ impl TranscriptionJobManager {
         let entry = match hm.save_file_entry(file_name, source_name) {
             Ok(entry) => entry,
             Err(e) => {
-                remove_recording(&recording);
+                remove_recording(&hm, &recording);
                 return Err(e);
             }
         };
@@ -362,8 +362,9 @@ enum JobEnd {
 }
 
 /// Best-effort cleanup; the caller is already reporting the failure.
-fn remove_recording(path: &Path) {
+fn remove_recording(history: &HistoryManager, path: &Path) {
     if super::history::discard_pending(path).is_err() {
+        history.report_cleanup_pending();
         error!("Failed to remove pending import");
     }
 }

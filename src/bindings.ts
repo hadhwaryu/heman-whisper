@@ -1253,7 +1253,7 @@ language: string | null;
  * How that language was chosen; `None` before it was recorded.
  */
 language_source: LanguageSource | null }
-export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number; cleanup_pending: boolean } | { action: "toggled"; id: number }
+export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "cleanup_pending" } | { action: "deleted"; id: number; cleanup_pending: boolean } | { action: "toggled"; id: number }
 /**
  * Result of changing keyboard implementation
  */

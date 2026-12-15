@@ -58,6 +58,8 @@ pub enum HistoryUpdatePayload {
     Added { entry: HistoryEntry },
     #[serde(rename = "updated")]
     Updated { entry: HistoryEntry },
+    #[serde(rename = "cleanup_pending")]
+    CleanupPending,
     #[serde(rename = "deleted")]
     Deleted { id: i64, cleanup_pending: bool },
     #[serde(rename = "toggled")]
@@ -195,9 +197,7 @@ impl HistoryManager {
         // Initialize database and run migrations synchronously
         manager.init_database()?;
         if manager.reconcile_recordings().is_err() {
-            manager
-                .cleanup_pending
-                .store(true, std::sync::atomic::Ordering::Release);
+            manager.report_cleanup_pending();
             warn!("Some recording cleanup is still pending");
         }
 
@@ -613,7 +613,18 @@ impl HistoryManager {
         Ok(path)
     }
 
+    pub(crate) fn report_cleanup_pending(&self) {
+        self.cleanup_pending
+            .store(true, std::sync::atomic::Ordering::Release);
+        let _ = HistoryUpdatePayload::CleanupPending.emit_to(&self.app_handle, "main");
+    }
+
     fn prune(&self, cutoff: i64, keep: usize, explicit: Option<i64>) -> Result<()> {
+        self.prune_entries(cutoff, keep, explicit)
+            .inspect_err(|_| self.report_cleanup_pending())
+    }
+
+    fn prune_entries(&self, cutoff: i64, keep: usize, explicit: Option<i64>) -> Result<()> {
         let mut conn = self.get_connection()?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let entries = if let Some(id) = explicit {
@@ -652,13 +663,10 @@ impl HistoryManager {
                 failed = true;
             }
         }
-        if failed {
-            self.cleanup_pending
-                .store(true, std::sync::atomic::Ordering::Release);
-        }
-        let cleanup_pending = self
-            .cleanup_pending
-            .load(std::sync::atomic::Ordering::Acquire);
+        let cleanup_pending = failed
+            || self
+                .cleanup_pending
+                .load(std::sync::atomic::Ordering::Acquire);
         for (id, _) in entries {
             let _ = (HistoryUpdatePayload::Deleted {
                 id,

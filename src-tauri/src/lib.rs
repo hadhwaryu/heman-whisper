@@ -21,6 +21,7 @@ mod memory;
 mod notices;
 mod overlay;
 mod paste_tx;
+mod playback;
 pub mod portable;
 #[cfg(target_os = "linux")]
 mod primary_selection;
@@ -865,6 +866,13 @@ pub fn run(cli_args: CliArgs) {
 
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("recording", |context, request, responder| {
+            let id = playback::entry(context.webview_label(), request.uri().path());
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(playback::serve(&app, id, request));
+            });
+        })
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_dialog::init())
         .plugin(

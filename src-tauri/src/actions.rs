@@ -1039,7 +1039,9 @@ async fn cancellation_never_leaves_unindexed_audio() {
             .recognize(
                 (vec![0.5; 512], None),
                 || cancelled.get(),
-                |samples| PendingWav::save(dir.path(), samples),
+                |samples| {
+                    PendingWav::save(dir.path(), samples, || panic!("unexpected cleanup failure"))
+                },
                 |_| {
                     cancelled.set(during_asr);
                     Err(anyhow::anyhow!("test"))
@@ -1053,21 +1055,45 @@ async fn cancellation_never_leaves_unindexed_audio() {
     }
 }
 
-// A canceled take must never leave a recording outside history retention.
+#[tokio::test]
+async fn failed_unindexed_cleanup_reports_pending() {
+    let dir = tempfile::tempdir().unwrap();
+    let warned = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let signal = warned.clone();
+    let wav = PendingWav::save(dir.path(), vec![0.5; 512], move || {
+        signal.store(true, std::sync::atomic::Ordering::Release)
+    })
+    .await
+    .unwrap();
+    std::fs::remove_file(wav.path.with_extension("wav.pending")).unwrap();
+    drop(wav);
+    assert!(warned.load(std::sync::atomic::Ordering::Acquire));
+}
+
+// A canceled take must never silently leave a recording outside history retention.
 struct PendingWav {
+    cleanup_failed: Box<dyn Fn() + Send>,
     path: std::path::PathBuf,
     name: String,
 }
 
 impl PendingWav {
-    fn save(dir: &std::path::Path, samples: Vec<f32>) -> impl Future<Output = Option<Self>> {
+    fn save(
+        dir: &std::path::Path,
+        samples: Vec<f32>,
+        cleanup_failed: impl Fn() + Send + 'static,
+    ) -> impl Future<Output = Option<Self>> {
         let name = format!("whisperpace-{}.wav", chrono::Utc::now().timestamp_micros());
         let path = dir.join(&name);
         let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Self> {
             // Only remove a file this take actually created.
             crate::managers::history::verify_recordings_dir(path.parent().unwrap())?;
             std::fs::File::create_new(&path)?;
-            let pending = Self { path, name };
+            let pending = Self {
+                path,
+                name,
+                cleanup_failed: Box::new(cleanup_failed),
+            };
             crate::managers::history::track_pending(&pending.path)?;
             crate::audio_toolkit::save_wav_file(&pending.path, &samples)?;
             crate::audio_toolkit::verify_wav_file(&pending.path, samples.len())?;
@@ -1101,6 +1127,7 @@ impl PendingWav {
 impl Drop for PendingWav {
     fn drop(&mut self) {
         if !self.name.is_empty() && crate::managers::history::discard_pending(&self.path).is_err() {
+            (self.cleanup_failed)();
             error!("Could not remove unindexed recording");
         }
     }
@@ -1470,7 +1497,12 @@ impl ShortcutAction for TranscribeAction {
                         .recognize(
                             (samples, enhanced),
                             || rm.was_cancelled_since(cancel_generation),
-                            |samples| PendingWav::save(hm.recordings_dir(), samples),
+                            |samples| {
+                                let history = hm.clone();
+                                PendingWav::save(hm.recordings_dir(), samples, move || {
+                                    history.report_cleanup_pending()
+                                })
+                            },
                             |audio| tm.transcribe_recording(audio),
                         )
                         .await

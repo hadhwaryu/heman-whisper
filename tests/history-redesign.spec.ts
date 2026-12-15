@@ -37,6 +37,9 @@ async function openHistory(
             case "plugin:event|listen":
               if (args?.event === "history-update-payload" && args.handler) {
                 const callback = callbacks[args.handler - 1];
+                window.addEventListener("failed-prune", () =>
+                  callback({ payload: { action: "cleanup_pending" } }),
+                );
                 window.addEventListener("failed-unlink", () =>
                   callback({
                     payload: {
@@ -276,4 +279,15 @@ test("failed unlink warns while History is open", async ({ page }) => {
   await expect(
     page.getByText(/Some local audio could not be removed/),
   ).toBeVisible();
+});
+
+test("failed prune warns without deleting a History row", async ({ page }) => {
+  await openHistory(page, "saved");
+  const entry = page.getByText("The service times out after fifteen seconds.");
+  await expect(entry).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("failed-prune")));
+  await expect(
+    page.getByText(/Some local audio could not be removed/),
+  ).toBeVisible();
+  await expect(entry).toBeVisible();
 });

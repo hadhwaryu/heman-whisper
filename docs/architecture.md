@@ -7,7 +7,7 @@
 - Light is the fallback. Smart has two seconds including discovery, uses a local provider and rejects unexplained changes in word order or content. This conservative policy can reject valid paraphrases. No rule guarantees transcription accuracy.
 - The Mac checks field identity, security and selection before one paste attempt. A clipboard read shows dispatch activity only. The main window offers explicit copy for up to 60 seconds. Cancellation and a new take invalidate recovery. A rapid follow-up can detach a take before the recorder reports frame loss. That take skips automatic paste and raises an interruption notice. A dispatched chord without a receipt raises a separate warning to check the destination.
 - History pause changes require a store save acknowledgement. Retention uses SQLite transactions and orders ties by ID. Pending markers allow startup to remove unindexed recordings or preserve indexed files after interruption. No scan deletes unmarked files.
-- The overlay only needs display preferences, a native channel for allowlisted events, cancellation and notice dismissal. The main window resolves playback by History ID. Native release acceptance and rollback follow [the release checklist](public-beta-release.md).
+- The overlay only needs display preferences, a native channel for allowlisted events, cancellation and notice dismissal. The main window requests audio by History ID through the recording protocol. The native handler checks the webview label and serves ranges up to 2 MiB. The generic asset protocol is disabled. Native release acceptance and rollback follow [the release checklist](public-beta-release.md).
 
 See [the regression matrix](plans/architecture-safety.md) and [current feature index](features/README.md).
 

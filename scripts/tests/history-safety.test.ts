@@ -29,9 +29,12 @@ test("visible history receives retention deletions", async () => {
 test("overlay and audio playback have restricted capabilities", async () => {
   const { security } = JSON.parse(await read("src-tauri/tauri.conf.json")).app;
   expect(security.csp).toBeTruthy();
-  expect(security.assetProtocol.scope.allow).toEqual([
-    "$APPDATA/recordings/*.wav",
-  ]);
+  expect(security.assetProtocol.enable).toBe(false);
+  expect(security.csp).not.toContain("asset:");
+  expect(security.csp).toContain("recording:");
+  expect(await read("src-tauri/src/lib.rs")).toContain(
+    "context.webview_label()",
+  );
   const caps = JSON.parse(await read("src-tauri/capabilities/default.json"));
   expect(caps.windows).toEqual(["main"]);
 });

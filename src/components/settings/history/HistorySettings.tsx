@@ -232,6 +232,8 @@ export const HistorySettings: React.FC = () => {
           payload.entry,
           ...prev.filter((entry) => entry.id !== payload.entry.id),
         ]);
+      } else if (payload.action === "cleanup_pending") {
+        setCleanupPending(true);
       } else if (payload.action === "deleted") {
         if (payload.cleanup_pending) setCleanupPending(true);
         setEntries((prev) => prev.filter((entry) => entry.id !== payload.id));
@@ -274,14 +276,14 @@ export const HistorySettings: React.FC = () => {
   const getAudioUrl = useCallback(
     async (entryId: number) => {
       try {
+        if (osType !== "linux") {
+          return convertFileSrc(String(entryId), "recording");
+        }
         const result = await commands.getAudioFilePath(entryId);
         if (result.status === "ok") {
-          if (osType === "linux") {
-            const fileData = await readFile(result.data);
-            const blob = new Blob([fileData], { type: "audio/wav" });
-            return URL.createObjectURL(blob);
-          }
-          return convertFileSrc(result.data, "asset");
+          const fileData = await readFile(result.data);
+          const blob = new Blob([fileData], { type: "audio/wav" });
+          return URL.createObjectURL(blob);
         }
         return null;
       } catch (error) {
