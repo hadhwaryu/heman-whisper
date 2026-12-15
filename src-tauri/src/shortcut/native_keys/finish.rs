@@ -266,6 +266,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn accepted_return_survives_secure_input_before_poll_once() {
+        let owner = Instant::now();
+        let keys = vec![Hotkey {
+            modifiers: handy_keys::Modifiers::empty(),
+            key: Some(Key::Return),
+        }];
+        let mut state = State {
+            armed: true,
+            ..State::default()
+        };
+        assert_eq!(
+            state.decide(&keys, 0x24, true, false, 0, false),
+            Decision::Finish
+        );
+        // Secure Input begins after the accepted down but before the manager polls.
+        assert_eq!(
+            state.decide(&keys, 0x24, false, false, 0, true),
+            Decision::Swallow
+        );
+        let mut routes = super::super::DictationKeys {
+            enter_owner: Some(owner),
+            finish: Some(FinishListener {
+                owner,
+                keys,
+                state: Arc::new(Mutex::new(state)),
+            }),
+            ..Default::default()
+        };
+        assert_eq!(routes.take_finish(), Some(owner));
+        assert_eq!(routes.take_finish(), None);
+        assert!(routes.enter_owner.is_none());
+    }
+
+    #[test]
     fn secure_gap_does_not_turn_repeats_into_finish_or_lose_an_unowned_up() {
         use Decision::*;
         let keys = [Hotkey {

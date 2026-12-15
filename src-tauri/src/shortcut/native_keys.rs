@@ -151,18 +151,13 @@ impl DictationKeys {
         }
     }
 
-    fn poll_finish(&mut self, app: &AppHandle, secure: bool) {
-        let Some(finish) = self.finish.as_ref().filter(|f| f.triggered()) else {
-            return;
-        };
-        let owner = finish.owner;
+    // Secure Input is checked when the tap consumes Return. Once accepted,
+    // deliver that stop exactly once. Insertion separately validates the field.
+    fn take_finish(&mut self) -> Option<std::time::Instant> {
+        let owner = self.finish.as_ref().filter(|f| f.triggered())?.owner;
         self.enter_owner = None;
         self.finish = None;
-        if !secure {
-            if let Some(coordinator) = app.try_state::<crate::TranscriptionCoordinator>() {
-                coordinator.finish_enter(owner);
-            }
-        }
+        Some(owner)
     }
 
     fn cancel_hidden_release(&mut self, app: &AppHandle) {
@@ -373,7 +368,11 @@ impl NativeKeysState {
                 let now = std::time::Instant::now();
                 // Secure Input can swallow the only remaining key-up event.
                 let secure = crate::secure_input::is_enabled_now();
-                alias.poll_finish(&app, secure);
+                if let Some(owner) = alias.take_finish() {
+                    if let Some(coordinator) = app.try_state::<crate::TranscriptionCoordinator>() {
+                        coordinator.finish_enter(owner);
+                    }
+                }
                 if secure {
                     alias.cancel_hidden_release(&app);
                 }
