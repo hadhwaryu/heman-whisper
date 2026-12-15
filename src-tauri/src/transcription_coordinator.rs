@@ -317,6 +317,18 @@ impl CoordinatorState {
         matches!(self.stage, Stage::Recording(_)) && self.hold.as_ref().is_some_and(|h| h.locked)
     }
 
+    // Re-pressing during grace changes chord ownership, but the queued
+    // buffer is still identified by the first physical press.
+    fn capture_start(&self) -> Option<Instant> {
+        self.hold.as_ref().map(|hold| {
+            if self.promoting_queue {
+                hold.pressed_at
+            } else {
+                hold.owner
+            }
+        })
+    }
+
     fn on_input(&mut self, mut input: InputEvent, now: Instant) -> Option<Effect> {
         // A confirmed physical modifier tap can change cleanup on a locked take. External
         // controls and Shift aliases retain their original stop semantics.
@@ -1045,7 +1057,7 @@ fn run_effect(app: &AppHandle, state: &mut CoordinatorState, effect: Effect) {
                 app,
                 &binding_id,
                 &hotkey_string,
-                state.hold.as_ref().map(|h| h.owner),
+                state.capture_start(),
                 state.promoting_queue,
             );
             state.on_start_result(&binding_id, started);
@@ -1769,6 +1781,9 @@ mod tests {
                 state.on_input(ptt_input(true), again);
                 if busy && drain {
                     state.on_processing_finished();
+                    state.promoting_queue = true;
+                    assert!(crate::managers::audio::RecordingState::Queued(at)
+                        .claims(state.capture_start()));
                 }
                 assert!(!state.cancel_chord(at), "old press cannot own the new hold");
                 if busy && !drain {

@@ -352,7 +352,7 @@ pub enum RecordingState {
 }
 
 impl RecordingState {
-    fn claims(&self, pressed: Option<Instant>) -> bool {
+    pub(crate) fn claims(&self, pressed: Option<Instant>) -> bool {
         matches!(self,Self::Queued(at) if Some(*at)==pressed)
     }
     pub(crate) fn can_cancel(&self) -> bool {
