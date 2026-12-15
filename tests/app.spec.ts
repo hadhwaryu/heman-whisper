@@ -90,6 +90,8 @@ async function mockDesktop(
                   String(args?.enabled === true),
                 );
                 return null;
+              case "get_history_entries":
+                return { entries: [], has_more: false, cleanup_pending: false };
               case "get_app_settings":
                 return {
                   keyboard_implementation:

@@ -879,6 +879,9 @@ pub fn change_overlay_style_setting(app: AppHandle, style: String) -> Result<(),
             OverlayStyle::Minimal
         }
     };
+    if parsed != OverlayStyle::Live {
+        crate::overlay::revoke_transcripts();
+    }
     settings.overlay_style = parsed;
     settings::write_settings(&app, settings);
 

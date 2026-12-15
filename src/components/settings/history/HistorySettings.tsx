@@ -145,6 +145,10 @@ export const HistorySettings: React.FC = () => {
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
   const loadSequence = useRef(0);
+  // Keep the latest event per ID until the in-flight snapshot is reconciled.
+  const pageChanges = useRef(
+    new Map<number, { entry: HistoryEntry; added: boolean }>(),
+  );
 
   // Keep ref in sync for use in IntersectionObserver callback
   useEffect(() => {
@@ -156,6 +160,8 @@ export const HistorySettings: React.FC = () => {
     if (!isFirstPage && loadingRef.current) return;
     loadingRef.current = true;
     const sequence = ++loadSequence.current;
+    const changes = new Map<number, { entry: HistoryEntry; added: boolean }>();
+    pageChanges.current = changes;
 
     if (isFirstPage) setLoading(true);
     setLoadError(false);
@@ -170,11 +176,22 @@ export const HistorySettings: React.FC = () => {
         if (result.data.cleanup_pending) setCleanupPending(true);
         const { entries: newEntries, has_more } = result.data;
         setEntries((prev) => {
-          if (isFirstPage) return newEntries;
+          const page = newEntries.map(
+            (entry) => changes.get(entry.id)?.entry ?? entry,
+          );
+          if (isFirstPage) {
+            const added = [...changes.values()]
+              .filter((change) => change.added)
+              .reverse();
+            return [
+              ...added.map((change) => change.entry),
+              ...page.filter((entry) => !changes.get(entry.id)?.added),
+            ];
+          }
           const existingIds = new Set(prev.map((entry) => entry.id));
           return [
             ...prev,
-            ...newEntries.filter((entry) => !existingIds.has(entry.id)),
+            ...page.filter((entry) => !existingIds.has(entry.id)),
           ];
         });
         setHasMore(has_more);
@@ -190,6 +207,7 @@ export const HistorySettings: React.FC = () => {
       if (sequence === loadSequence.current) {
         setLoading(false);
         loadingRef.current = false;
+        pageChanges.current = new Map();
       }
     }
   }, []);
@@ -227,6 +245,17 @@ export const HistorySettings: React.FC = () => {
   useEffect(() => {
     const unlisten = events.historyUpdatePayload.listen((event) => {
       const payload: HistoryUpdatePayload = event.payload;
+      if (
+        loadingRef.current &&
+        (payload.action === "added" || payload.action === "updated")
+      ) {
+        const { entry } = payload;
+        const changes = pageChanges.current;
+        changes.set(entry.id, {
+          entry,
+          added: payload.action === "added" || !!changes.get(entry.id)?.added,
+        });
+      }
       if (payload.action === "added") {
         setEntries((prev) => [
           payload.entry,

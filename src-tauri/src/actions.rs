@@ -845,13 +845,28 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
     }
     let original = question_words(transcription);
     let wording = question_without_false_start(&original);
-    // Inspect each clause, including conversational lead-ins. Keep the
-    // lead-in in the comparison so the model cannot substitute an answer.
+    // Internal question marks must stay at the same word boundary. Only a
+    // final question can be inferred, and only from the original speech.
+    let internal_questions = |input: &str| {
+        input
+            .trim_end()
+            .match_indices(['?', '？', '؟'])
+            .filter(|(at, mark)| at + mark.len() < input.trim_end().len())
+            .map(|(at, _)| question_without_false_start(&question_words(&input[..at])).len())
+            .collect::<Vec<_>>()
+    };
+    if internal_questions(transcription) != internal_questions(&text) {
+        return PostProcessOutcome::Failed;
+    }
     let spoken_question = transcription
-        .split(['.', '!', ',', ':', ';', '—', '\n'])
-        .any(|clause| {
-            let words = question_words(clause);
+        .rsplit(['.', '!', '?', '？', '؟', ':', ';', '—', '\n'])
+        .find(|sentence| !sentence.trim().is_empty())
+        .is_some_and(|sentence| {
+            let words = question_words(sentence);
             let mut start = question_without_false_start(&words);
+            if matches!(start, [a,b,..] if (a == "i" && b == "see") || (a == "just" && b == "checking")) {
+                start = question_without_false_start(&start[2..]);
+            }
             while matches!(
                 start.first().map(String::as_str),
                 Some(
@@ -875,11 +890,11 @@ fn validated_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
             interrogative_opening(start)
         });
     let edited = question_words(&text);
-    if transcription.contains(['?', '？', '؟']) || spoken_question {
+    if ends_as_question(transcription) || spoken_question {
         if !ends_as_question(&text) || wording != edited {
             return PostProcessOutcome::Failed;
         }
-    } else if ends_as_question(&text) && !wording.windows(2).any(interrogative_opening) {
+    } else if ends_as_question(&text) {
         return PostProcessOutcome::Failed;
     } else if wording.windows(2).any(interrogative_opening) {
         // Without a sentence boundary an auxiliary may introduce any
@@ -1544,7 +1559,8 @@ impl ShortcutAction for TranscribeAction {
                                 preview_session,
                                 recording_session(),
                                 &transcription,
-                            ) && !rm.was_cancelled_since(cancel_generation)
+                            ) && crate::overlay::allows_transcript(preview_session)
+                                && !rm.was_cancelled_since(cancel_generation)
                             {
                                 use tauri::Emitter;
                                 let _ = ah.emit_to("recording_overlay", "live-ending",
@@ -2008,6 +2024,28 @@ mod tests {
             super::validated_cleanup("I see does Maya play chess", "Maya plays chess.".into()),
             PostProcessOutcome::Failed
         );
+    }
+
+    #[test]
+    fn cleanup_does_not_turn_statements_into_questions() {
+        for (spoken, edit) in [
+            ("The release is approved.", "The release is approved?"),
+            ("Maya can ship today", "Maya can ship today?"),
+            (
+                "The release is approved. We can ship.",
+                "The release is approved? We can ship.",
+            ),
+            (
+                "What changed? The release is approved.",
+                "What changed? The release is approved?",
+            ),
+        ] {
+            assert_eq!(
+                super::validated_cleanup(spoken, edit.into()),
+                PostProcessOutcome::Failed,
+                "{edit}"
+            );
+        }
     }
 
     #[test]

@@ -1305,6 +1305,17 @@ fn subscribe_overlay(
     for &name in OVERLAY_EVENTS {
         let channel = channel.clone();
         ids.push(window.listen(name, move |event| {
+            if matches!(name, "stream-text-event" | "live-ending") {
+                #[derive(serde::Deserialize)]
+                struct Transcript {
+                    session: u64,
+                }
+                if !serde_json::from_str::<Transcript>(event.payload())
+                    .is_ok_and(|text| overlay::allows_transcript(text.session))
+                {
+                    return;
+                }
+            }
             let _ = channel.send((name, event.payload().to_owned()));
         }));
     }

@@ -1499,12 +1499,15 @@ fn agreed_language(transcripts: &[Transcript]) -> Option<String> {
 }
 
 fn emit_stream_text(app_handle: &AppHandle, session: u64, committed: &str, tentative: &str) {
+    if !crate::overlay::allows_transcript(session) {
+        return;
+    }
     let _ = StreamTextEvent {
         session,
         committed: committed.to_string(),
         tentative: tentative.to_string(),
     }
-    .emit(app_handle);
+    .emit_to(app_handle, "recording_overlay");
 }
 
 fn lock_perf(perf: &Mutex<StreamPerf>) -> MutexGuard<'_, StreamPerf> {

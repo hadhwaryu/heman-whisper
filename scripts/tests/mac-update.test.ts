@@ -48,7 +48,7 @@ test("macOS overlay orders the panel without asking for key focus", () => {
     .split("let show_elapsed")[0];
   expect(show).toContain("panel.order_front_regardless()");
   expect(show).toMatch(
-    /#\[cfg\(not\(target_os = "macos"\)\)\]\s*let _ = overlay_window.show\(\)/,
+    /#\[cfg\(not\(target_os = "macos"\)\)\]\s*if overlay_window\.show\(\)\.is_err\(\)\s*\{\s*return;/,
   );
 });
 
