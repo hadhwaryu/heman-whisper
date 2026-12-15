@@ -2,10 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function openHistory(
   page: Page,
-  state: "empty" | "saved" | "load-failed",
+  state: "empty" | "saved" | "delayed" | "load-failed",
 ) {
   await page.addInitScript((initialState) => {
     let state = initialState;
+    const callbacks: ((event: unknown) => void)[] = [];
     const entry = {
       id: 4,
       file_name: "recording.wav",
@@ -22,12 +23,55 @@ async function openHistory(
           currentWindow: { label: "main" },
           currentWebview: { label: "main" },
         },
-        transformCallback: () => 1,
+        transformCallback: (fn: (event: unknown) => void) => callbacks.push(fn),
         invoke: async (
           command: string,
-          args?: { enabled?: boolean; limit?: number },
+          args?: {
+            enabled?: boolean;
+            limit?: number;
+            event?: string;
+            handler?: number;
+          },
         ) => {
           switch (command) {
+            case "plugin:event|listen":
+              if (args?.event === "history-update-payload" && args.handler) {
+                const callback = callbacks[args.handler - 1];
+                window.addEventListener("new-history", () => {
+                  const payload = {
+                    action: "added",
+                    entry: {
+                      ...entry,
+                      id: 5,
+                      transcription_text: "Newest dictation.",
+                    },
+                  };
+                  callback({ payload });
+                  callback({ payload });
+                  callback({
+                    payload: {
+                      action: "updated",
+                      entry: {
+                        ...entry,
+                        transcription_text: "Updated dictation.",
+                      },
+                    },
+                  });
+                });
+                window.addEventListener("failed-prune", () =>
+                  callback({ payload: { action: "cleanup_pending" } }),
+                );
+                window.addEventListener("failed-unlink", () =>
+                  callback({
+                    payload: {
+                      action: "deleted",
+                      id: 4,
+                      cleanup_pending: true,
+                    },
+                  }),
+                );
+              }
+              return args?.handler;
             case "set_history_capture":
               localStorage.setItem(
                 "history-paused-test",
@@ -54,6 +98,15 @@ async function openHistory(
                 recording_retention_period: "preserve_limit",
               };
             case "get_history_entries":
+              if (state === "delayed") {
+                document.body.dataset.waiting = "yes";
+                await new Promise<void>((resolve) =>
+                  window.addEventListener("release-history", () => resolve(), {
+                    once: true,
+                  }),
+                );
+                return { entries: [entry], has_more: false };
+              }
               if (
                 state === "load-failed" &&
                 document.body.dataset.historyRetry !== "true"
@@ -245,4 +298,42 @@ test("History reports clipboard failure and leaves the transcript available", as
   await expect(
     page.getByText("The service times out after fifteen seconds."),
   ).toBeVisible();
+});
+
+test("failed unlink warns while History is open", async ({ page }) => {
+  await openHistory(page, "saved");
+  const entry = page.getByText("The service times out after fifteen seconds.");
+  await expect(entry).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("failed-unlink")));
+  await expect(entry).toHaveCount(0);
+  await expect(
+    page.getByText(/Some local audio could not be removed/),
+  ).toBeVisible();
+});
+
+test("failed prune warns without deleting a History row", async ({ page }) => {
+  await openHistory(page, "saved");
+  const entry = page.getByText("The service times out after fifteen seconds.");
+  await expect(entry).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("failed-prune")));
+  await expect(
+    page.getByText(/Some local audio could not be removed/),
+  ).toBeVisible();
+  await expect(entry).toBeVisible();
+});
+
+test("delayed first page reconciles replayed additions and updates", async ({
+  page,
+}) => {
+  await openHistory(page, "delayed");
+  await expect(page.locator("body")).toHaveAttribute("data-waiting", "yes");
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("new-history"));
+    window.dispatchEvent(new Event("release-history"));
+  });
+  await expect(page.getByText("Updated dictation.")).toBeVisible({
+    timeout: 2500,
+  });
+  await expect(page.getByText("Newest dictation.")).toHaveCount(1);
+  await expect(page.getByRole("article")).toHaveCount(2);
 });

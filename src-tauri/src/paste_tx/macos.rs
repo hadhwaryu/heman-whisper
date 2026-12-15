@@ -373,7 +373,7 @@ pub(crate) fn paste_into_field(
     text: String,
     app_handle: &AppHandle,
     recover: impl FnOnce() -> Option<String>,
-) -> Result<(), String> {
+) -> Result<crate::clipboard::PasteOutcome, String> {
     let receipt = recover_once(field, text, recover, |mut field, text, retry| {
         let settings = crate::settings::get_settings(app_handle);
         if retry {
@@ -403,10 +403,17 @@ pub(crate) fn paste_into_field(
             finish_attempt(field, result)
         })
     })?;
-    match receipt.recv_timeout(RESTORE_TIMEOUT + Duration::from_secs(1)) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err("The focused application did not read the transcript".into()),
-        Err(_) => Err("Timed out waiting for the application to paste".into()),
+    Ok(dispatch_receipt(
+        receipt.recv_timeout(RESTORE_TIMEOUT + Duration::from_secs(1)),
+    ))
+}
+
+fn dispatch_receipt(
+    result: Result<bool, mpsc::RecvTimeoutError>,
+) -> crate::clipboard::PasteOutcome {
+    match result {
+        Ok(true) => crate::clipboard::PasteOutcome::Pasted,
+        _ => crate::clipboard::PasteOutcome::Unconfirmed,
     }
 }
 
@@ -500,4 +507,15 @@ fn run_with_chord(
     spawn_waiter(pending, app_handle.clone());
 
     Ok((injection, receiver))
+}
+
+#[test]
+fn missing_receipt_is_still_a_dispatch() {
+    use std::sync::mpsc::RecvTimeoutError::*;
+    for result in [Ok(false), Err(Timeout), Err(Disconnected)] {
+        assert_eq!(
+            dispatch_receipt(result),
+            crate::clipboard::PasteOutcome::Unconfirmed
+        );
+    }
 }

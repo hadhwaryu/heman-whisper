@@ -1,9 +1,10 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./events";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./RecordingOverlay.css";
-import { commands, events } from "@/bindings";
+import { commands } from "@/bindings";
 import type {
+  RecordingStateEvent,
   Notice,
   StreamPhase,
   StreamPhaseEvent,
@@ -11,7 +12,8 @@ import type {
   StreamWorkKind,
 } from "@/bindings";
 import { NoticeBadgeIcon } from "@/components/icons/NoticeBadgeIcon";
-import i18n, { syncLanguageFromSettings } from "@/i18n";
+import i18n from "@/i18n";
+import { refreshOverlayPreferences } from "./preferences";
 import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
@@ -103,6 +105,8 @@ const RecordingOverlay: React.FC = () => {
     committed: "",
     tentative: "",
   });
+  const [limitWarning, setLimitWarning] = useState(false);
+  const captureSession = useRef<number>();
   const [smart, setSmart] = useState(false);
   const [phase, setPhase] = useState<StreamPhase>("listening");
   const [gesture, setGesture] = useState<"holding" | "handsFree" | null>(null);
@@ -142,7 +146,8 @@ const RecordingOverlay: React.FC = () => {
 
       // Native presentation can arrive after the shortcut events. Only the
       // coordinator knows whether a release locked this take or finished it.
-      const unlistenGesture = await events.recordingStateEvent.listen(
+      const unlistenGesture = await listen<RecordingStateEvent>(
+        "recording-state-event",
         ({ payload: { phase } }) => {
           setGesture(
             phase === "started"
@@ -154,10 +159,26 @@ const RecordingOverlay: React.FC = () => {
         },
       );
 
+      const unlistenWarning = await listen<number>(
+        "recording-limit-warning",
+        ({ payload }) => {
+          if (
+            captureSession.current !== undefined &&
+            payload === captureSession.current
+          )
+            setLimitWarning(true);
+        },
+      );
       const unlistenShow = await listen<OverlayPresentation>(
         "show-overlay",
         ({ payload }) => {
           clearTimeout(exitTimer.current);
+          const nextSession =
+            payload.state === "recording" || payload.state === "streaming"
+              ? payload.session
+              : undefined;
+          if (captureSession.current !== nextSession) setLimitWarning(false);
+          captureSession.current = nextSession;
           liveSession.current =
             payload.state === "streaming" ? payload.session : undefined;
           ended.current = false;
@@ -184,7 +205,7 @@ const RecordingOverlay: React.FC = () => {
             setSession((s) => s + 1); // remount the card fresh for this session
           }
           setIsVisible(true);
-          void syncLanguageFromSettings();
+          void refreshOverlayPreferences();
         },
       );
 
@@ -196,6 +217,8 @@ const RecordingOverlay: React.FC = () => {
       );
 
       const unlistenHide = await listen("hide-overlay", () => {
+        captureSession.current = undefined;
+        setLimitWarning(false);
         liveSession.current = undefined;
         // Use the native 300 ms dismissal window. Paste never waits on this timer.
         if (ended.current)
@@ -229,11 +252,14 @@ const RecordingOverlay: React.FC = () => {
         setLevels(smoothed.slice(0, WAVE_BARS));
       });
 
-      const unlistenStream = await events.streamTextEvent.listen((event) => {
-        if (!ended.current && event.payload.session === liveSession.current) {
-          setStreamText(event.payload);
-        }
-      });
+      const unlistenStream = await listen<StreamTextEvent>(
+        "stream-text-event",
+        (event) => {
+          if (!ended.current && event.payload.session === liveSession.current) {
+            setStreamText(event.payload);
+          }
+        },
+      );
       const unlistenEnding = await listen<{ session: number; text: string }>(
         "live-ending",
         ({ payload }) => {
@@ -246,11 +272,14 @@ const RecordingOverlay: React.FC = () => {
         },
       );
 
-      const unlistenPhase = await events.streamPhaseEvent.listen((event) => {
-        const payload: StreamPhaseEvent = event.payload;
-        setPhase(payload.phase);
-        if (payload.kind) setWorkKind(payload.kind);
-      });
+      const unlistenPhase = await listen<StreamPhaseEvent>(
+        "stream-phase-event",
+        (event) => {
+          const payload: StreamPhaseEvent = event.payload;
+          setPhase(payload.phase);
+          if (payload.kind) setWorkKind(payload.kind);
+        },
+      );
 
       // The backend ends every `loading_started` with exactly one of completed
       // or failed, so only those end a load. Other events (e.g. `unloaded` from
@@ -282,6 +311,7 @@ const RecordingOverlay: React.FC = () => {
       return () => {
         unlistenNotice();
         unlistenGesture();
+        unlistenWarning();
         unlistenShow();
         unlistenUpgrade();
         unlistenHide();
@@ -413,7 +443,9 @@ const RecordingOverlay: React.FC = () => {
         </span>{" "}
         {captureReady && (
           <span className="sready">
-            {t("workspace:overlayListening")}
+            {limitWarning
+              ? t("workspace:limitWarning")
+              : t("workspace:overlayListening")}
             {gesture && (
               <span className="sgesture">
                 {gesture === "holding"

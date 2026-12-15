@@ -484,6 +484,11 @@ pub struct AppSettings {
     pub history_limit: usize,
     #[serde(default)]
     pub history_paused: bool,
+    #[serde(default = "default_recording_limit")]
+    pub recording_limit_minutes: u32,
+    #[serde(skip)]
+    #[specta(skip)]
+    pub(crate) baseline: SettingsBaseline,
     #[serde(default = "default_recording_retention_period")]
     pub recording_retention_period: RecordingRetentionPeriod,
     #[serde(default)]
@@ -715,6 +720,10 @@ fn default_auto_submit() -> bool {
 pub(crate) const ENABLED_HISTORY_LIMIT: usize = 50;
 
 // Missing fields and legacy migrations must never opt an existing profile in.
+fn default_recording_limit() -> u32 {
+    15
+}
+
 fn default_history_limit() -> usize {
     0
 }
@@ -1122,6 +1131,8 @@ fn settings_defaults(profile: Profile) -> AppSettings {
             default_history_limit()
         },
         history_paused: false,
+        recording_limit_minutes: default_recording_limit(),
+        baseline: SettingsBaseline::default(),
         recording_retention_period: default_recording_retention_period(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
@@ -1260,7 +1271,27 @@ fn unavailable_settings() -> AppSettings {
     }
 }
 
+#[derive(Clone, Default)]
+pub(crate) struct SettingsBaseline(Option<std::sync::Arc<serde_json::Value>>);
+
+impl std::fmt::Debug for SettingsBaseline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn get_settings(app: &AppHandle) -> AppSettings {
+    let _guard = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut settings = read_locked(app);
+    settings.baseline.0 = Some(std::sync::Arc::new(
+        serde_json::to_value(&settings).unwrap(),
+    ));
+    settings
+}
+
+fn read_locked(app: &AppHandle) -> AppSettings {
     let Some(store) = settings_store(app) else {
         return unavailable_settings();
     };
@@ -1812,12 +1843,130 @@ pub fn update_checks_effectively_enabled(settings: &AppSettings) -> bool {
     settings.update_checks_enabled && !update_checks_forced_disabled()
 }
 
+fn merge_settings_delta(
+    current: &mut serde_json::Value,
+    before: &serde_json::Value,
+    after: serde_json::Value,
+) {
+    if let serde_json::Value::Object(fields) = after {
+        for (key, value) in fields {
+            if before.get(&key) != Some(&value) {
+                current[key] = value;
+            }
+        }
+    }
+}
+
 pub fn write_settings(app: &AppHandle, settings: AppSettings) {
+    let _guard = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let Some(store) = settings_store(app) else {
         return;
     };
+    let Some(before) = settings.baseline.0.as_deref() else {
+        warn!("Ignoring preferences without a read snapshot");
+        return;
+    };
+    let Some(mut current) = store.get("settings").filter(|v| v.is_object()) else {
+        return;
+    };
+    merge_settings_delta(
+        &mut current,
+        before,
+        serde_json::to_value(&settings).unwrap(),
+    );
+    store.set("settings", current);
+}
 
-    store.set("settings", serde_json::to_value(&settings).unwrap());
+pub fn update_history_settings(
+    app: &AppHandle,
+    edit: impl FnOnce(&mut AppSettings),
+) -> Result<(), String> {
+    let _guard = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let store = settings_store(app).ok_or("Preferences unavailable")?;
+    persist_history(
+        read_locked(app),
+        edit,
+        |value| store.set("settings", value),
+        || store.save().is_ok(),
+    )
+}
+
+fn persist_history(
+    mut current: AppSettings,
+    edit: impl FnOnce(&mut AppSettings),
+    mut stage: impl FnMut(serde_json::Value),
+    flush: impl FnOnce() -> bool,
+) -> Result<(), String> {
+    let mut next = current.clone();
+    edit(&mut next);
+    stage(serde_json::to_value(&next).unwrap());
+    if !flush() {
+        current.history_paused = true;
+        stage(serde_json::to_value(&current).unwrap());
+        return Err("Could not save History settings".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn existing_profile_has_default_limit_and_preserves_custom_limit() {
+    let old: AppSettings = serde_json::from_str(r#"{"history_paused":true}"#).unwrap();
+    assert_eq!(old.recording_limit_minutes, 15);
+    assert!(old.history_paused);
+    let custom: AppSettings = serde_json::from_str(r#"{"recording_limit_minutes":42}"#).unwrap();
+    assert_eq!(custom.recording_limit_minutes, 42);
+}
+
+#[test]
+fn failed_history_flush_pauses_both_directions_and_rolls_back_limit() {
+    for paused in [false, true] {
+        let mut original = get_default_settings();
+        original.history_paused = paused;
+        original.history_limit = 50;
+        let mut staged = Vec::new();
+        let outcome = persist_history(
+            original,
+            |s| {
+                s.history_paused = !paused;
+                s.history_limit = 1;
+            },
+            |v| staged.push(v),
+            || false,
+        );
+        assert!(outcome.is_err());
+        assert_eq!(staged.len(), 2);
+        let final_state: AppSettings = serde_json::from_value(staged.pop().unwrap()).unwrap();
+        assert!(!final_state.retains_recordings());
+        assert_eq!(final_state.history_limit, 50);
+    }
+}
+
+#[test]
+fn history_disable_survives_store_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let staged = std::cell::RefCell::new(Vec::new());
+    persist_history(
+        get_default_settings(),
+        |s| s.history_paused = true,
+        |v| *staged.borrow_mut() = serde_json::to_vec(&v).unwrap(),
+        || std::fs::write(&path, staged.borrow().as_slice()).is_ok(),
+    )
+    .unwrap();
+    let reloaded: AppSettings = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(reloaded.history_paused);
+}
+
+#[test]
+fn stale_model_change_preserves_privacy_choice() {
+    let mut current = serde_json::json!({"history_paused":true,"selected_model":"old"});
+    let before = serde_json::json!({"history_paused":false,"selected_model":"old"});
+    let after = serde_json::json!({"history_paused":false,"selected_model":"new"});
+    merge_settings_delta(&mut current, &before, after);
+    assert_eq!(
+        current,
+        serde_json::json!({"history_paused":true,"selected_model":"new"})
+    );
 }
 
 pub fn get_bindings(app: &AppHandle) -> HashMap<String, ShortcutBinding> {

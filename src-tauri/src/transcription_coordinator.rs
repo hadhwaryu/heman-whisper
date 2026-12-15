@@ -32,11 +32,17 @@ pub enum RecordingPhase {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct RecordingStateEvent {
+    pub session: u64,
     pub phase: RecordingPhase,
 }
 
 fn emit_recording_phase(app: &AppHandle, phase: RecordingPhase) {
-    if let Err(e) = (RecordingStateEvent { phase }).emit(app) {
+    if let Err(e) = (RecordingStateEvent {
+        session: crate::actions::recording_session(),
+        phase,
+    })
+    .emit(app)
+    {
         warn!("Failed to emit recording state {phase:?}: {e}");
     }
 }
@@ -228,6 +234,7 @@ enum Effect {
 enum Command {
     #[cfg(target_os = "macos")]
     FinishEnter(Instant),
+    LimitReached(u64),
     #[cfg(target_os = "macos")]
     Provisional(Option<Instant>, Option<Instant>),
     #[cfg(target_os = "macos")]
@@ -914,6 +921,15 @@ impl TranscriptionCoordinator {
                                 run_effect(&app, &mut state, effect);
                             }
                         }
+                        Command::LimitReached(session) => {
+                            if session == crate::actions::recording_session() {
+                                if let Stage::Recording(id) = &state.stage {
+                                    let effect = state
+                                        .begin_processing(id.clone(), "Recording limit".into());
+                                    run_effect(&app, &mut state, effect);
+                                }
+                            }
+                        }
                         Command::Upgrade => {
                             if state.upgrade() {
                                 crate::overlay::emit_cleanup_mode(&app, true);
@@ -1158,6 +1174,9 @@ impl TranscriptionCoordinator {
         }
     }
 
+    pub fn limit_reached(&self, session: u64) {
+        let _ = self.tx.send(Command::LimitReached(session));
+    }
     pub fn notify_processing_finished(&self) {
         if self.tx.send(Command::ProcessingFinished).is_err() {
             warn!("Transcription coordinator channel closed");

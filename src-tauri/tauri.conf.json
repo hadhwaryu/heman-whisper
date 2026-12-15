@@ -13,16 +13,8 @@
     "macOSPrivateApi": true,
     "windows": [],
     "security": {
-      "csp": null,
-      "assetProtocol": {
-        "enable": true,
-        "scope": {
-          "allow": [
-            "**"
-          ],
-          "requireLiteralLeadingDot": false
-        }
-      }
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; media-src 'self' recording: http://recording.localhost blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'",
+      "assetProtocol": { "enable": false }
     }
   },
   "bundle": {

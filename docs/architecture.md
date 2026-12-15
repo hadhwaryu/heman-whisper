@@ -1,9 +1,15 @@
-# Architecture — proposed
-Global shortcut → audio capture/VAD → local ASR → Light Cleanup (local text rules) → optional Smart Cleanup (local model) → safe text insertion. Apply the final mode to the entire recording, allow a Shift upgrade to Smart and keep the original transcript separate from the Light fallback. Validate the target field before insertion.
+# WhisperPace architecture
 
-Candidate ASR: Parakeet TDT 0.6B v3, Whisper Large v3 Turbo, Whisper Small. Candidate refinement: Qwen3 4B/8B quantized or better supported lightweight models. Candidate refinement runtimes: llama.cpp, MLX, Ollama. These are hypotheses, not validated selections. Compare licenses, accuracy, memory, cold/warm latency and compatibility. Benchmark short dictation against aspirational <2 seconds after recording stops; measure ASR, refinement and insertion separately. Prioritize meaning preservation.
+## Current decisions for the Apple Silicon beta
 
-Validate component choices against macOS permissions, offline operation, and package size. Keep any required dependency and model notices with the release package.
+- The Rust coordinator owns shortcut transitions. Each stop carries its own audio, interruption and silence results. A supervised transcribe.cpp child isolates native inference failures. Models remain local after download.
+- The default capture limit is 15 minutes. Live drops an overloaded preview channel and falls back to batch recognition. File imports stream into private WAVs, with an eight-hour ceiling and a 64 MiB disk reserve. Background recognition selects language from the first minute and yields between chunks.
+- Light is the fallback. Smart has two seconds including discovery, uses a local provider and rejects unexplained changes in word order or content. This conservative policy can reject valid paraphrases. No rule guarantees transcription accuracy.
+- The Mac checks field identity, security and selection before one paste attempt. A clipboard read shows dispatch activity only. The main window offers explicit copy for up to 60 seconds. Cancellation and a new take invalidate recovery. A rapid follow-up can detach a take before the recorder reports frame loss. That take skips automatic paste and raises an interruption notice. A dispatched chord without a receipt raises a separate warning to check the destination.
+- History pause changes require a store save acknowledgement. Retention uses SQLite transactions and orders ties by ID. A shared lock serializes insert and prune through marker cleanup and event delivery. Pending markers allow startup to remove unindexed recordings or preserve indexed files after interruption. No scan deletes unmarked files.
+- The overlay only needs display preferences, a native channel for allowlisted events, cancellation and notice dismissal. The main window requests audio by History ID through the recording protocol. The native handler checks the webview label and serves ranges up to 2 MiB. The generic asset protocol is disabled. Native release acceptance and rollback follow [the release checklist](public-beta-release.md).
+
+See [the regression matrix](plans/architecture-safety.md) and [current feature index](features/README.md).
 
 ## Local dictation in the Mac beta
 

@@ -881,6 +881,7 @@ fn should_send_auto_submit(auto_submit: bool, paste_method: PasteMethod) -> bool
 /// What [`paste`] did with the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasteOutcome {
+    Unconfirmed,
     Pasted,
     /// The focused window takes no input from WhisperPace, so nothing arrived.
     Blocked,

@@ -251,3 +251,26 @@ fn cancelling_mid_filter_discards_both_buffers() {
     assert!(result.samples.is_empty() && result.enhanced.is_none());
     assert!(checks.get() > 2);
 }
+
+#[test]
+fn limit_flags_take_and_stops_feeding_at_boundary() {
+    let mut h = harness(VadPolicy::Disabled);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let seen = events.clone();
+    h.sink = h
+        .sink
+        .with_budget(8, move |end| seen.lock().unwrap().push(end));
+    for _ in 0..4 {
+        h.sink.process_chunk(chunk(&[0.5; 4], 4));
+    }
+    assert!(h.sink.interrupted());
+    assert_eq!(h.fed.lock().unwrap().len(), 8);
+    assert_eq!(*events.lock().unwrap(), [false, true]);
+}
+
+#[test]
+fn detached_take_requires_review_without_recorder_completion() {
+    let sink = harness(VadPolicy::Disabled).sink;
+    assert!(!sink.interrupted());
+    assert!(sink.detach_unverified().interrupted());
+}

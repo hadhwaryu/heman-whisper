@@ -38,9 +38,11 @@ pub async fn toggle_history_entry_saved(
 pub async fn get_audio_file_path(
     _app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,
-    file_name: String,
+    entry_id: i64,
 ) -> Result<String, String> {
-    let path = history_manager.get_audio_file_path(&file_name);
+    let path = history_manager
+        .playback_path(entry_id)
+        .map_err(|_| "Recording unavailable")?;
     path.to_str()
         .ok_or_else(|| "Invalid file path".to_string())
         .map(|s| s.to_string())
@@ -96,16 +98,16 @@ pub async fn transcribe_file(
 #[tauri::command]
 #[specta::specta]
 pub async fn set_history_capture(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let mut settings = crate::settings::get_settings(&app);
-    if enabled
-        && settings.history_limit == 0
-        && settings.recording_retention_period
-            == crate::settings::RecordingRetentionPeriod::PreserveLimit
-    {
-        settings.history_limit = crate::settings::ENABLED_HISTORY_LIMIT;
-    }
-    settings.history_paused = !enabled;
-    crate::settings::write_settings(&app, settings);
+    crate::settings::update_history_settings(&app, |settings| {
+        if enabled
+            && settings.history_limit == 0
+            && settings.recording_retention_period
+                == crate::settings::RecordingRetentionPeriod::PreserveLimit
+        {
+            settings.history_limit = crate::settings::ENABLED_HISTORY_LIMIT;
+        }
+        settings.history_paused = !enabled;
+    })?;
     Ok(())
 }
 
@@ -116,9 +118,9 @@ pub async fn update_history_limit(
     history_manager: State<'_, Arc<HistoryManager>>,
     limit: usize,
 ) -> Result<(), String> {
-    let mut settings = crate::settings::get_settings(&app);
-    settings.history_limit = limit;
-    crate::settings::write_settings(&app, settings);
+    crate::settings::update_history_settings(&app, |settings| {
+        settings.history_limit = limit;
+    })?;
 
     history_manager
         .cleanup_old_entries()
@@ -145,13 +147,25 @@ pub async fn update_recording_retention_period(
         _ => return Err(format!("Invalid retention period: {}", period)),
     };
 
-    let mut settings = crate::settings::get_settings(&app);
-    settings.recording_retention_period = retention_period;
-    crate::settings::write_settings(&app, settings);
+    crate::settings::update_history_settings(&app, |settings| {
+        settings.recording_retention_period = retention_period;
+    })?;
 
     history_manager
         .cleanup_old_entries()
         .map_err(|e| e.to_string())?;
 
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_recording_limit(app: AppHandle, minutes: u32) -> Result<(), String> {
+    if !(2..=60).contains(&minutes) {
+        return Err("Recording limit must be between 2 and 60 minutes".into());
+    }
+    let mut settings = crate::settings::get_settings(&app);
+    settings.recording_limit_minutes = minutes;
+    crate::settings::write_settings(&app, settings);
     Ok(())
 }

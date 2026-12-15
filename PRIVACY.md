@@ -22,3 +22,9 @@ Turn saving off to stop adding new dictations. Existing entries and imports rema
 ## Reporting problems
 
 GitHub issues and pull requests are public. Reproduce problems with invented phrases. Keep personal recordings, transcripts, settings files, clipboard contents, raw logs, credentials and private screenshots out of reports. See [Contributing](CONTRIBUTING.md).
+
+## Draft recovery and storage errors
+
+After a paste attempt or interrupted recording with usable text, the main window can offer **Copy draft**. Check the destination first to avoid duplicating text. One draft stays in memory for up to 60 seconds, even with History off. Copying, dismissal, cancellation, a new take or quitting clears it. Copying deliberately replaces the clipboard. A partial draft may omit speech.
+
+If saving a History preference fails, saving pauses in the running app. Check the switch after restart before speaking. Startup retries marked file deletions and preserves recordings still referenced by History. An unresolved warning means audio may remain on disk.

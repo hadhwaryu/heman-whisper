@@ -234,6 +234,67 @@ fn protected_name(word: &str) -> bool {
     word.starts_with(char::is_uppercase) && !COMMON.split_ascii_whitespace().any(|w| w == base)
 }
 
+pub(crate) fn remaining_budget(
+    limit: std::time::Duration,
+    elapsed: std::time::Duration,
+) -> Option<std::time::Duration> {
+    limit
+        .checked_sub(elapsed)
+        .filter(|remaining| !remaining.is_zero())
+}
+
+// Keep the ordered words. Compare contractions and a small set of grammar
+// repairs explicitly instead of treating arbitrary verb substitutions as safe.
+fn explained_edit(original: &str, edit: &str) -> bool {
+    fn words(s: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for token in s.split_whitespace() {
+            let word = token
+                .trim_end_matches(['.', ',', '?', '!', ';', ':'])
+                .replace('’', "'")
+                .to_ascii_lowercase();
+            if out.is_empty() && matches!(word.as_str(), "um" | "uh") {
+                continue;
+            }
+            match word.as_str() {
+                "didn't" => out.extend(["did".to_owned(), "not".to_owned()]),
+                "wasn't" | "weren't" => out.extend(["was".to_owned(), "not".to_owned()]),
+                _ => out.push(word),
+            }
+        }
+        out
+    }
+    let source = words(original);
+    let target = words(edit);
+    let mut source = source.as_slice();
+    if edit.trim_end().ends_with('?') {
+        // Only questions proven to preserve wording by validated_cleanup can
+        // drop a repeated opening.
+        for n in 1..=3 {
+            if source.len() == target.len() + n
+                && source.len() >= 2 * n
+                && source[..n] == source[n..2 * n]
+            {
+                source = &source[n..];
+                break;
+            }
+        }
+    }
+    source.len() == target.len()
+        && source
+            .iter()
+            .zip(target.iter())
+            .enumerate()
+            .all(|(i, (a, b))| {
+                a == b
+                    || (a == "was" && b == "were")
+                    || (i >= 2
+                        && source[i - 2] == "did"
+                        && source[i - 1] == "not"
+                        && base_verb(a) == b)
+            })
+}
+
 pub(crate) fn preserves_details(original: &str, edit: &str) -> bool {
     fn details(text: &str) -> impl Iterator<Item = String> + '_ {
         tokens(text).filter_map(|token| {
@@ -253,7 +314,8 @@ pub(crate) fn preserves_details(original: &str, edit: &str) -> bool {
             .map(|w| w.trim_matches(['.', ',', ';', ':', '?', '!', '"', '(', ')']))
     }
     let mut edited_words = tokens(edit);
-    details(original).eq(details(edit))
+    explained_edit(original, edit)
+        && details(original).eq(details(edit))
         && tokens(original)
             .filter(|word| protected_name(word))
             .all(|term| edited_words.any(|candidate| candidate == term))
@@ -449,4 +511,29 @@ mod tests {
         assert_eq!(for_binding("transcribe_raw_external", true), Original);
         assert_eq!(for_binding("transcribe", false), Light);
     }
+}
+
+#[test]
+fn reject_unexplained_content_edits() {
+    for (spoken, edit) in [
+        ("We approved the release.", "We rejected the release."),
+        ("We sent the report.", "We sent the wrong report."),
+        ("Send foo_bar to qa.", "Send foo-bar to qa."),
+        ("They may wait.", "They wait."),
+        ("He called her.", "She called him."),
+        ("We finished.", "We finish."),
+    ] {
+        assert!(!preserves_details(spoken, edit), "{spoken} → {edit}");
+    }
+}
+#[test]
+fn readiness_consumes_the_live_budget() {
+    use std::time::Duration;
+    let budget = Duration::from_secs(2);
+    assert_eq!(
+        remaining_budget(budget, Duration::from_millis(350)),
+        Some(Duration::from_millis(1650))
+    );
+    assert_eq!(remaining_budget(budget, budget), None);
+    assert_eq!(remaining_budget(budget, Duration::from_secs(3)), None);
 }

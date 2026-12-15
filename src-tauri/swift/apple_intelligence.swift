@@ -11,6 +11,9 @@ private struct CleanedTranscript: Sendable {
 // MARK: - Swift implementation for Apple LLM integration
 // This file is compiled via Cargo build script for Apple Silicon targets
 
+// Cancellation is cooperative. Keep the slot until native inference exits.
+private let generationSlot = DispatchSemaphore(value: 1)
+
 private typealias ResponsePointer = UnsafeMutablePointer<AppleLLMResponse>
 
 private func duplicateCString(_ text: String) -> UnsafeMutablePointer<CChar>? {
@@ -86,8 +89,15 @@ public func processTextWithSystemPrompt(
     }
     let box = ResultBox()
 
-    Task.detached(priority: .userInitiated) {
-        defer { semaphore.signal() }
+    guard generationSlot.wait(timeout: .now()) == .success else {
+        responsePtr.pointee.error_message = duplicateCString("Model busy")
+        return responsePtr
+    }
+    let generation = Task.detached(priority: .userInitiated) {
+        defer {
+            generationSlot.signal()
+            semaphore.signal()
+        }
         do {
             let session = LanguageModelSession(
                 model: model,
@@ -102,6 +112,7 @@ public func processTextWithSystemPrompt(
                 )
                 output = structured.content.cleanedText
             } catch {
+                try Task.checkCancellation()
                 let fallbackGeneration = try await session.respond(to: swiftUserContent)
                 output = fallbackGeneration.content
             }
@@ -115,7 +126,11 @@ public func processTextWithSystemPrompt(
         }
     }
 
-    semaphore.wait()
+    guard semaphore.wait(timeout: .now() + .seconds(2)) == .success else {
+        generation.cancel()
+        responsePtr.pointee.error_message = duplicateCString("Generation timed out")
+        return responsePtr
+    }
 
     // Write to responsePtr on the calling thread after task completes
     if let response = box.response {

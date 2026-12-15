@@ -9,6 +9,7 @@ export default defineConfig({
   reporter: "html",
   use: {
     baseURL: "http://localhost:1420",
+    launchOptions: { executablePath: process.env.BRAVE_EXECUTABLE_PATH },
     trace: "on-first-retry",
   },
   projects: [

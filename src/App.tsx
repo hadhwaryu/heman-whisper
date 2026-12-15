@@ -13,6 +13,7 @@ import {
   checkMicrophonePermission,
 } from "tauri-plugin-macos-permissions-api";
 import "./App.css";
+import { DraftRecovery } from "./components/DraftRecovery";
 import SecureInputWarning from "./components/SecureInputWarning";
 import { isHistoryOff } from "./components/settings/history/HistoryControls";
 import Footer from "./components/footer";
@@ -365,6 +366,7 @@ function App() {
         <ErrorBoundary context="What's New">
           <WhatsNewGate />
         </ErrorBoundary>
+        <DraftRecovery />
         <Sidebar
           activeSection={currentSection}
           onSectionChange={setCurrentSection}

@@ -2,34 +2,25 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function openOverlay(page: Page) {
   await page.addInitScript(() => {
-    type Handler = (event: {
-      id: number;
-      event: string;
-      payload: unknown;
-    }) => void;
-    const callbacks = new Map<number, Handler>();
-    const listeners = new Map<string, Set<number>>();
-    let callbackId = 0;
-
+    let send: ((value: [string, string]) => void) | undefined;
     Object.assign(window, {
       __TAURI_OS_PLUGIN_INTERNALS__: { platform: "macos", os_type: "macos" },
       __TAURI_INTERNALS__: {
-        transformCallback: (callback: Handler) => {
-          callbacks.set(++callbackId, callback);
-          return callbackId;
-        },
+        transformCallback: () => 1,
         invoke: async (
           command: string,
-          args: { event: string; handler: number },
+          args: { channel: { onmessage: (value: [string, string]) => void } },
         ) => {
-          if (command === "plugin:event|listen") {
-            const handlers = listeners.get(args.event) ?? new Set();
-            handlers.add(args.handler);
-            listeners.set(args.event, handlers);
-            return args.handler;
+          if (command === "subscribe_overlay") {
+            send = args.channel.onmessage;
+            return;
           }
           if (command === "get_app_settings") {
-            return new Promise(() => {});
+            document.documentElement.dataset.settingsDenied = "true";
+            throw new Error("Unavailable in overlay");
+          }
+          if (command === "overlay_preferences") {
+            return [localStorage.getItem("test-language") ?? "en", "light"];
           }
           if (command === "cancel_operation") {
             dispatchEvent(new Event("overlay-test-cancel"));
@@ -37,17 +28,9 @@ async function openOverlay(page: Page) {
           return null;
         },
       },
-      __TAURI_EVENT_PLUGIN_INTERNALS__: {
-        unregisterListener: (event: string, id: number) => {
-          listeners.get(event)?.delete(id);
-          callbacks.delete(id);
-        },
-      },
-      overlayListenersReady: () => listeners.has("model-state-changed"),
+      overlayListenersReady: () => Boolean(send),
       emitOverlay: (event: string, payload: unknown) => {
-        for (const id of listeners.get(event) ?? []) {
-          callbacks.get(id)?.({ id, event, payload });
-        }
+        send?.([event, JSON.stringify(payload ?? null)]);
       },
     });
     addEventListener("overlay-test-cancel", () => {
@@ -270,4 +253,54 @@ for (const state of ["recording", "streaming"]) {
     await phase("cancelled");
     await expect(status).not.toContainText("Hands-free");
   });
+}
+
+test("show refreshes language with full settings denied", async ({ page }) => {
+  await openOverlay(page);
+  const show = () =>
+    emit(page, "show-overlay", {
+      state: "recording",
+      withAi: false,
+      position: "top",
+    });
+  await show();
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await emit(page, "hide-overlay");
+  await page.evaluate(() => localStorage.setItem("test-language", "fr"));
+  await show();
+  await expect(page.getByRole("button", { name: "Annuler" })).toBeVisible({
+    timeout: 2000,
+  });
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-settings-denied",
+    "true",
+  );
+});
+
+for (const state of ["recording", "streaming"]) {
+  test(
+    state + " limit warning belongs only to the active take",
+    async ({ page }) => {
+      await openOverlay(page);
+      const start = async (session: number) => {
+        await emit(page, "show-overlay", {
+          state,
+          session,
+          withAi: false,
+          position: "top",
+        });
+        await emit(page, "recording-ready");
+      };
+      const label = page.getByRole("status");
+      await start(42);
+      await emit(page, "recording-limit-warning", 42);
+      await expect(label).toContainText("1 min left");
+      await start(43);
+      await expect(label).toContainText("Listening", { timeout: 1000 });
+      await emit(page, "recording-limit-warning", 42);
+      await expect(label).toContainText("Listening");
+      await emit(page, "recording-limit-warning", 43);
+      await expect(label).toContainText("1 min left");
+    },
+  );
 }

@@ -138,12 +138,17 @@ export const HistorySettings: React.FC = () => {
   const reads = useFileReadsStore((state) => state.reads);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cleanupPending, setCleanupPending] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
   const loadSequence = useRef(0);
+  // Keep the latest event per ID until the in-flight snapshot is reconciled.
+  const pageChanges = useRef(
+    new Map<number, { entry: HistoryEntry; added: boolean }>(),
+  );
 
   // Keep ref in sync for use in IntersectionObserver callback
   useEffect(() => {
@@ -155,6 +160,8 @@ export const HistorySettings: React.FC = () => {
     if (!isFirstPage && loadingRef.current) return;
     loadingRef.current = true;
     const sequence = ++loadSequence.current;
+    const changes = new Map<number, { entry: HistoryEntry; added: boolean }>();
+    pageChanges.current = changes;
 
     if (isFirstPage) setLoading(true);
     setLoadError(false);
@@ -166,13 +173,25 @@ export const HistorySettings: React.FC = () => {
       );
       if (sequence !== loadSequence.current) return;
       if (result.status === "ok") {
+        if (result.data.cleanup_pending) setCleanupPending(true);
         const { entries: newEntries, has_more } = result.data;
         setEntries((prev) => {
-          if (isFirstPage) return newEntries;
+          const page = newEntries.map(
+            (entry) => changes.get(entry.id)?.entry ?? entry,
+          );
+          if (isFirstPage) {
+            const added = [...changes.values()]
+              .filter((change) => change.added)
+              .reverse();
+            return [
+              ...added.map((change) => change.entry),
+              ...page.filter((entry) => !changes.get(entry.id)?.added),
+            ];
+          }
           const existingIds = new Set(prev.map((entry) => entry.id));
           return [
             ...prev,
-            ...newEntries.filter((entry) => !existingIds.has(entry.id)),
+            ...page.filter((entry) => !existingIds.has(entry.id)),
           ];
         });
         setHasMore(has_more);
@@ -188,6 +207,7 @@ export const HistorySettings: React.FC = () => {
       if (sequence === loadSequence.current) {
         setLoading(false);
         loadingRef.current = false;
+        pageChanges.current = new Map();
       }
     }
   }, []);
@@ -225,24 +245,40 @@ export const HistorySettings: React.FC = () => {
   useEffect(() => {
     const unlisten = events.historyUpdatePayload.listen((event) => {
       const payload: HistoryUpdatePayload = event.payload;
+      if (
+        loadingRef.current &&
+        (payload.action === "added" || payload.action === "updated")
+      ) {
+        const { entry } = payload;
+        const changes = pageChanges.current;
+        changes.set(entry.id, {
+          entry,
+          added: payload.action === "added" || !!changes.get(entry.id)?.added,
+        });
+      }
       if (payload.action === "added") {
         setEntries((prev) => [
           payload.entry,
           ...prev.filter((entry) => entry.id !== payload.entry.id),
         ]);
+      } else if (payload.action === "cleanup_pending") {
+        setCleanupPending(true);
+      } else if (payload.action === "deleted") {
+        if (payload.cleanup_pending) setCleanupPending(true);
+        setEntries((prev) => prev.filter((entry) => entry.id !== payload.id));
+        if (loadingRef.current) void loadPage();
       } else if (payload.action === "updated") {
         setEntries((prev) =>
           prev.map((e) => (e.id === payload.entry.id ? payload.entry : e)),
         );
       }
-      // "deleted" and "toggled" are handled by optimistic updates only,
-      // so we intentionally ignore them here to avoid double-mutation.
+      // Toggle requests already update the UI optimistically.
     });
 
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, []);
+  }, [loadPage]);
 
   const toggleSaved = async (id: number) => {
     // Optimistic update
@@ -267,16 +303,16 @@ export const HistorySettings: React.FC = () => {
   };
 
   const getAudioUrl = useCallback(
-    async (fileName: string) => {
+    async (entryId: number) => {
       try {
-        const result = await commands.getAudioFilePath(fileName);
+        if (osType !== "linux") {
+          return convertFileSrc(String(entryId), "recording");
+        }
+        const result = await commands.getAudioFilePath(entryId);
         if (result.status === "ok") {
-          if (osType === "linux") {
-            const fileData = await readFile(result.data);
-            const blob = new Blob([fileData], { type: "audio/wav" });
-            return URL.createObjectURL(blob);
-          }
-          return convertFileSrc(result.data, "asset");
+          const fileData = await readFile(result.data);
+          const blob = new Blob([fileData], { type: "audio/wav" });
+          return URL.createObjectURL(blob);
         }
         return null;
       } catch (error) {
@@ -379,6 +415,9 @@ export const HistorySettings: React.FC = () => {
           />
         </div>
       </header>
+      {cleanupPending && (
+        <p role="alert">{t("workspace:historyCleanupPending")}</p>
+      )}
       <HistoryControls onLimitChanged={() => void loadPage()} />
       <section
         className="history-list"
@@ -407,7 +446,7 @@ interface HistoryEntryProps {
   job?: ActiveJobStatus;
   onToggleSaved: () => void;
   onCopyText: () => Promise<boolean>;
-  getAudioUrl: (fileName: string) => Promise<string | null>;
+  getAudioUrl: (entryId: number) => Promise<string | null>;
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
   cancelTranscription: (id: number) => Promise<void>;
@@ -454,8 +493,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   }, [folded, entry.transcription_text]);
 
   const handleLoadAudio = useCallback(
-    () => getAudioUrl(entry.file_name),
-    [getAudioUrl, entry.file_name],
+    () => getAudioUrl(entry.id),
+    [getAudioUrl, entry.id],
   );
 
   const handleCopyText = async () => {

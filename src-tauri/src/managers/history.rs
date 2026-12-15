@@ -48,6 +48,7 @@ const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcripti
 pub struct PaginatedHistory {
     pub entries: Vec<HistoryEntry>,
     pub has_more: bool,
+    pub cleanup_pending: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
@@ -57,8 +58,10 @@ pub enum HistoryUpdatePayload {
     Added { entry: HistoryEntry },
     #[serde(rename = "updated")]
     Updated { entry: HistoryEntry },
+    #[serde(rename = "cleanup_pending")]
+    CleanupPending,
     #[serde(rename = "deleted")]
-    Deleted { id: i64 },
+    Deleted { id: i64, cleanup_pending: bool },
     #[serde(rename = "toggled")]
     Toggled { id: i64 },
 }
@@ -83,10 +86,26 @@ pub struct HistoryEntry {
     pub language_source: Option<LanguageSource>,
 }
 
+// SQLite alone cannot serialize marker removal and UI notifications after commit.
+#[derive(Default)]
+struct RecordingLifecycle(std::sync::Mutex<()>);
+
+impl RecordingLifecycle {
+    fn run<T>(&self, operation: impl FnOnce() -> Result<T>) -> Result<T> {
+        let _guard = self
+            .0
+            .lock()
+            .map_err(|_| anyhow!("Recording lifecycle unavailable"))?;
+        operation()
+    }
+}
+
 pub struct HistoryManager {
+    lifecycle: RecordingLifecycle,
     app_handle: AppHandle,
     recordings_dir: PathBuf,
     db_path: PathBuf,
+    cleanup_pending: std::sync::atomic::AtomicBool,
 }
 
 /// A transcription's language as its two columns.
@@ -95,6 +114,78 @@ fn split_language(language: Option<LanguageDecision>) -> (Option<String>, Option
         Some(decision) => (decision.language, Some(decision.source)),
         None => (None, None),
     }
+}
+
+pub(crate) fn verify_recordings_dir(dir: &std::path::Path) -> Result<()> {
+    anyhow::ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        "Invalid recordings directory"
+    );
+    Ok(())
+}
+
+// Bind the intent to the original file even while the encoder is still writing.
+fn recording_identity(path: &std::path::Path) -> Result<String> {
+    verify_recordings_dir(path.parent().ok_or_else(|| anyhow!("Invalid path"))?)?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| local_audio_name(n))
+        .ok_or_else(|| anyhow!("Invalid recording name"))?;
+    let meta = path.symlink_metadata()?;
+    anyhow::ensure!(meta.is_file(), "Unexpected recording type");
+    let birth = meta
+        .created()?
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    #[cfg(unix)]
+    let identity = {
+        use std::os::unix::fs::MetadataExt;
+        format!("{}:{}", meta.dev(), meta.ino())
+    };
+    #[cfg(not(unix))]
+    let identity = "created";
+    Ok(format!(
+        "WhisperPace recording v2:{identity}:{birth}:{name}"
+    ))
+}
+
+pub(crate) fn track_pending(path: &std::path::Path) -> Result<()> {
+    use std::io::Write;
+    let identity = recording_identity(path)?;
+    let mut marker = fs::File::create_new(path.with_extension("wav.pending"))?;
+    marker.write_all(identity.as_bytes())?;
+    marker.sync_all()?;
+    Ok(())
+}
+
+pub(crate) fn discard_pending(path: &std::path::Path) -> Result<()> {
+    let identity = recording_identity(path)?;
+    let marker = path.with_extension("wav.pending");
+    let meta = marker.symlink_metadata()?;
+    anyhow::ensure!(
+        meta.is_file()
+            && meta.len() == identity.len() as u64
+            && fs::read(&marker)? == identity.as_bytes(),
+        "Recording identity changed"
+    );
+    fs::remove_file(path)?;
+    fs::remove_file(marker)?;
+    Ok(())
+}
+
+const RETENTION_SQL: &str = "SELECT id, file_name FROM transcription_history
+    WHERE saved = 0 AND source_name IS NULL AND timestamp < ?1
+    ORDER BY timestamp DESC, id DESC LIMIT -1 OFFSET ?2";
+
+fn local_audio_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.ends_with(".wav")
+        && !name.starts_with('.')
+        && std::path::Path::new(name)
+            .file_name()
+            .and_then(|v| v.to_str())
+            == Some(name)
 }
 
 impl HistoryManager {
@@ -110,14 +201,21 @@ impl HistoryManager {
             debug!("Created recordings directory: {:?}", recordings_dir);
         }
 
+        verify_recordings_dir(&recordings_dir)?;
         let manager = Self {
+            lifecycle: RecordingLifecycle::default(),
             app_handle: app_handle.clone(),
             recordings_dir,
             db_path,
+            cleanup_pending: false.into(),
         };
 
         // Initialize database and run migrations synchronously
         manager.init_database()?;
+        if manager.reconcile_recordings().is_err() {
+            manager.report_cleanup_pending();
+            warn!("Some recording cleanup is still pending");
+        }
 
         Ok(manager)
     }
@@ -336,7 +434,11 @@ impl HistoryManager {
     }
 
     /// Insert `entry`, filling in its id and title, and announce it.
-    fn insert_entry(&self, mut entry: HistoryEntry) -> Result<HistoryEntry> {
+    fn insert_entry(&self, entry: HistoryEntry) -> Result<HistoryEntry> {
+        self.lifecycle.run(|| self.insert_and_notify(entry))
+    }
+
+    fn insert_and_notify(&self, mut entry: HistoryEntry) -> Result<HistoryEntry> {
         entry.title = self.format_timestamp_title(entry.timestamp);
 
         let conn = self.get_connection()?;
@@ -370,13 +472,20 @@ impl HistoryManager {
         )?;
         entry.id = conn.last_insert_rowid();
 
+        if local_audio_name(&entry.file_name) {
+            let _ = fs::remove_file(
+                self.recordings_dir
+                    .join(&entry.file_name)
+                    .with_extension("wav.pending"),
+            );
+        }
         debug!("Saved history entry with id {}", entry.id);
 
         // Emit typed event for real-time frontend updates
         if let Err(e) = (HistoryUpdatePayload::Added {
             entry: entry.clone(),
         })
-        .emit(&self.app_handle)
+        .emit_to(&self.app_handle, "main")
         {
             error!("Failed to emit history-updated event: {}", e);
         }
@@ -428,7 +537,7 @@ impl HistoryManager {
         if let Err(e) = (HistoryUpdatePayload::Updated {
             entry: entry.clone(),
         })
-        .emit(&self.app_handle)
+        .emit_to(&self.app_handle, "main")
         {
             error!("Failed to emit history-updated event: {}", e);
         }
@@ -450,7 +559,7 @@ impl HistoryManager {
             }
             crate::settings::RecordingRetentionPeriod::PreserveLimit => {
                 // Use the old count-based logic with history_limit
-                let limit = crate::settings::get_history_limit(&self.app_handle);
+                let limit = settings.history_limit;
                 self.cleanup_by_count(limit)
             }
             _ => {
@@ -460,72 +569,144 @@ impl HistoryManager {
         }
     }
 
-    fn delete_entries_and_files(&self, entries: &[(i64, String)]) -> Result<usize> {
-        if entries.is_empty() {
-            return Ok(0);
-        }
-
+    fn reconcile_recordings(&self) -> Result<()> {
         let conn = self.get_connection()?;
-        let mut deleted_count = 0;
-
-        for (id, file_name) in entries {
-            // Delete database entry
-            conn.execute(
-                "DELETE FROM transcription_history WHERE id = ?1",
-                params![id],
-            )?;
-
-            // Delete WAV file
-            let file_path = self.recordings_dir.join(file_name);
-            if file_path.exists() {
-                if let Err(e) = fs::remove_file(&file_path) {
-                    error!("Failed to delete WAV file {}: {}", file_name, e);
-                } else {
-                    debug!("Deleted old WAV file: {}", file_name);
-                    deleted_count += 1;
-                }
+        let mut failed = false;
+        verify_recordings_dir(&self.recordings_dir)?;
+        for item in fs::read_dir(&self.recordings_dir)? {
+            let marker = item?;
+            let filename = marker.file_name();
+            let Some(name) = filename.to_str().and_then(|v| v.strip_suffix(".pending")) else {
+                continue;
+            };
+            if !local_audio_name(name) || !marker.file_type()?.is_file() {
+                continue;
+            }
+            if Self::finish_deletion(&self.recordings_dir, &conn, name).is_err() {
+                failed = true;
             }
         }
+        anyhow::ensure!(!failed, "Recording cleanup pending");
+        Ok(())
+    }
 
-        Ok(deleted_count)
+    fn finish_deletion(dir: &std::path::Path, conn: &Connection, name: &str) -> Result<()> {
+        anyhow::ensure!(local_audio_name(name), "Invalid recording name");
+        let path = dir.join(name);
+        let marker = path.with_extension("wav.pending");
+        verify_recordings_dir(dir)?;
+        let meta = marker.symlink_metadata()?;
+        anyhow::ensure!(
+            meta.is_file()
+                && meta.len() <= 512
+                && fs::read(&marker)?.starts_with(b"WhisperPace recording v2:"),
+            "Invalid marker"
+        );
+        let indexed: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM transcription_history WHERE file_name=?1)",
+            [name],
+            |row| row.get(0),
+        )?;
+        // Indexed files are retained. A missing WAV needs only marker cleanup.
+        if !indexed {
+            match path.symlink_metadata() {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Ok(_) => return discard_pending(&path),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        fs::remove_file(marker)?;
+        Ok(())
+    }
+
+    pub fn playback_path(&self, entry_id: i64) -> Result<PathBuf> {
+        let conn = self.get_connection()?;
+        let name: String = conn.query_row(
+            "SELECT file_name FROM transcription_history WHERE id=?1",
+            [entry_id],
+            |row| row.get(0),
+        )?;
+        anyhow::ensure!(local_audio_name(&name), "Invalid recording name");
+        verify_recordings_dir(&self.recordings_dir)?;
+        let path = self.recordings_dir.join(name);
+        anyhow::ensure!(path.symlink_metadata()?.is_file(), "Invalid recording");
+        Ok(path)
+    }
+
+    pub(crate) fn report_cleanup_pending(&self) {
+        self.cleanup_pending
+            .store(true, std::sync::atomic::Ordering::Release);
+        let _ = HistoryUpdatePayload::CleanupPending.emit_to(&self.app_handle, "main");
+    }
+
+    fn prune(&self, cutoff: i64, keep: usize, explicit: Option<i64>) -> Result<()> {
+        self.lifecycle
+            .run(|| self.prune_entries(cutoff, keep, explicit))
+            .inspect_err(|_| self.report_cleanup_pending())
+    }
+
+    fn prune_entries(&self, cutoff: i64, keep: usize, explicit: Option<i64>) -> Result<()> {
+        let mut conn = self.get_connection()?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let entries = if let Some(id) = explicit {
+            vec![tx.query_row(
+                "SELECT id,file_name FROM transcription_history WHERE id=?1",
+                [id],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+            )?]
+        } else {
+            let mut stmt = tx.prepare(RETENTION_SQL)?;
+            let rows = stmt.query_map(params![cutoff, keep], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        verify_recordings_dir(&self.recordings_dir)?;
+        for (id, name) in &entries {
+            anyhow::ensure!(local_audio_name(name), "Invalid recording name");
+            let path = self.recordings_dir.join(name);
+            if !path.with_extension("wav.pending").try_exists()? && path.try_exists()? {
+                track_pending(&path)?;
+            }
+            tx.execute("DELETE FROM transcription_history WHERE id=?1 AND (?2 OR (saved=0 AND source_name IS NULL))",params![id,explicit.is_some()])?;
+        }
+        tx.commit()?;
+        let mut failed = false;
+        for (_, name) in &entries {
+            if self
+                .recordings_dir
+                .join(name)
+                .with_extension("wav.pending")
+                .try_exists()
+                .unwrap_or(true)
+                && Self::finish_deletion(&self.recordings_dir, &conn, name).is_err()
+            {
+                failed = true;
+            }
+        }
+        let cleanup_pending = failed
+            || self
+                .cleanup_pending
+                .load(std::sync::atomic::Ordering::Acquire);
+        for (id, _) in entries {
+            let _ = (HistoryUpdatePayload::Deleted {
+                id,
+                cleanup_pending,
+            })
+            .emit_to(&self.app_handle, "main");
+        }
+        anyhow::ensure!(!failed, "Recording cleanup pending. Restart to retry.");
+        Ok(())
     }
 
     fn cleanup_by_count(&self, limit: usize) -> Result<()> {
-        let conn = self.get_connection()?;
-
-        // Unsaved dictations, newest first. Transcribed files are only ever
-        // deleted explicitly, and don't count toward the limit.
-        let mut stmt = conn.prepare(
-            "SELECT id, file_name FROM transcription_history WHERE saved = 0 AND source_name IS NULL ORDER BY timestamp DESC"
-        )?;
-
-        let rows = stmt.query_map([], |row| {
-            Ok((row.get::<_, i64>("id")?, row.get::<_, String>("file_name")?))
-        })?;
-
-        let mut entries: Vec<(i64, String)> = Vec::new();
-        for row in rows {
-            entries.push(row?);
-        }
-
-        if entries.len() > limit {
-            let entries_to_delete = &entries[limit..];
-            let deleted_count = self.delete_entries_and_files(entries_to_delete)?;
-
-            if deleted_count > 0 {
-                debug!("Cleaned up {} old history entries by count", deleted_count);
-            }
-        }
-
-        Ok(())
+        self.prune(i64::MAX, limit, None)
     }
 
     fn cleanup_by_time(
         &self,
         retention_period: crate::settings::RecordingRetentionPeriod,
     ) -> Result<()> {
-        let conn = self.get_connection()?;
-
         // Calculate cutoff timestamp (current time minus retention period)
         let now = Utc::now().timestamp();
         let cutoff_timestamp = match retention_period {
@@ -535,31 +716,7 @@ impl HistoryManager {
             _ => unreachable!("Should not reach here"),
         };
 
-        // Unsaved dictations older than the cutoff; transcribed files are only
-        // ever deleted explicitly.
-        let mut stmt = conn.prepare(
-            "SELECT id, file_name FROM transcription_history WHERE saved = 0 AND source_name IS NULL AND timestamp < ?1",
-        )?;
-
-        let rows = stmt.query_map(params![cutoff_timestamp], |row| {
-            Ok((row.get::<_, i64>("id")?, row.get::<_, String>("file_name")?))
-        })?;
-
-        let mut entries_to_delete: Vec<(i64, String)> = Vec::new();
-        for row in rows {
-            entries_to_delete.push(row?);
-        }
-
-        let deleted_count = self.delete_entries_and_files(&entries_to_delete)?;
-
-        if deleted_count > 0 {
-            debug!(
-                "Cleaned up {} old history entries based on retention period",
-                deleted_count
-            );
-        }
-
-        Ok(())
+        self.prune(cutoff_timestamp, 0, None)
     }
 
     pub async fn get_history_entries(
@@ -616,7 +773,13 @@ impl HistoryManager {
             entries.pop();
         }
 
-        Ok(PaginatedHistory { entries, has_more })
+        Ok(PaginatedHistory {
+            entries,
+            has_more,
+            cleanup_pending: self
+                .cleanup_pending
+                .load(std::sync::atomic::Ordering::Acquire),
+        })
     }
 
     #[cfg(test)]
@@ -655,24 +818,14 @@ impl HistoryManager {
     pub async fn toggle_saved_status(&self, id: i64) -> Result<()> {
         let conn = self.get_connection()?;
 
-        // Get current saved status
-        let current_saved: bool = conn.query_row(
-            "SELECT saved FROM transcription_history WHERE id = ?1",
-            params![id],
-            |row| row.get("saved"),
+        let changed = conn.execute(
+            "UPDATE transcription_history SET saved = NOT saved WHERE id=?1",
+            [id],
         )?;
-
-        let new_saved = !current_saved;
-
-        conn.execute(
-            "UPDATE transcription_history SET saved = ?1 WHERE id = ?2",
-            params![new_saved, id],
-        )?;
-
-        debug!("Toggled saved status for entry {}: {}", id, new_saved);
+        anyhow::ensure!(changed == 1, "History entry no longer exists");
 
         // Emit history updated event
-        if let Err(e) = (HistoryUpdatePayload::Toggled { id }).emit(&self.app_handle) {
+        if let Err(e) = (HistoryUpdatePayload::Toggled { id }).emit_to(&self.app_handle, "main") {
             error!("Failed to emit history-updated event: {}", e);
         }
 
@@ -724,34 +877,7 @@ impl HistoryManager {
     }
 
     pub async fn delete_entry(&self, id: i64) -> Result<()> {
-        let conn = self.get_connection()?;
-
-        // Get the entry to find the file name
-        if let Some(entry) = self.get_entry_by_id(id).await? {
-            // Delete the audio file first
-            let file_path = self.get_audio_file_path(&entry.file_name);
-            if file_path.exists() {
-                if let Err(e) = fs::remove_file(&file_path) {
-                    error!("Failed to delete audio file {}: {}", entry.file_name, e);
-                    // Continue with database deletion even if file deletion fails
-                }
-            }
-        }
-
-        // Delete from database
-        conn.execute(
-            "DELETE FROM transcription_history WHERE id = ?1",
-            params![id],
-        )?;
-
-        debug!("Deleted history entry with id: {}", id);
-
-        // Emit history updated event
-        if let Err(e) = (HistoryUpdatePayload::Deleted { id }).emit(&self.app_handle) {
-            error!("Failed to emit history-updated event: {}", e);
-        }
-
-        Ok(())
+        self.prune(0, 0, Some(id))
     }
 
     fn format_timestamp_title(&self, timestamp: i64) -> String {
@@ -816,6 +942,106 @@ mod tests {
             ],
         )
         .expect("insert history entry");
+    }
+
+    #[test]
+    fn pruning_cannot_reuse_a_just_committed_insert_marker() {
+        let db = setup_conn();
+        let dir = tempfile::tempdir().unwrap();
+        let name = "whisperpace-1.wav";
+        let path = dir.path().join(name);
+        let marker = path.with_extension("wav.pending");
+        fs::write(&path, b"fixture").unwrap();
+        track_pending(&path).unwrap();
+        let lifecycle = RecordingLifecycle::default();
+        lifecycle
+            .run(|| {
+                insert_entry(&db, 1, "synthetic", None);
+                // The insert is committed but its marker still exists. A concurrent
+                // zero-limit prune must not acquire ownership until Added is sent.
+                std::thread::scope(|scope| {
+                    scope
+                        .spawn(|| assert!(lifecycle.0.try_lock().is_err()))
+                        .join()
+                        .unwrap();
+                });
+                fs::remove_file(&marker)?;
+                assert!(lifecycle.0.try_lock().is_err());
+                Ok(())
+            })
+            .unwrap();
+        lifecycle
+            .run(|| {
+                track_pending(&path)?;
+                db.execute("DELETE FROM transcription_history", [])?;
+                HistoryManager::finish_deletion(dir.path(), &db, name)
+            })
+            .unwrap();
+        assert!(!path.exists() && !marker.exists());
+    }
+
+    #[test]
+    fn restart_preserves_indexed_audio_and_retries_unindexed_deletion() {
+        let db = setup_conn();
+        let dir = tempfile::tempdir().unwrap();
+        insert_entry(&db, 1, "synthetic", None);
+        let name = "whisperpace-1.wav";
+        let path = dir.path().join(name);
+        std::fs::write(&path, b"fixture").unwrap();
+        super::track_pending(&path).unwrap();
+        super::HistoryManager::finish_deletion(dir.path(), &db, name).unwrap();
+        assert!(path.is_file());
+        db.execute("DELETE FROM transcription_history", []).unwrap();
+        assert!(super::HistoryManager::finish_deletion(dir.path(), &db, name).is_err());
+        assert!(path.is_file());
+        super::track_pending(&path).unwrap();
+        super::HistoryManager::finish_deletion(dir.path(), &db, name).unwrap();
+        assert!(!path.exists());
+        assert!(!path.with_extension("wav.pending").exists());
+    }
+
+    #[test]
+    fn restart_rejects_replaced_wav_and_symlink_root() {
+        let db = setup_conn();
+        let dir = tempfile::tempdir().unwrap();
+        let name = "take.wav";
+        let path = dir.path().join(name);
+        std::fs::write(&path, b"fixture").unwrap();
+        super::track_pending(&path).unwrap();
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+            assert!(super::HistoryManager::finish_deletion(&link, &db, name).is_err());
+        }
+        std::fs::rename(&path, dir.path().join("old")).unwrap();
+        std::fs::write(&path, b"replacement").unwrap();
+        assert!(super::HistoryManager::finish_deletion(dir.path(), &db, name).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"replacement");
+    }
+
+    #[test]
+    fn retention_orders_ties_and_excludes_stars_and_imports() {
+        let conn = setup_conn();
+        for _ in 0..4 {
+            insert_entry(&conn, 1, "draft", None);
+        }
+        conn.execute_batch("UPDATE transcription_history SET saved=1 WHERE id=3; UPDATE transcription_history SET source_name='file' WHERE id=4;").unwrap();
+        let mut stmt = conn.prepare(RETENTION_SQL).unwrap();
+        let ids = stmt
+            .query_map(params![i64::MAX, 1], |row| row.get::<_, i64>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(ids, vec![1]);
+    }
+
+    #[test]
+    fn playback_accepts_only_local_wav_names() {
+        assert!(local_audio_name("whisperpace-1.wav"));
+        for bad in ["../audio.wav", "/audio.wav", ".hidden.wav", "audio.txt"] {
+            assert!(!local_audio_name(bad));
+        }
     }
 
     fn user_version(conn: &Connection) -> i32 {

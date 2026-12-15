@@ -46,8 +46,8 @@
     system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto,
     "Noto Sans", sans-serif;
   --font-cjk-subset:
-    "WhisperPace CJK Subset", -apple-system, "Segoe UI Variable Text", "Segoe UI",
-    system-ui, sans-serif;
+    "WhisperPace CJK Subset", -apple-system, "Segoe UI Variable Text",
+    "Segoe UI", system-ui, sans-serif;
 
   --text-title: 26px; /* screen titles */
   --text-name: 15px; /* the model name on Model's Full card */
@@ -997,4 +997,28 @@ body {
 }
 .workspace-nav .workspace-link:focus-visible {
   outline-offset: -4px;
+}
+
+.draft-recovery {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid currentColor;
+  box-shadow: 0 4px 20px #0002;
+  font-size: 13px;
+}
+.draft-recovery span {
+  flex: 1;
+}
+.draft-recovery button {
+  text-decoration: underline;
+  padding: 6px;
+  cursor: pointer;
 }

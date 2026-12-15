@@ -68,9 +68,20 @@
   "historyEntriesToKeep": "Entries to keep",
   "historyKeepHelp": "This limit applies to unstarred dictation. Starred entries and imported files are kept.",
   "historyLimitOtherPolicy": "Choose count-based retention in Preferences → Privacy to use an entry limit.",
-  "historySettingsError": "Could not update History settings.",
+  "historyCleanupPending": "Some local audio could not be removed. Restart WhisperPace to retry, then check the recordings folder.",
+  "historySettingsError": "Could not confirm History settings. After restarting, check whether saving is on before dictating.",
   "historyLimitConfirm": "Reduce the history limit?",
   "historyLimitConfirmBody": "Older unstarred dictations above the new limit will be deleted.",
   "historyApplyLimit": "Apply limit",
-  "historyEnableHelp": "Turn this off to pause saving new dictation and keep existing entries."
+  "historyEnableHelp": "Turn this off to pause saving new dictation and keep existing entries.",
+  "copyDraft": "Copy draft",
+  "dismissDraft": "Dismiss",
+  "draftFailed": "Draft unavailable or copy failed.",
+  "interruptedDraft": "Recording interrupted. Check the partial draft before using it.",
+  "sentDraft": "Paste sent. Check the destination before copying.",
+  "uncertainDraft": "Paste unconfirmed. Check the destination before copying.",
+  "recordingLimit": "Recording limit",
+  "limitMinutes": "{{minutes}} minutes",
+  "limitError": "Could not save limit.",
+  "limitWarning": "1 min left"
 }

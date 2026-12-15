@@ -569,11 +569,68 @@ pub(crate) fn preview_shortcut(app: &AppHandle, mode: Option<bool>) {
     });
 }
 
+// A queued window show is not permission to send text. Cancellation or
+// presentation changes invalidate it before a late main-thread callback runs.
+#[derive(Default)]
+enum LivePresentation {
+    #[default]
+    Hidden,
+    Pending(u64),
+    Visible(u64),
+}
+
+#[derive(Default)]
+struct LiveTranscriptGate(std::sync::Mutex<LivePresentation>);
+
+impl LiveTranscriptGate {
+    fn request(&self, session: u64, style: OverlayStyle, state: &str) {
+        if let Ok(mut gate) = self.0.lock() {
+            *gate = if style == OverlayStyle::Live && state == "streaming" {
+                LivePresentation::Pending(session)
+            } else {
+                LivePresentation::Hidden
+            };
+        }
+    }
+    fn shown(&self, session: u64) {
+        if let Ok(mut gate) = self.0.lock() {
+            if matches!(*gate, LivePresentation::Pending(id) if id == session) {
+                *gate = LivePresentation::Visible(session);
+            }
+        }
+    }
+    fn revoke(&self) {
+        if let Ok(mut gate) = self.0.lock() {
+            *gate = LivePresentation::Hidden;
+        }
+    }
+    fn allows(&self, session: u64, current: u64) -> bool {
+        session == current
+            && self
+                .0
+                .lock()
+                .is_ok_and(|gate| matches!(*gate, LivePresentation::Visible(id) if id == session))
+    }
+}
+
+static TRANSCRIPTS: LiveTranscriptGate =
+    LiveTranscriptGate(std::sync::Mutex::new(LivePresentation::Hidden));
+
+pub(crate) fn revoke_transcripts() {
+    TRANSCRIPTS.revoke();
+}
+
+pub(crate) fn allows_transcript(session: u64) -> bool {
+    TRANSCRIPTS.allows(session, crate::actions::recording_session())
+}
+
 fn show_overlay_state(app_handle: &AppHandle, state: &str, with_ai: bool) {
     // Whether the overlay shows at all is governed by overlay_style; position
     // only chooses Top vs Bottom placement. Checked here (off the main thread)
     // so the common overlay-disabled case never pays for a main-thread hop.
     let settings = settings::get_settings(app_handle);
+    let session = crate::actions::recording_session();
+    TRANSCRIPTS.request(session, settings.overlay_style, state);
     if settings.overlay_style == OverlayStyle::None {
         return;
     }
@@ -590,11 +647,15 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str, with_ai: bool) {
     // inline when already on the main thread, so this never deadlocks.
     let handle = app_handle.clone();
     let state = state.to_string();
-    let _ =
-        app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, &state, with_ai));
+    let _ = app_handle.run_on_main_thread(move || {
+        if crate::actions::recording_session() == session {
+            show_overlay_state_on_main(&handle, &state, with_ai);
+        }
+    });
 }
 
 fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool) {
+    let session = crate::actions::recording_session();
     // Size the overlay for this state (compact vs. streaming), then position it.
     let (width, height) = overlay_dimensions(state);
     if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
@@ -611,7 +672,9 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool
                 }
                 Err(error) => log::error!("Failed to access GTK overlay window: {error}"),
             }
-            let _ = overlay_window.show();
+            if overlay_window.show().is_err() {
+                return;
+            }
             true
         } else {
             false
@@ -656,10 +719,15 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool
             #[cfg(target_os = "macos")]
             match app_handle.get_webview_panel("recording_overlay") {
                 Ok(panel) => panel.order_front_regardless(),
-                Err(error) => log::error!("Recording panel unavailable: {error:?}"),
+                Err(error) => {
+                    log::error!("Recording panel unavailable: {error:?}");
+                    return;
+                }
             }
             #[cfg(not(target_os = "macos"))]
-            let _ = overlay_window.show();
+            if overlay_window.show().is_err() {
+                return;
+            }
             let show_elapsed = show_started.elapsed();
 
             // On Windows, aggressively re-assert "topmost" in the native Z-order after showing
@@ -683,10 +751,13 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str, with_ai: bool
             );
         }
 
-        let _ = overlay_window.emit(
+        let shown = overlay_window.emit(
             "show-overlay",
-            serde_json::json!({ "state": state, "withAi": with_ai, "position": position, "session": crate::actions::recording_session() }),
+            serde_json::json!({ "state": state, "withAi": with_ai, "position": position, "session": session }),
         );
+        if state == "streaming" && shown.is_ok() {
+            TRANSCRIPTS.shown(session);
+        }
     }
 }
 
@@ -746,6 +817,7 @@ pub fn show_overlay_notice(app_handle: &AppHandle, notice: &Notice) {
         hide_recording_overlay(app_handle);
         return;
     }
+    revoke_transcripts();
     OVERLAY_SESSION_SHOWING.store(false, Ordering::SeqCst);
 
     let state = notice_state(OVERLAY_SESSION_LIVE.load(Ordering::SeqCst));
@@ -851,6 +923,7 @@ static OVERLAY_SESSION_LIVE: AtomicBool = AtomicBool::new(false);
 
 /// Hides the recording overlay window with fade-out animation
 pub fn hide_recording_overlay(app_handle: &AppHandle) {
+    revoke_transcripts();
     OVERLAY_SESSION_SHOWING.store(false, Ordering::SeqCst);
     OVERLAY_SESSION_LIVE.store(false, Ordering::SeqCst);
     // Always hide the overlay regardless of settings - if setting was changed while recording,
@@ -1092,4 +1165,26 @@ mod tests {
         // Top offset rides the DPI scale alone, so the top edge doesn't move.
         assert_eq!(top_y, -195);
     }
+}
+
+#[test]
+fn transcripts_require_visible_current_live_take() {
+    let gate = LiveTranscriptGate::default();
+    for style in [OverlayStyle::None, OverlayStyle::Minimal] {
+        gate.request(3, style, "streaming");
+        gate.shown(3);
+        assert!(!gate.allows(3, 3));
+    }
+    gate.request(4, OverlayStyle::Live, "streaming");
+    assert!(!gate.allows(4, 4));
+    gate.shown(4);
+    assert!(gate.allows(4, 4));
+    assert!(!gate.allows(3, 4));
+    assert!(!gate.allows(4, 5));
+    gate.revoke();
+    gate.shown(4);
+    assert!(!gate.allows(4, 4));
+    gate.request(5, OverlayStyle::Live, "recording");
+    gate.shown(5);
+    assert!(!gate.allows(5, 5));
 }

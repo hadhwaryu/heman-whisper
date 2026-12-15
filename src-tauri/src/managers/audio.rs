@@ -689,8 +689,6 @@ pub struct AudioRecordingManager {
     /// retry re-enumerates. The system-default case is never cached — the
     /// recorder resolves the current default itself.
     cached_device: Arc<Mutex<Option<(String, String)>>>,
-    /// The last recording was all-zero samples, not just audio without speech.
-    last_input_silent: Arc<AtomicBool>,
 }
 
 impl AudioRecordingManager {
@@ -734,7 +732,6 @@ impl AudioRecordingManager {
             cancel_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
             cached_device: Arc::new(Mutex::new(None)),
-            last_input_silent: Arc::new(AtomicBool::new(false)),
         };
 
         // Always-on?  Open immediately.
@@ -1156,12 +1153,17 @@ impl AudioRecordingManager {
                         stopped.dropped_frames
                     );
                 }
-                stopped.sink.finish()
+                let interrupted = !stopped.is_complete();
+                stopped.sink.finish().map(|mut sink| {
+                    if interrupted {
+                        sink.mark_interrupted();
+                    }
+                    sink
+                })
             }
             Err(e) => {
                 // The recording and its detector are lost with the sink.
                 error!("Failed to stop recording: {e}");
-                self.last_input_silent.store(false, Ordering::Release);
                 if e.kind() != ErrorKind::NotRecording {
                     microphone.failed.store(true, Ordering::Release);
                 }
@@ -1401,6 +1403,22 @@ impl AudioRecordingManager {
         queued: bool,
     ) -> Result<RecordingReadiness, anyhow::Error> {
         let mut state = self.state.lock().unwrap();
+        let minutes = get_settings(&self.app_handle)
+            .recording_limit_minutes
+            .clamp(2, 60);
+        let session = crate::actions::recording_session();
+        let budget = |sink: CaptureSink| {
+            let app = self.app_handle.clone();
+            sink.with_budget(minutes as usize * 60 * 16000, move |end| {
+                if end {
+                    if let Some(coordinator) = app.try_state::<crate::TranscriptionCoordinator>() {
+                        coordinator.limit_reached(session);
+                    }
+                } else {
+                    let _ = app.emit("recording-limit-warning", session);
+                }
+            })
+        };
         // Claim the exact queued take under the same lock as cancellation.
         // Never fall through to opening a new microphone after Escape or timeout.
         if (queued || matches!(*state, RecordingState::Queued(_)))
@@ -1417,14 +1435,16 @@ impl AudioRecordingManager {
                     .and_then(|mic| mic.delivery.upgrade())
                 {
                     let (ready, receiver) = mpsc::channel();
-                    let sink = CaptureSink::new(
-                        self.lend_vad()?,
-                        vad_policy,
-                        self.on_levels.clone(),
-                        self.on_audio.clone(),
-                        ready,
-                    )
-                    .with_noise_reduction(noise_reduction);
+                    let sink = budget(
+                        CaptureSink::new(
+                            self.lend_vad()?,
+                            vad_policy,
+                            self.on_levels.clone(),
+                            self.on_audio.clone(),
+                            ready,
+                        )
+                        .with_noise_reduction(noise_reduction),
+                    );
                     match delivery.lock().unwrap().replace(at, sink) {
                         Ok(_) => {
                             let generation =
@@ -1472,14 +1492,16 @@ impl AudioRecordingManager {
             }
 
             let (ready_tx, receiver) = mpsc::channel();
-            let sink = CaptureSink::new(
-                self.lend_vad()?,
-                vad_policy,
-                Arc::clone(&self.on_levels),
-                Arc::clone(&self.on_audio),
-                ready_tx,
-            )
-            .with_noise_reduction(noise_reduction);
+            let sink = budget(
+                CaptureSink::new(
+                    self.lend_vad()?,
+                    vad_policy,
+                    Arc::clone(&self.on_levels),
+                    Arc::clone(&self.on_audio),
+                    ready_tx,
+                )
+                .with_noise_reduction(noise_reduction),
+            );
 
             let mut recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_mut() else {
@@ -1655,11 +1677,6 @@ impl AudioRecordingManager {
         self.cancel_generation.load(Ordering::Acquire)
     }
 
-    /// Whether the last stopped recording's device sent only digital silence.
-    pub fn last_input_silent(&self) -> bool {
-        self.last_input_silent.load(Ordering::Acquire)
-    }
-
     pub fn was_cancelled_since(&self, generation: u64) -> bool {
         self.cancel_generation.load(Ordering::Acquire) != generation
     }
@@ -1682,7 +1699,7 @@ impl AudioRecordingManager {
         &self,
         prior: mpsc::Receiver<CaptureSink>,
         cancel_generation: u64,
-    ) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
+    ) -> Option<((Vec<f32>, Option<Vec<f32>>), bool, bool)> {
         let buffer =
             Duration::from_millis(get_settings(&self.app_handle).extra_recording_buffer_ms);
         let started = Instant::now();
@@ -1723,7 +1740,7 @@ impl AudioRecordingManager {
                 }
             }
             if let Some(sink) = previous {
-                Some(sink)
+                Some(sink.detach_unverified())
             } else {
                 if !matches!(*state, RecordingState::Stopping(_)) {
                     return None;
@@ -1732,7 +1749,6 @@ impl AudioRecordingManager {
                     Some(microphone) => self.collect_recording(microphone),
                     None => {
                         error!("Recorder not available");
-                        self.last_input_silent.store(false, Ordering::Release);
                         Default::default()
                     }
                 };
@@ -1754,13 +1770,12 @@ impl AudioRecordingManager {
                 sink
             }
         };
-        let (samples, enhanced) = if let Some(sink) = sink {
+        let interrupted = sink.as_ref().is_none_or(CaptureSink::interrupted);
+        let (samples, enhanced, input_silent) = if let Some(sink) = sink {
             let captured =
                 sink.finish_unless_cancelled(|| self.was_cancelled_since(cancel_generation));
             self.return_vad(captured.vad);
-            self.last_input_silent
-                .store(captured.input_silent, Ordering::Release);
-            (captured.samples, captured.enhanced)
+            (captured.samples, captured.enhanced, captured.input_silent)
         } else {
             Default::default()
         };
@@ -1770,7 +1785,11 @@ impl AudioRecordingManager {
             return None;
         }
 
-        Some(Self::pad_short_take(samples, enhanced))
+        Some((
+            Self::pad_short_take(samples, enhanced),
+            interrupted,
+            input_silent,
+        ))
     }
 
     fn pad_short_take(
@@ -1800,6 +1819,7 @@ impl AudioRecordingManager {
 
     /// Cancel any ongoing recording without returning audio samples
     pub fn cancel_recording(&self) {
+        crate::overlay::revoke_transcripts();
         self.invalidate_recording_readiness();
         self.cancel_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().unwrap();

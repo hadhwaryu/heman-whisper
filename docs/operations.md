@@ -46,3 +46,11 @@ Keep the private key in the login Keychain. The public certificate at `~/Library
 ### Chrome first dictation after grant
 
 Use an isolated test profile. Before granting Accessibility, note the installed app's process ID. Run `swift scripts/verify-first-paste.swift --chrome-only` after the grant, without any prior recording. This opens a local page in a temporary Chrome profile. To avoid a profile prompt interrupting the test, a prepared local page titled Whisper-<UUID> with an empty, autofocus textarea can be selected by setting WHISPER_TEST_PAGE_ID to its UUID. Keep the desktop idle until verification finishes. Verify the process ID was unchanged across grant and insertion, and confirm one start, a clipboard read, and restoration in the app log. A blocked target or changed focus must never trigger a blind paste.
+
+## Dictation regression checks
+
+Use a disposable profile and synthetic phrases. In Speech & sound, check the default 15-minute limit and repeat with two minutes. Confirm the one-minute warning and that a truncated take requires review. Disconnect the microphone during a correction. Test blocked and unconfirmed paste with History off. Verify copy, dismissal, expiry and a new take. Reopen History after simulated save and deletion failures. See [the test matrix](plans/architecture-safety.md).
+
+For timing, measure shortcut to listening feedback and stop to visible insertion in an empty test field. Record milliseconds in a private JSON array with one object per trial, for example `{"mode":"Light","state":"warm","listening":90,"insertion":820}`. Use null for unconfirmed insertion. Do not substitute clipboard read time. Record Mac, OS, model and build separately. Collect 30 trials each for Light and Smart, cold and warm. Run `bun scripts/dictation-latency.ts /path/to/timings.json`. The report requires confirmation and flags listening P95 over 150 ms or warm insertion over 1 s Light and 2 s Smart. These are targets, not observed measurements.
+
+Run the [evaluation checks](../evaluations/README.md) with reviewed synthetic outputs. CI runs deterministic checks. A signed candidate still requires native smoke tests and a clean offline launch under the [release checklist](public-beta-release.md).
