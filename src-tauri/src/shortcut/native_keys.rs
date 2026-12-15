@@ -132,14 +132,12 @@ impl DictationKeys {
         self.update_routes(cancel);
         let keys = self.finish_keys(cancel);
         if keys.is_empty() {
-            if let Some(finish) = &mut self.finish {
-                finish.disarm();
-            }
+            self.finish = None;
         } else if let Some(owner) = self.enter_owner {
             if !self
                 .finish
                 .as_ref()
-                .is_some_and(|f| f.owner == Some(owner) && f.keys == keys)
+                .is_some_and(|f| f.owner == owner && f.keys == keys)
             {
                 self.finish = FinishListener::start(owner, keys);
             }
@@ -154,26 +152,16 @@ impl DictationKeys {
     }
 
     fn poll_finish(&mut self, app: &AppHandle, secure: bool) {
-        let Some(finish) = self.finish.as_mut() else {
+        let Some(finish) = self.finish.as_ref().filter(|f| f.triggered()) else {
             return;
         };
-        while let Some(event) = finish.listener.try_recv() {
-            if FinishListener::pressed(&mut finish.down, &finish.keys, event) && !secure {
-                if let (Some(owner), Some(coordinator)) = (
-                    finish.owner,
-                    app.try_state::<crate::TranscriptionCoordinator>(),
-                ) {
-                    self.enter_owner = None;
-                    finish.disarm();
-                    coordinator.finish_enter(owner);
-                }
+        let owner = finish.owner;
+        self.enter_owner = None;
+        self.finish = None;
+        if !secure {
+            if let Some(coordinator) = app.try_state::<crate::TranscriptionCoordinator>() {
+                coordinator.finish_enter(owner);
             }
-        }
-        if secure {
-            finish.down = [false; 2];
-        }
-        if finish.owner.is_none() && !finish.down.contains(&true) {
-            self.finish = None;
         }
     }
 
@@ -217,65 +205,10 @@ impl DictationKeys {
     }
 }
 
-// A finish can only originate in the listener created for this take.
-// handy-keys queues events after releasing the blocking-set lock, so adding
-// Return to an existing listener could reuse an already delivered keystroke.
 #[cfg(target_os = "macos")]
-struct FinishListener {
-    listener: KeyboardListener,
-    owner: Option<std::time::Instant>,
-    keys: Vec<Hotkey>,
-    down: [bool; 2],
-}
-
+mod finish;
 #[cfg(target_os = "macos")]
-impl FinishListener {
-    fn start(owner: std::time::Instant, keys: Vec<Hotkey>) -> Option<Self> {
-        let blocked = Arc::new(Mutex::new(keys.iter().copied().collect()));
-        let listener = KeyboardListener::new_with_blocking(blocked)
-            .map_err(|err| error!("Enter shortcut unavailable: {err}"))
-            .ok()?;
-        #[link(name = "CoreGraphics", kind = "framework")]
-        extern "C" {
-            fn CGEventSourceKeyState(source: i32, key: u16) -> bool;
-        }
-        // SAFETY: query only Return and keypad Enter in the HID state table.
-        // An already held key can repeat into a newly installed listener.
-        let down = unsafe {
-            [
-                CGEventSourceKeyState(1, 0x24),
-                CGEventSourceKeyState(1, 0x4c),
-            ]
-        };
-        Some(Self {
-            listener,
-            owner: Some(owner),
-            keys,
-            down,
-        })
-    }
-
-    fn disarm(&mut self) {
-        self.owner = None;
-        if let Some(blocked) = self.listener.blocking_hotkeys() {
-            // The tap keeps swallowing repeats and release of a blocked press.
-            blocked.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        }
-    }
-
-    fn pressed(down: &mut [bool; 2], keys: &[Hotkey], event: handy_keys::KeyEvent) -> bool {
-        let index = match event.key {
-            Some(handy_keys::Key::Return) => 0,
-            Some(handy_keys::Key::KeypadEnter) => 1,
-            _ => return false,
-        };
-        let repeat = std::mem::replace(&mut down[index], event.is_key_down);
-        event.is_key_down
-            && !repeat
-            && event.modifiers.is_empty()
-            && keys.iter().any(|key| key.key == event.key)
-    }
-}
+use finish::FinishListener;
 
 /// Commands that can be sent to the hotkey manager thread
 enum ManagerCommand {
@@ -898,6 +831,42 @@ pub fn stop_native_keys_recording(app: AppHandle) -> Result<(), String> {
 mod cleanup_alias_tests {
     use super::*;
 
+    // Replay a physical sequence with the same repeat bit macOS supplies.
+    fn test_press(held: &mut [bool; 2], keys: &[Hotkey], event: handy_keys::KeyEvent) -> bool {
+        let (index, code) = match event.key {
+            Some(handy_keys::Key::Return) => (0, 0x24),
+            Some(handy_keys::Key::KeypadEnter) => (1, 0x4c),
+            _ => return false,
+        };
+        let repeat = std::mem::replace(&mut held[index], event.is_key_down);
+        finish::test_decision(
+            keys,
+            code,
+            event.is_key_down,
+            repeat,
+            !event.modifiers.is_empty(),
+        ) == finish::Decision::Finish
+    }
+
+    #[test]
+    fn enter_across_secure_input_or_activation_keeps_original_press_ownership() {
+        use finish::{Decision::*, Edge::*, Press};
+        for code in [0x24, 0x4c] {
+            let mut press = Press::default();
+            // A down passed before activation, or was hidden by Secure Input.
+            assert_eq!(press.handle(code, Repeat, true), Pass);
+            assert_eq!(press.handle(code, Up, true), Pass);
+            assert_eq!(press.handle(code, Down, false), Pass);
+            // Shift released while key events were hidden.
+            assert_eq!(press.handle(code, Repeat, true), Pass);
+            assert_eq!(press.handle(code, Up, true), Pass);
+            assert_eq!(press.handle(code, Down, true), Finish);
+            assert_eq!(press.handle(code, Repeat, false), Swallow);
+            assert_eq!(press.handle(code, Up, false), Swallow);
+            assert_eq!(press.handle(code, Up, false), Pass);
+        }
+    }
+
     #[test]
     fn unblocked_callback_delivered_after_arming_never_finishes() {
         let mut keys = DictationKeys::default();
@@ -933,13 +902,13 @@ mod cleanup_alias_tests {
         assert!(keys.edge(at, down).is_none());
         let routes = keys.finish_keys(None);
         let mut held = [true, false];
-        assert!(!FinishListener::pressed(&mut held, &routes, down));
+        assert!(!test_press(&mut held, &routes, down));
         let up = KeyEvent {
             is_key_down: false,
             ..down
         };
-        assert!(!FinishListener::pressed(&mut held, &routes, up));
-        assert!(FinishListener::pressed(&mut held, &routes, down));
+        assert!(!test_press(&mut held, &routes, up));
+        assert!(test_press(&mut held, &routes, down));
     }
 
     #[test]
@@ -963,7 +932,7 @@ mod cleanup_alias_tests {
         for key in [Key::Return, Key::KeypadEnter] {
             let down = event(key, plain, true);
             let up = event(key, plain, false);
-            let mut press = |e| FinishListener::pressed(&mut held, &routes, e);
+            let mut press = |e| test_press(&mut held, &routes, e);
             for modifier in [Modifiers::CMD_LEFT, Modifiers::SHIFT_LEFT] {
                 assert!(!press(event(key, modifier, true)));
                 assert!(!press(down), "repeat after modifier release");
@@ -973,7 +942,7 @@ mod cleanup_alias_tests {
             assert!(!press(down));
             assert!(!press(up));
         }
-        assert!(!FinishListener::pressed(
+        assert!(!test_press(
             &mut held,
             &keys.finish_keys(Some("return")),
             event(Key::Return, plain, true)
