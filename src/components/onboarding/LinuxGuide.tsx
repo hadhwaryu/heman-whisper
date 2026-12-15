@@ -5,7 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { TextLink } from "../ui/TextLink";
 
 const LINUX_SETUP_URL =
-  "https://github.com/hadhwaryu/heman-whisper/blob/main/BUILD.md#linux-shortcuts-and-paste";
+  "https://github.com/hadhwaryu/whisperpace/blob/main/BUILD.md#linux-shortcuts-and-paste";
 
 /** Linux footer hint linking the setup guide; shortcuts and pasting vary by desktop. */
 export const LinuxGuide: React.FC<{
