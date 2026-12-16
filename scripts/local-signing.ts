@@ -6,7 +6,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-const id = "com.hadhwaryu.hemanwhisper";
+const id = "com.hadhwaryu.whisperpace";
 function requirement(pin: string) {
   if (!/^[A-F0-9]{40}$/i.test(pin))
     throw Error("Invalid local signing certificate fingerprint");

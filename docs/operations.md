@@ -24,6 +24,12 @@ In a blank TextEdit document, start Live with a streaming model and Noise reduct
 
 Verify that Command+C and Command+V do not trigger dictation. On a new Mac profile, test two separate recordings in Minimal and Live overlays. Tap Control for Light or Option for Smart. Speak on key-down, then tap the same key again. Compare the first two words after idle and with a warm microphone. Test Control → Option and Option → Control during speech. Confirm the timer and Live preview continue with no paste. Switch back and forth, then tap the active key again. Verify one paste containing all speech with the final cleanup mode. Repeat and cancel before finishing to verify nothing is pasted. Repeat after changing focus and check that no text goes to the wrong field. Check the timer resets between recordings. Verify green “LIGHT Listening” and purple “SMART Listening”. In a separate test, press Shift halfway through Light and check that the timer continues, the label updates and releasing Shift keeps Smart active. Confirm “Cleaning up…” or “Refining…” after recording. Test both placements, cancel and check that the next ordinary recording starts in Light.
 
+## macOS application identity
+
+The default bundle identifier is `com.hadhwaryu.whisperpace`. Build without an identifier override. Check the packaged app with `plutil -extract CFBundleIdentifier raw WhisperPace.app/Contents/Info.plist`. Profiles and macOS permissions belong to this identity. A first install under this ID starts fresh and does not import recordings, settings or login items from a different identity. Review startup items manually and complete permission setup in the app. Use the current portable marker for portable installations.
+
+For a Developer ID installation, follow the update checks below. Do not replace it with a local development build.
+
 ## macOS update verification
 
 Run `bun run check:mac-update "/path/to/WhisperPace.app"` before replacing the user installation. Stop on any failure. The check verifies the candidate signature, Developer ID team, installed designated requirement and Gatekeeper assessment. It never writes to Applications. A first migration from ad-hoc signing requires a separately coordinated install and new permission grants. Keep unsigned development bundles separate.

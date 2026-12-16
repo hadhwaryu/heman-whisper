@@ -1,0 +1,7 @@
+# Permanent WhisperPace identity implementation
+
+Session 06a5e83fcf6b407a86ef1ec4a8622703, hadhwaryu/whisperpace main at 74af9763023ac5fdb466fbe9abdd2ef6f09a85e4. The owner approved the identity specification and requested permanent defaults and cleanup. Signing and policy changes require human handling. Local candidate only until separate publication authority. No Git history rewrite or private credentials in the repo.
+
+1. Change the identity, update, public beta and local signing tests under scripts/tests and the cosmetic signing policy fixtures first. Demonstrate failure on the prior configuration. Pin the new identifier in the Tauri configuration, signing and Mac update checks, cosmetic policy and three Swift verification tools. Require wrong identifiers and signer mismatches to fail.
+2. Limit installed-app discovery to the current bundle. Exercise startup ownership, malformed agents, symlinks and unrelated items in autostart.rs. Retire obsolete startup and portable paths from Rust and NSIS. Test both readers and preserve the current marker. Document fresh profiles and the Developer ID installation boundary in docs/operations.md.
+3. Run Bun and policy tests, Rust tests, formatting and a default macOS build. Inspect package metadata and scan the entire tracked tree. Keep the installed Developer ID app and its data intact. Report outstanding checks. Separate machine cleanup is limited to verified obsolete builds, registrations and explicitly approved identity removal.

@@ -6,7 +6,7 @@ class Policy(unittest.TestCase):
     def setUp(self):
         historical=Path(__file__).with_name('historical-command.txt').read_text(encoding='utf-8')
         self.args=historical.strip().split()[1:]
-        self.before={'productName':'WhisperPace','identifier':'com.hadhwaryu.hemanwhisper','bundle':{'windows':{'signCommand':'trusted-signing-cli '+' '.join(self.args)},'macOS':{'signingIdentity':'-'}}}
+        self.before={'productName':'WhisperPace','identifier':'com.hadhwaryu.whisperpace','bundle':{'windows':{'signCommand':'trusted-signing-cli '+' '.join(self.args)},'macOS':{'signingIdentity':'-'}}}
         self.after=copy.deepcopy(self.before)
         self.cmd={'cmd':'trusted-signing-cli','args':self.args[:-2]+['WhisperPace','%1']}
         self.after['bundle']['windows']['signCommand']=self.cmd

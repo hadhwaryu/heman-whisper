@@ -3,7 +3,7 @@ import { checkArtifact, verifyImage } from "../public-beta";
 
 const team = "ABC1234567";
 const details = [
-  "Identifier=com.hadhwaryu.hemanwhisper",
+  "Identifier=com.hadhwaryu.whisperpace",
   "Authority=Developer ID Application: Example (ABC1234567)",
   "TeamIdentifier=ABC1234567",
   "CodeDirectory v=20500 size=123 flags=0x10000(runtime) hashes=4",
@@ -14,7 +14,7 @@ test("require the app identity, expected signing team and hardened runtime", () 
   for (const invalid of [
     "",
     details.replace("Developer ID Application", "Local"),
-    details.replace("hemanwhisper", "differentapp"),
+    details.replace("whisperpace", "differentapp"),
     details.replace("runtime", "none"),
     details.replace("TeamIdentifier=A", "TeamIdentifier=B"),
   ]) {

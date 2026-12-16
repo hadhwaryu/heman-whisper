@@ -22,7 +22,6 @@ pub fn apply_autostart(app: &AppHandle, enabled: bool) {
     #[cfg(target_os = "macos")]
     let enabled = {
         let modern = macos::login_item_api_available();
-        // Reconcile the old name even when the user is turning startup off.
         let action = macos::prepare_login_items(app, modern, enabled);
         if modern {
             macos::set_login_item(enabled);
@@ -108,7 +107,6 @@ mod macos {
 
     fn prepare_launch_agents(home: &Path, name: &str, modern: bool) {
         // Older macOS still uses the current plugin entry. SMAppService replaces both.
-        retire_plugin_agent(home, "Heman Whisper", "heman-whisper");
         if modern {
             retire_plugin_agent(home, name, "whisperpace");
         }
@@ -267,18 +265,18 @@ mod macos {
         }
 
         #[test]
-        fn retires_previous_login_item_on_both_startup_paths() {
+        fn only_retires_the_current_plugin_agent_on_modern_macos() {
             for modern in [false, true] {
                 let dir = tempfile::tempdir().unwrap();
                 let home = dir.path().canonicalize().unwrap();
-                let previous = plugin_launch_agent_path(&home, "Heman Whisper");
+                let previous = plugin_launch_agent_path(&home, "Other App");
                 let current = plugin_launch_agent_path(&home, "WhisperPace");
                 std::fs::create_dir_all(previous.parent().unwrap()).unwrap();
                 std::fs::write(
                     &previous,
                     agent(
-                        "Heman Whisper",
-                        "/Applications/Heman Whisper.app/Contents/MacOS/heman-whisper",
+                        "Other App",
+                        "/Applications/Other App.app/Contents/MacOS/other-app",
                     ),
                 )
                 .unwrap();
@@ -292,24 +290,23 @@ mod macos {
                 .unwrap();
                 prepare_launch_agents(&home, "WhisperPace", modern);
                 prepare_launch_agents(&home, "WhisperPace", modern);
-                assert!(!previous.exists());
+                assert!(previous.exists());
                 assert_eq!(current.exists(), !modern);
             }
         }
 
         #[test]
-        fn disabling_login_after_a_source_build_leaves_no_old_agent() {
+        fn modern_startup_retires_a_source_build_agent() {
             let dir = tempfile::tempdir().unwrap();
             let home = dir.path().canonicalize().unwrap();
-            let previous = plugin_launch_agent_path(&home, "Heman Whisper");
+            let previous = plugin_launch_agent_path(&home, "WhisperPace");
             std::fs::create_dir_all(previous.parent().unwrap()).unwrap();
             std::fs::write(
                 &previous,
-                agent("Heman Whisper", "/tmp/target/debug/heman-whisper"),
+                agent("WhisperPace", "/tmp/target/debug/whisperpace"),
             )
             .unwrap();
-            // No current agent exists. Disabling the current name alone would do nothing.
-            prepare_launch_agents(&home, "WhisperPace", false);
+            prepare_launch_agents(&home, "WhisperPace", true);
             assert!(!previous.exists());
         }
 
@@ -317,15 +314,15 @@ mod macos {
         fn leaves_unknown_or_linked_login_items_alone() {
             let dir = tempfile::tempdir().unwrap();
             let home = dir.path().canonicalize().unwrap();
-            let previous = plugin_launch_agent_path(&home, "Heman Whisper");
+            let previous = plugin_launch_agent_path(&home, "WhisperPace");
             std::fs::create_dir_all(previous.parent().unwrap()).unwrap();
             for text in [
                 String::from("invalid"),
-                agent("Other", "/tmp/target/debug/heman-whisper"),
-                agent("Heman Whisper", "/tmp/target/debug/heman-whisper")
+                agent("Other", "/tmp/target/debug/whisperpace"),
+                agent("WhisperPace", "/tmp/target/debug/whisperpace")
                     .replace("</array>", "<string>--custom</string></array>"),
-                agent("Heman Whisper", "/usr/bin/true"),
-                agent("Heman Whisper", "/other/heman-whisper"),
+                agent("WhisperPace", "/usr/bin/true"),
+                agent("WhisperPace", "/other/whisperpace"),
             ] {
                 std::fs::write(&previous, &text).unwrap();
                 prepare_launch_agents(&home, "WhisperPace", true);
@@ -335,11 +332,11 @@ mod macos {
             std::fs::rename(&previous, &target).unwrap();
             std::fs::write(
                 &target,
-                agent("Heman Whisper", "/tmp/target/debug/heman-whisper"),
+                agent("WhisperPace", "/tmp/target/debug/whisperpace"),
             )
             .unwrap();
             std::os::unix::fs::symlink(&target, &previous).unwrap();
-            prepare_launch_agents(&home, "WhisperPace", false);
+            prepare_launch_agents(&home, "WhisperPace", true);
             assert!(previous.is_symlink() && target.exists());
         }
 

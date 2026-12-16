@@ -2,17 +2,17 @@ import { expect, test } from "bun:test";
 import { checkIdentity } from "../mac-update";
 
 const signed =
-  "Identifier=com.hadhwaryu.hemanwhisper\nTeamIdentifier=ABC123\nAuthority=Developer ID Application: Example (ABC123)";
+  "Identifier=com.hadhwaryu.whisperpace\nTeamIdentifier=ABC123\nAuthority=Developer ID Application: Example (ABC123)";
 test("ad-hoc builds cannot replace a working installation", () => {
   expect(() =>
     checkIdentity(
-      "Identifier=com.hadhwaryu.hemanwhisper\nSignature=adhoc\nTeamIdentifier=not set",
+      "Identifier=com.hadhwaryu.whisperpace\nSignature=adhoc\nTeamIdentifier=not set",
     ),
   ).toThrow("Developer ID");
 });
 test("accept signed Whisper builds only", () => {
   expect(checkIdentity(signed)).toBe("ABC123");
-  expect(() => checkIdentity(signed.replace("hemanwhisper", "other"))).toThrow(
+  expect(() => checkIdentity(signed.replace("whisperpace", "other"))).toThrow(
     "bundle",
   );
   expect(() =>
@@ -61,13 +61,12 @@ test("codesign receives the earlier designated requirement as a literal", async 
   ]);
 });
 
-test("update checks include the previous app name during a rename", async () => {
+test("update checks inspect only the current app at the requested location", async () => {
   const { installedApps } = await import("../installed-apps");
-  const legacy = "/Applications/Heman Whisper.app";
   const current = "/Applications/WhisperPace.app";
-  expect(installedApps("/Applications", (path) => path === legacy)).toEqual([
-    legacy,
-  ]);
-  expect(installedApps("/Applications", () => true)).toEqual([current, legacy]);
+  expect(installedApps("/Applications", () => true)).toEqual([current]);
+  expect(installedApps("/Applications", (path) => path !== current)).toEqual(
+    [],
+  );
   expect(installedApps("/Applications", () => false)).toEqual([]);
 });

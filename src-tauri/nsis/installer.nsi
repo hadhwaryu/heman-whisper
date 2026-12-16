@@ -598,7 +598,6 @@ Function .onInit
     FileRead $1 $2
     FileClose $1
     ${If} $2 == "WhisperPace Portable Mode"
-    ${OrIf} $2 == "Heman Whisper Portable Mode"
     ${OrIf} $2 == "Handy Portable Mode"
       StrCpy $PortableMode 1
     ${OrIf} $2 == ""
