@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { installedApps } from "./installed-apps";
 
 export function checkIdentity(details: string) {
-  if (!/^Identifier=com\.hadhwaryu\.hemanwhisper$/m.test(details))
+  if (!/^Identifier=com\.hadhwaryu\.whisperpace$/m.test(details))
     throw Error("Unexpected bundle identifier");
   const team = details.match(/^TeamIdentifier=([A-Z0-9]+)$/m)?.[1];
   if (!team || !/^Authority=Developer ID Application: /m.test(details))

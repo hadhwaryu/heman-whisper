@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 test("the macOS bundle uses a separate WhisperPace identity", () => {
   const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
   expect(config.productName).toBe("WhisperPace");
-  expect(config.identifier).toBe("com.hadhwaryu.hemanwhisper");
+  expect(config.identifier).toBe("com.hadhwaryu.whisperpace");
 });
 
 test("local bundles have no upstream update channel", () => {
@@ -26,13 +26,23 @@ test("Accessibility recovery names the installed app in every locale", () => {
   }
 });
 
-test("both readers recognize existing portable installations", () => {
+test("both portable readers accept only current and upstream markers", () => {
   for (const file of [
     "src-tauri/src/portable.rs",
     "src-tauri/nsis/installer.nsi",
   ]) {
     const source = readFileSync(file, "utf8");
-    expect(source).toContain('"Heman Whisper Portable Mode"');
+    expect(new Set(source.match(/"[^"\n]+ Portable Mode"/g))).toEqual(
+      new Set(['"WhisperPace Portable Mode"', '"Handy Portable Mode"']),
+    );
     expect(source).toContain('"WhisperPace Portable Mode"');
+  }
+});
+
+test("Mac verification tools target the permanent bundle", () => {
+  for (const script of ["first-paste", "mac-paste", "consecutive-paste"]) {
+    expect(readFileSync(`scripts/verify-${script}.swift`, "utf8")).toContain(
+      '"com.hadhwaryu.whisperpace"',
+    );
   }
 });

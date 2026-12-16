@@ -49,7 +49,7 @@ def changes(a,b,path=''):
 def assess(before,after):
     old,new=parse(before),parse(after)
     exact=all(x.get('productName')==PRODUCT and
-              x.get('identifier')=='com.hadhwaryu.hemanwhisper' for x in (old,new))
+              x.get('identifier')=='com.hadhwaryu.whisperpace' for x in (old,new))
     a=old['bundle']['windows'].pop('signCommand')
     b=new['bundle']['windows'].pop('signCommand')
     label=(exact and type(a) is str and b==NEW and

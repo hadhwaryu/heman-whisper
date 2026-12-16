@@ -37,7 +37,7 @@ func option(_ pressed: Bool) {
 // Use isolated, local documents. Probe mode checks the destinations without
 // recording. The real run makes one attempt per app and never restarts Whisper.
 let probe = CommandLine.arguments.contains("--probe")
-let whisperID = "com.hadhwaryu.hemanwhisper"
+let whisperID = "com.hadhwaryu.whisperpace"
 let installed = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/WhisperPace.app")
 func whisperPID() -> pid_t? {
     let apps = NSRunningApplication.runningApplications(withBundleIdentifier: whisperID)
